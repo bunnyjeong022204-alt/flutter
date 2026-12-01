@@ -1,0 +1,54 @@
+name: night_call
+description: 매일 밤 걸려오는 전화로 하루를 기록하는 회고형 챗봇 (Flutter, 모바일 + 웹)
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: '>=3.6.0 <4.0.0'
+  flutter: '>=3.27.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/phone/
+    - assets/textures/
+
+  fonts:
+    # 느좋체: 대화 채팅을 제외한 모든 UI
+    - family: Neujot
+      fonts:
+        - asset: assets/fonts/neujot/Neujot-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/neujot/Neujot-Bold.ttf
+          weight: 700
+    # 에이투지체: 대화 채팅(메시지 쪽지, 입력창, 대화 속 날짜)
+    - family: A2Z
+      fonts:
+        - asset: assets/fonts/a2z/A2Z-1Thin.ttf
+          weight: 100
+        - asset: assets/fonts/a2z/A2Z-2ExtraLight.ttf
+          weight: 200
+        - asset: assets/fonts/a2z/A2Z-3Light.ttf
+          weight: 300
+        - asset: assets/fonts/a2z/A2Z-4Regular.ttf
+          weight: 400
+        - asset: assets/fonts/a2z/A2Z-5Medium.ttf
+          weight: 500
+        - asset: assets/fonts/a2z/A2Z-6SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/a2z/A2Z-7Bold.ttf
+          weight: 700
+        - asset: assets/fonts/a2z/A2Z-8ExtraBold.ttf
+          weight: 800
+        - asset: assets/fonts/a2z/A2Z-9Black.ttf
+          weight: 900
