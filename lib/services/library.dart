@@ -57,12 +57,12 @@ class Library extends ChangeNotifier {
   Library(this._store, {this.persistent = true}) {
     _records = _load(_recordsKey, DailyRecord.fromJson);
     _drafts = _load(_draftsKey, CallDraft.fromJson);
-    _showText = _store.read(_showTextKey) != 'false';
+    _textHidden = _readHidden();
   }
 
   static const _recordsKey = 'records.v1';
   static const _draftsKey = 'drafts.v1';
-  static const _showTextKey = 'pictureBook.showText';
+  static const _textHiddenKey = 'pictureBook.textHidden.v1';
   static const maxDrafts = 10;
 
   final KeyValueStore _store;
@@ -72,7 +72,7 @@ class Library extends ChangeNotifier {
 
   late List<DailyRecord> _records;
   late List<CallDraft> _drafts;
-  late bool _showText;
+  late Set<String> _textHidden;
 
   /// 날짜가 빠른 것부터. 기록하지 않은 날은 페이지가 없다.
   List<DailyRecord> get records => List.unmodifiable(
@@ -84,8 +84,8 @@ class Library extends ChangeNotifier {
     [..._drafts]..sort((a, b) => b.startedAt.compareTo(a.startedAt)),
   );
 
-  /// 그림책에서 글을 함께 볼지. 글을 지우는 것이 아니라 화면 설정이다.
-  bool get showText => _showText;
+  /// 그림책의 이 페이지에서 글을 함께 볼지. 글을 지우는 것이 아니라 화면 설정이다.
+  bool showTextFor(String recordId) => !_textHidden.contains(recordId);
 
   DailyRecord? recordById(String id) {
     for (final record in _records) {
@@ -108,10 +108,13 @@ class Library extends ChangeNotifier {
     record,
   ]);
 
-  Future<bool> delete(String id) => _replaceRecords([
-    for (final r in _records)
-      if (r.id != id) r,
-  ]);
+  Future<bool> delete(String id) async {
+    _textHidden.remove(id);
+    return _replaceRecords([
+      for (final r in _records)
+        if (r.id != id) r,
+    ]);
+  }
 
   Future<bool> saveDraft(CallDraft draft) {
     final next = [
@@ -131,6 +134,8 @@ class Library extends ChangeNotifier {
   Future<bool> deleteEverything() async {
     final drafts = await _replaceDrafts([]);
     final records = await _replaceRecords([]);
+    _textHidden = {};
+    await _store.write(_textHiddenKey, '[]');
     // 읽지 못해 따로 보관했던 원본도 지운다.
     var backups = true;
     for (final key in [_recordsKey, _draftsKey]) {
@@ -141,10 +146,25 @@ class Library extends ChangeNotifier {
     return drafts && records && backups;
   }
 
-  Future<void> setShowText(bool value) async {
-    _showText = value;
+  Future<void> setShowText(String recordId, bool value) async {
+    if (value) {
+      _textHidden.remove(recordId);
+    } else {
+      _textHidden.add(recordId);
+    }
     notifyListeners();
-    await _store.write(_showTextKey, '$value');
+    await _store.write(_textHiddenKey, jsonEncode(_textHidden.toList()));
+  }
+
+  Set<String> _readHidden() {
+    try {
+      final raw = _store.read(_textHiddenKey);
+      if (raw == null) return {};
+      return {...(jsonDecode(raw) as List).cast<String>()};
+    } catch (e) {
+      debugPrint('글 보기 설정을 읽지 못했어요: $e');
+      return {};
+    }
   }
 
   Future<bool> _replaceRecords(List<DailyRecord> next) async {

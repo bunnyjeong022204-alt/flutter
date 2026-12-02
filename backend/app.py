@@ -31,6 +31,7 @@ from starlette.responses import FileResponse, JSONResponse  # noqa: E402
 from starlette.routing import Mount, Route  # noqa: E402
 from starlette.staticfiles import StaticFiles  # noqa: E402
 
+from decor import clean_decor  # noqa: E402
 from providers import ProviderError, make_provider  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -39,7 +40,9 @@ log = logging.getLogger("nightcall")
 provider = make_provider()
 # 긴 통화도 받은 뒤에 최근 말만 남긴다. 크기 제한은 비정상 요청을 막는 용도다.
 MAX_BODY = 256 * 1024
-MAX_MESSAGES = 30       # 대화 답장에 보내는 최근 말
+# 대화 답장: 통화 첫 이야기 몇 마디 + 최근 말. 클라이언트가 그 사이를 덜어내고 덜어낸 수(omitted)를 함께 보낸다.
+MAX_MESSAGES = 40
+MAX_OMITTED = 100000
 MAX_PAGE_MESSAGES = 120  # 페이지를 만들 때는 통화 앞부분까지 읽는다
 MAX_SESSION_ID = 64
 MAX_CHARS = 2000
@@ -91,7 +94,7 @@ async def health(request):
     return JSONResponse({"ok": True, "provider": provider.name, "mode": provider.mode})
 
 
-async def run_provider(request, call, key=None, last_must_be_user=False, limit=MAX_MESSAGES):
+async def run_provider(request, call, key=None, last_must_be_user=False, limit=MAX_MESSAGES, options=None):
     """요청 제한과 입력 확인을 거쳐 AI를 부른다.
 
     session_id 는 그대로 돌려줘서, 클라이언트가 지난 통화의 늦은 응답을 가려낼 수 있게 한다.
@@ -112,8 +115,14 @@ async def run_provider(request, call, key=None, last_must_be_user=False, limit=M
     session_id = payload.get("session_id")
     if session_id is not None and (not isinstance(session_id, str) or len(session_id) > MAX_SESSION_ID):
         return JSONResponse({"error": "session_id 형식이 아니에요."}, status_code=400)
+    extra = ()
+    if options:
+        value, err = options(payload)
+        if err:
+            return JSONResponse({"error": err}, status_code=400)
+        extra = (value,)
     try:
-        result = await run_in_threadpool(call, messages)
+        result = await run_in_threadpool(call, messages, *extra)
     except ProviderError as e:
         return JSONResponse({"error": str(e)}, status_code=502)
     except Exception:
@@ -123,8 +132,16 @@ async def run_provider(request, call, key=None, last_must_be_user=False, limit=M
     return JSONResponse({**out, "mode": provider.mode, "session_id": session_id})
 
 
+def clean_omitted(payload):
+    value = payload.get("omitted", 0)
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_OMITTED:
+        return None, "omitted 형식이 아니에요."
+    return value, None
+
+
 async def chat(request):
-    return await run_provider(request, provider.reply, key="reply", last_must_be_user=True)
+    return await run_provider(request, provider.reply, key="reply", last_must_be_user=True,
+                              options=clean_omitted)
 
 
 async def page(request):
@@ -132,7 +149,9 @@ async def page(request):
 
 
 async def scene(request):
-    return await run_provider(request, provider.scene)
+    # decor: 다시 그리기 패널의 선택(선택 사항). 사진은 받지 않는다.
+    return await run_provider(request, provider.scene,
+                              options=lambda payload: clean_decor(payload.get("decor")))
 
 
 # 같은 주소(127.0.0.1:8000)에서 연 페이지만 API를 쓰는 게 기본값. 다른 주소가 필요하면 .env의 ALLOWED_ORIGINS.

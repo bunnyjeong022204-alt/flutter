@@ -27,6 +27,60 @@ void main() {
     expect(loaded.page.seed, saved.page.seed);
   });
 
+  test('예전 기록은 기존 갱신 시각을 최초 작성 시각으로 이어받는다', () {
+    final legacy = record(date: DateTime(2026, 11, 25)).toJson()
+      ..remove('createdAt');
+
+    final loaded = DailyRecord.fromJson(legacy);
+
+    expect(loaded.firstSavedAt, loaded.updatedAt);
+    expect(loaded.toJson()['createdAt'], loaded.updatedAt.toIso8601String());
+  });
+
+  test('기록 날짜와 통화 시작 날짜를 따로 보관한다', () {
+    final startedAt = DateTime(2026, 12, 2, 21);
+    final draft = CallDraft(
+      sessionId: 'past-entry',
+      startedAt: startedAt,
+      messages: const [ChatMessage(ChatRole.user, '지난주 이야기')],
+    ).withDiaryDate(DateTime(2026, 11, 25, 14));
+
+    final loaded = CallDraft.fromJson(draft.toJson());
+    final legacy = CallDraft.fromJson(draft.toJson()..remove('diaryDate'));
+
+    expect(loaded.startedAt, startedAt);
+    expect(loaded.targetDate, DateTime(2026, 11, 25));
+    expect(legacy.targetDate, DateTime(2026, 12, 2));
+  });
+
+  test('과거 페이지를 고쳐도 최초 작성 시각과 일기 날짜를 유지한다', () async {
+    final date = DateTime(2026, 11, 25);
+    final createdAt = DateTime(2026, 12, 2, 21);
+    final original = record(date: date);
+    await library.save(
+      DailyRecord(
+        id: original.id,
+        date: original.date,
+        page: original.page,
+        conversation: original.conversation,
+        updatedAt: createdAt,
+        createdAt: createdAt,
+      ),
+    );
+
+    final editedAt = DateTime(2026, 12, 3, 8);
+    final current = library.recordOn(date)!;
+    await library.save(
+      current.withPage(current.page.copyWith(body: '고친 이야기'), editedAt),
+    );
+
+    final edited = library.recordOn(date)!;
+    expect(edited.date, date);
+    expect(edited.page.body, '고친 이야기');
+    expect(edited.firstSavedAt, createdAt);
+    expect(edited.updatedAt, editedAt);
+  });
+
   test('한 날짜에는 한 페이지만 둔다', () async {
     await library.save(record(date: DateTime(2026, 12, 1), title: '첫째'));
     final other = record(date: DateTime(2026, 12, 1), title: '둘째');

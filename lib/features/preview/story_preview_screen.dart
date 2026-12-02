@@ -5,8 +5,10 @@ import '../../models/story.dart';
 import '../../services/ai_service.dart';
 import '../../services/library.dart';
 import '../../widgets/open_book.dart';
+import '../books/picture_book_screen.dart' show StyleSwitch;
 import '../../widgets/paper_page.dart';
 import '../../widgets/stud_line.dart';
+import '../decorate/decorate_sheet.dart';
 
 /// 통화가 끝난 뒤: 글과 그림을 만들어 보여주고, 고쳐서 저장한다.
 class StoryPreviewScreen extends StatefulWidget {
@@ -26,6 +28,7 @@ class StoryPreviewScreen extends StatefulWidget {
   static const mockNote = '임시 페이지예요. 실제 AI가 아니라, 말한 문장을 그대로 잇고 낱말로 그림을 골랐어요.';
   static const keptNote = '저장하기 전까지는 책에 들어가지 않아요. 나가면 “내 책”에서 이어서 만들 수 있어요.';
   static const saveLabel = '저장하기';
+  static const dateLabel = '기록 날짜';
   static const redrawLabel = '그림 다시 만들기';
   static const discardLabel = '저장하지 않고 버리기';
   static const retryLabel = '다시 시도';
@@ -115,30 +118,62 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
     widget.library.saveDraft(_draft);
   }
 
+  Future<void> _chooseDiaryDate() async {
+    final lastDate = DateUtils.dateOnly(widget.clock());
+    var initialDate = _draft.targetDate;
+    if (initialDate.isAfter(lastDate)) initialDate = lastDate;
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: initialDate,
+      firstDate: DateTime(1900),
+      lastDate: lastDate,
+      helpText: StoryPreviewScreen.dateLabel,
+    );
+    if (selected == null || !mounted) return;
+    setState(() => _draft = _draft.withDiaryDate(selected));
+    final saved = await widget.library.saveDraft(_draft);
+    if (!saved && mounted) showNotice(context, '날짜를 보관하지 못했어요.');
+  }
+
+  /// 이 페이지의 화풍만 바꾼다. 장면은 그대로라 서버를 부르지 않는다.
+  void _setStyle(PictureStyle style) {
+    final page = _draft.page;
+    if (page == null || page.style == style) return;
+    setState(() {
+      _stitched = false;
+      _draft = _draft.withPage(page.copyWith(style: style));
+    });
+    widget.library.saveDraft(_draft);
+  }
+
+  /// 꾸미기 패널에서 조건을 고르고 미리 본 뒤, 적용했을 때만 바꾼다.
   Future<void> _redraw() async {
     final page = _draft.page!;
     setState(() => _drawing = true);
     try {
-      final made = await widget.aiService.createScene(
-        _draft.sessionId,
-        _title.text,
-        _body.text,
+      final picked = await showDecorateSheet(
+        context,
+        style: page.style,
+        seed: page.seed,
+        draw: (choices) => widget.aiService.createScene(
+          _draft.sessionId,
+          _title.text,
+          _body.text,
+          decor: choices,
+        ),
       );
-      if (!mounted) return;
-      final seed = _draft.page!.seed + 1;
+      if (!mounted || picked == null) return;
       setState(() {
         _stitched = false;
         _draft = _draft.withPage(
           _draft.page!.copyWith(
-            scene: made.scene,
-            seed: seed,
-            isMock: page.isMock || made.isMock,
+            scene: picked.scene,
+            seed: picked.seed,
+            isMock: _draft.page!.isMock || picked.isMock,
           ),
         );
       });
       await widget.library.saveDraft(_draft);
-    } on AiException catch (e) {
-      if (mounted) showNotice(context, e.message);
     } finally {
       if (mounted) setState(() => _drawing = false);
     }
@@ -151,7 +186,7 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
       showNotice(context, '제목과 본문을 모두 적어 주세요.');
       return;
     }
-    final existing = widget.library.recordOn(_draft.startedAt);
+    final existing = widget.library.recordOn(_draft.targetDate);
     if (existing != null) {
       final replace = await confirmAction(
         context,
@@ -161,13 +196,15 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
       if (!replace || !mounted) return;
     }
     setState(() => _saving = true);
+    final now = widget.clock();
     final saved = await widget.library.save(
       DailyRecord(
         id: existing?.id ?? 'record_${_draft.sessionId}',
-        date: DateUtils.dateOnly(_draft.startedAt),
+        date: _draft.targetDate,
         page: _draft.page!.copyWith(title: title, body: body),
         conversation: _draft.messages,
-        updatedAt: widget.clock(),
+        updatedAt: now,
+        createdAt: existing?.firstSavedAt ?? now,
       ),
     );
     if (saved) await widget.library.removeDraft(_draft.sessionId);
@@ -204,7 +241,24 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(koreanDate(_draft.startedAt), style: NCBookText.small),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  // 좁은 화면에서는 날짜가 줄어들어 단추와 겹치지 않는다.
+                  Flexible(
+                    child: Text(
+                      koreanDate(_draft.targetDate),
+                      overflow: TextOverflow.ellipsis,
+                      style: NCBookText.small,
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: _saving ? null : _chooseDiaryDate,
+                    icon: const Icon(Icons.calendar_month_rounded, size: 18),
+                    label: const Text(StoryPreviewScreen.dateLabel),
+                  ),
+                ],
+              ),
               const SizedBox(height: 8),
               if (_draft.supportNotice case final notice?) ...[
                 Container(
@@ -218,6 +272,7 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
               PictureSpread(
                 scene: page?.scene,
                 seed: page?.seed ?? 0,
+                style: page?.style ?? PictureStyle.yarn,
                 animate: true,
                 label: page == null ? '비어 있는 천' : '오늘의 실뜨기 그림',
                 onCompleted: () => setState(() => _stitched = true),
@@ -291,6 +346,9 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
             Text(StoryPreviewScreen.doneText, style: NCBookText.small),
           ],
         ),
+      ),
+      Center(
+        child: StyleSwitch(value: page.style, onChanged: _setStyle),
       ),
       Center(
         child: TextButton.icon(

@@ -5,6 +5,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from providers import clean_scene
 seen = []
 
 PAGE = {"title": "우산을 같이 쓴 날", "body": "비가 오는 길에 누군가 우산을 씌워 주었다.",
@@ -16,7 +18,11 @@ class Fake(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
         seen.append((self.path, dict(self.headers), body))
-        if self.path == "/v1/messages" and "JSON 객체" in body["system"]:
+        if self.path == "/v1/messages" and "핵심 사건을 먼저 정리" in body["system"]:
+            event = {"event": "비 오는 길에서 친구와 우산을 쓴 일", "participants": ["화자", "친구"],
+                     "action": "우산을 함께 씀", "reaction": "", "setting": "길", "objects": ["umbrella"]}
+            out = {"content": [{"type": "text", "text": json.dumps(event, ensure_ascii=False)}]}
+        elif self.path == "/v1/messages" and "JSON 객체" in body["system"]:
             said = body["messages"][0]["content"]
             record = json.dumps(PAGE, ensure_ascii=False)
             if "깨진" in said:
@@ -66,6 +72,8 @@ def check(name, cond):
     if not cond:
         check.failed = True
 check.failed = False
+check("plain scene uses an everyday setting", clean_scene({"description": "", "background": "plain",
+      "weather": "clear", "objects": ["person"]})["background"] == "street")
 
 HIST = [{"role": "assistant", "content": "여보세요?"}, {"role": "user", "content": "비가 와서 친구랑 우산을 썼어요"}]
 ENDED = HIST + [{"role": "assistant", "content": "그러셨군요."}]
@@ -76,9 +84,20 @@ try:
     st, j = call(18101, "/api/health"); check("health mock", st == 200 and j["mode"] == "mock")
     st, j = call(18101, "/api/chat", {"session_id": "s-1", "messages": HIST})
     check("mock reply echoes session", st == 200 and j["mode"] == "mock" and j["reply"] and j["session_id"] == "s-1")
-    three = [{"role": "user", "content": "x"}] * 1
-    for _ in range(2):
-        three = three + [{"role": "assistant", "content": "네"}, {"role": "user", "content": "x"}]
+    sibling = [
+        {"role": "user", "content": "오늘 동생이랑 싸웠어요"},
+    ]
+    st, j = call(18101, "/api/chat", {"messages": sibling})
+    check("mock responds to the event", st == 200 and "동생분" in j["reply"] and "시작됐는지" in j["reply"])
+    sibling += [
+        {"role": "assistant", "content": j["reply"]},
+        {"role": "user", "content": "제 물건을 말도 없이 가져갔어요"},
+    ]
+    st, j = call(18101, "/api/chat", {"messages": sibling})
+    check("mock follow-up uses the new detail", st == 200 and "허락 없이" in j["reply"] and "뭐라고" in j["reply"])
+    three = [{"role": "user", "content": "오늘 친구랑 카페에 갔어요"}]
+    for said in ("음료를 쏟아서 둘 다 웃었어요", "그 뒤엔 같이 집에 왔어요"):
+        three = three + [{"role": "assistant", "content": "네"}, {"role": "user", "content": said}]
     st, j = call(18101, "/api/chat", {"messages": three}); check("mock offers page after 3 turns", "페이지를 만들어" in j["reply"])
     st, j = call(18101, "/api/chat", {"messages": [{"role": "user", "content": "죽고 싶어요"}]}); check("mock crisis has 109", st == 200 and "109" in j["reply"])
     st, j = call(18101, "/api/chat", {"messages": []}); check("empty -> 400", st == 400)
@@ -98,6 +117,54 @@ try:
     check("page crisis has 109", st == 200 and "109" in j["support"])
     st, j = call(18101, "/api/scene", {"messages": [{"role": "user", "content": "바다\n고양이를 봤다."}]})
     check("mock scene from text", st == 200 and j["scene"]["background"] == "sea" and "cat" in j["scene"]["objects"])
+    st, j = call(18101, "/api/scene", {"messages": [{"role": "user", "content": "동생이랑 다퉜어요."}]})
+    check("unspecified mock location stays ordinary", st == 200 and j["scene"]["background"] == "street")
+finally:
+    p.terminate()
+
+# 1-1) 다시 그리기 꾸미기 선택 (요청 제한을 피해 서버를 따로 띄운다)
+p = start(18104, {})
+try:
+    told = [{"role": "user", "content": "동생이랑 다퉜어요."}]
+    st, j = call(18104, "/api/scene", {"messages": told, "decor": {}})
+    check("decor defaults to the city", st == 200 and j["scene"]["background"] == "street")
+    st, j = call(18104, "/api/scene", {"messages": told, "decor": {
+        "place": "rainy_garden", "mood": "calm", "palette": "pastel", "extras": ["butterfly", "house", "star"],
+        "event": "케이크를 나눠 먹었다", "wish": "따뜻하게"}})
+    sc = j["scene"]
+    check("decor place uses existing motifs", st == 200 and sc["background"] == "park" and sc["weather"] == "rain" and len(sc["objects"]) <= 5)
+    check("decor event comes before decorations", "cake" in sc["objects"] and sc["objects"].index("cake") < sc["objects"].index("flower"))
+    st, j = call(18104, "/api/scene", {"messages": [{"role": "user", "content": "혼자 걸었다"}], "decor": {"extras": ["butterfly", "house", "flower"]}})
+    check("decor extras map to existing motifs", st == 200 and {"bird", "house", "flower"} <= set(j["scene"]["objects"]))
+    st, j = call(18104, "/api/scene", {"messages": told, "decor": {"extras": ["star"]}})
+    check("decor star draws a night sky", st == 200 and j["scene"]["weather"] == "night")
+    st, j = call(18104, "/api/scene", {"messages": told, "decor": {"place": "moon"}}); check("unknown decor -> 400", st == 400)
+    st, j = call(18104, "/api/scene", {"messages": told, "decor": {"wish": "가" * 201}}); check("long decor wish -> 400", st == 400)
+    st, j = call(18104, "/api/scene", {"messages": told, "decor": {"extras": ["cat"]}}); check("unknown extra -> 400", st == 400)
+finally:
+    p.terminate()
+
+# 1-2) 대화 맥락: 정정, 짧은 대답, 반복 피하기, 긴 통화
+p = start(18105, {})
+try:
+    talk = [{"role": "user", "content": "오늘 친구랑 카페에 갔어요"}, {"role": "assistant", "content": "그 일이 오늘 마음에 남으셨나 봐요. 어떤 점이 가장 기억에 남으세요?"},
+            {"role": "user", "content": "아니, 친구 말고 동생이랑 갔어요"}]
+    st, j = call(18105, "/api/chat", {"messages": talk})
+    check("mock follows a correction", st == 200 and "잘못 알아들었" in j["reply"])
+    talk += [{"role": "assistant", "content": j["reply"]}, {"role": "user", "content": "네"}]
+    st, j = call(18105, "/api/chat", {"messages": talk})
+    check("mock does not press after a short answer", st == 200 and "편하게" in j["reply"] and j["reply"].count("?") == 0)
+    talk += [{"role": "assistant", "content": j["reply"]}, {"role": "user", "content": "응"}]
+    st, j = call(18105, "/api/chat", {"messages": talk})
+    said = [m["content"] for m in talk if m["role"] == "assistant"]
+    check("mock never repeats its own line", st == 200 and j["reply"] not in said)
+    st, j = call(18105, "/api/chat", {"messages": talk + [{"role": "assistant", "content": j["reply"]}, {"role": "user", "content": "오늘은 그만할게요"}]})
+    check("mock respects stopping", st == 200 and "끊기" in j["reply"])
+    st, j = call(18105, "/api/chat", {"messages": [{"role": "user", "content": "산책했어요"}], "omitted": 30})
+    check("long call is accepted with omitted count", st == 200 and j["reply"])
+    st, j = call(18105, "/api/chat", {"messages": [{"role": "user", "content": "산책했어요"}], "omitted": -1}); check("bad omitted -> 400", st == 400)
+    forty = [{"role": "user" if i % 2 == 0 else "assistant", "content": f"말 {i}"} for i in range(39)]
+    st, j = call(18105, "/api/chat", {"messages": forty}); check("40-message window accepted", st == 200)
 finally:
     p.terminate()
 
@@ -110,12 +177,25 @@ try:
     lh = {k.lower(): v for k, v in hdr.items()}
     check("anthropic path/headers", path == "/v1/messages" and lh["x-api-key"] == "sk-test" and lh["anthropic-version"])
     check("leading assistant dropped, system sent", body["messages"][0]["role"] == "user" and "존댓말" in body["system"])
+    check("reply prompt follows conversation context", "방금 말한 핵심" in body["system"])
+    check("reply prompt keeps the call as one conversation", "하나의 통화" in body["system"] and "고친 내용을 기준" in body["system"] and "omitted" not in body["system"])
+    long_call = [{"role": "user", "content": "처음 이야기: 동생과 카페에 갔어요"}, {"role": "assistant", "content": "네"}, {"role": "user", "content": "지금 이야기"}]
+    st, j = call(18103, "/api/chat", {"messages": long_call, "omitted": 12})
+    check("long call tells the model what was left out", st == 200 and "[긴 통화]" in seen[-1][2]["system"] and "12개" in seen[-1][2]["system"]
+          and seen[-1][2]["messages"][0]["content"].startswith("처음 이야기"))
     st, j = call(18103, "/api/chat", {"messages": [{"role": "user", "content": "자살하고 싶어요"}]})
     check("crisis footer appended", st == 200 and "109" in j["reply"] and "위기 신호" in seen[-1][2]["system"])
     st, j = call(18103, "/api/page", {"messages": ENDED})
     check("anthropic page parsed", st == 200 and j["title"] == PAGE["title"] and j["body"] == PAGE["body"])
     check("unknown motif dropped", j["scene"]["objects"] == ["person", "person", "umbrella"])
+    check("page structures the event before writing", "핵심 사건 구조" in seen[-1][2]["messages"][0]["content"] and "우산을 함께 씀" in seen[-1][2]["messages"][0]["content"] and "핵심 사건을 먼저 정리" in seen[-2][2]["system"])
     st, j = call(18103, "/api/scene", {"messages": [{"role": "user", "content": "우산"}]}); check("anthropic scene", st == 200 and j["scene"]["weather"] == "rain")
+    st, j = call(18103, "/api/scene", {"messages": [{"role": "user", "content": "우산"}],
+                                       "decor": {"mood": "cozy", "wish": "작은 고양이도"}})
+    sent = seen[-1][2]["messages"][0]["content"]
+    check("decor hints reach the model as data", st == 200 and "포근한" in sent and "작은 고양이도" in sent and "일기에 없는 사건" in sent and "도시의 일상" in sent)
+    st, j = call(18103, "/api/scene", {"messages": [{"role": "user", "content": "우산"}]})
+    check("scene structures the event before drawing","핵심 사건" in seen[-1][2]["messages"][0]["content"] and "우산을 함께 씀" in seen[-1][2]["messages"][0]["content"] and "핵심 사건을 먼저 정리" in seen[-2][2]["system"])
     st, j = call(18103, "/api/page", {"messages": [{"role": "user", "content": "깨진 응답"}]}); check("bad page -> 502", st == 502 and j["error"])
     st, j = call(18103, "/api/page", {"messages": [{"role": "user", "content": "제목 없음"}]}); check("empty title -> 502", st == 502)
 finally:

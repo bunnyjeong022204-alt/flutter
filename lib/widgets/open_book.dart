@@ -142,6 +142,7 @@ class PictureSpread extends StatelessWidget {
     super.key,
     required this.scene,
     required this.seed,
+    this.style = PictureStyle.yarn,
     this.date,
     this.title,
     this.body,
@@ -157,6 +158,7 @@ class PictureSpread extends StatelessWidget {
 
   final SceneSpec? scene;
   final int seed;
+  final PictureStyle style;
   final String? date;
   final String? title;
   final String? body;
@@ -174,6 +176,7 @@ class PictureSpread extends StatelessWidget {
         final painting = YarnPainting(
           scene: scene,
           seed: seed,
+          style: style,
           animate: animate,
           onCompleted: onCompleted,
           label: label,

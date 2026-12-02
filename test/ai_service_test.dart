@@ -111,6 +111,49 @@ void main() {
     expect(service.sendMessage('s', history), fails());
   });
 
+  Map<String, dynamic> chatBody(List<ChatMessage> history) =>
+      jsonDecode(utf8.decode(HttpAiService.encodeChat('s', history)))
+          as Map<String, dynamic>;
+
+  List<ChatMessage> turns(int count, {int size = 10}) => [
+    const ChatMessage(ChatRole.assistant, '여보세요? 오늘 하루는 어떠셨어요?'),
+    for (var i = 0; i < count; i++)
+      ChatMessage(
+        i.isEven ? ChatRole.user : ChatRole.assistant,
+        '$i ${'가' * size}',
+      ),
+  ];
+
+  test('짧은 통화는 인사만 빼고 모두 보낸다', () {
+    final body = chatBody(turns(9));
+    final sent = body['messages'] as List;
+    expect(sent.length, 9);
+    expect((sent.first as Map)['role'], 'user');
+    expect(body.containsKey('omitted'), isFalse);
+  });
+
+  test('긴 통화는 처음 이야기와 최근 말을 보내고 덜어낸 수를 알린다', () {
+    final body = chatBody(turns(101));
+    final sent = (body['messages'] as List).cast<Map>();
+
+    expect(sent.length, HttpAiService.maxChatMessages);
+    expect(sent.first['content'], startsWith('0 '));
+    expect(sent[HttpAiService.chatHead - 1]['content'], startsWith('3 '));
+    expect(sent.last['content'], startsWith('100 '));
+    expect(body['omitted'], 101 - HttpAiService.maxChatMessages);
+  });
+
+  test('아주 긴 말이 많아도 처음 이야기는 남기고 크기 제한을 지킨다', () {
+    final bytes = HttpAiService.encodeChat('s', turns(61, size: 1900));
+    final body = jsonDecode(utf8.decode(bytes)) as Map;
+    final sent = (body['messages'] as List).cast<Map>();
+
+    expect(bytes.length, lessThanOrEqualTo(HttpAiService.maxBodyBytes));
+    expect(sent.first['content'], startsWith('0 '));
+    expect(sent.last['content'], startsWith('60 '));
+    expect(body['omitted'], 61 - sent.length);
+  });
+
   test('긴 통화는 최근 말만 크기 제한 안에서 보낸다', () {
     final long = [
       for (var i = 0; i < 200; i++)

@@ -54,7 +54,7 @@ def _first(table, text, default):
 
 
 def scene(text):
-    background = _first(BACKGROUND_WORDS, text, "plain")
+    background = _first(BACKGROUND_WORDS, text, "street")
     objects = ["person"]
     if re.search(COMPANION, text):
         objects.append("person")

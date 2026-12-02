@@ -13,6 +13,10 @@ dependencies:
   http: ^1.6.0
   audioplayers: ^6.8.1
   shared_preferences: ^2.5.6
+  a2ui_flutter: ^0.6.0
+  a2ui_core: ^0.10.0
+  json_schema_builder: ^0.1.7
+  image_picker: ^1.2.4
 
 dev_dependencies:
   flutter_test:
@@ -28,6 +32,8 @@ flutter:
     - assets/phone/telephone_cord.webp
     - assets/textures/
     - assets/sounds/
+    - assets/icons/
+    - assets/garden/
 
   fonts:
     # 에이투지체: 대화 전용

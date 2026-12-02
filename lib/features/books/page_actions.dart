@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../models/story.dart';
 import '../../services/ai_service.dart';
 import '../../services/library.dart';
 import '../../widgets/paper_page.dart';
+import '../decorate/decorate_sheet.dart';
 import 'edit_page_screen.dart';
 
 const editedNotice = '수정했어요. 일기책과 그림책에 함께 반영돼요.';
@@ -43,7 +45,23 @@ Future<void> editRecord(
   }
 }
 
-/// 사용자가 고른 때에만 그림을 새로 만든다.
+/// 이 페이지의 그림 화풍만 바꾼다. 장면과 글은 그대로다.
+Future<void> setPageStyle(
+  BuildContext context, {
+  required Library library,
+  required String recordId,
+  required PictureStyle style,
+}) async {
+  final record = library.recordById(recordId);
+  if (record == null || record.page.style == style) return;
+  final saved = await library.save(
+    record.withPage(record.page.copyWith(style: style), DateTime.now()),
+  );
+  if (!saved && context.mounted) showNotice(context, '화풍을 저장하지 못했어요.');
+}
+
+/// 사용자가 고른 때에만 그림을 새로 만든다. 꾸미기 패널에서 조건을 고르고 미리 본 뒤,
+/// 적용했을 때만 저장한다. 취소하거나 실패하면 지금 그림이 그대로 남는다.
 Future<void> redrawRecord(
   BuildContext context, {
   required Library library,
@@ -52,32 +70,37 @@ Future<void> redrawRecord(
 }) async {
   final record = library.recordById(recordId);
   if (record == null) return;
-  showNotice(context, '다시 수놓고 있어요…');
-  try {
-    final made = await aiService.createScene(
-      recordId,
-      record.page.title,
-      record.page.body,
-    );
-    // 기다리는 동안 지웠거나 고쳤을 수 있다.
-    final current = library.recordById(recordId);
-    if (current == null) return;
-    final seed = current.page.seed + 1;
-    final saved = await library.save(
-      current.withPage(
-        current.page.copyWith(
-          scene: made.scene,
-          seed: seed,
-          isMock: current.page.isMock || made.isMock,
-        ),
-        DateTime.now(),
+  final picked = await showDecorateSheet(
+    context,
+    style: record.page.style,
+    seed: record.page.seed,
+    draw: (choices) {
+      // 기다리는 사이 글을 고쳤을 수 있어 지금의 글로 그린다.
+      final page = library.recordById(recordId)?.page ?? record.page;
+      return aiService.createScene(
+        recordId,
+        page.title,
+        page.body,
+        decor: choices,
+      );
+    },
+  );
+  if (picked == null) return;
+  // 패널을 연 사이 지웠을 수 있다.
+  final current = library.recordById(recordId);
+  if (current == null) return;
+  final saved = await library.save(
+    current.withPage(
+      current.page.copyWith(
+        scene: picked.scene,
+        seed: picked.seed,
+        isMock: current.page.isMock || picked.isMock,
       ),
-    );
-    if (context.mounted) {
-      showNotice(context, saved ? redrawnNotice : '그림을 저장하지 못했어요.');
-    }
-  } on AiException catch (e) {
-    if (context.mounted) showNotice(context, e.message);
+      DateTime.now(),
+    ),
+  );
+  if (context.mounted) {
+    showNotice(context, saved ? redrawnNotice : '그림을 저장하지 못했어요.');
   }
 }
 

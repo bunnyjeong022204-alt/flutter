@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:night_call/features/decorate/decor_choices.dart';
 import 'package:night_call/models/chat_message.dart';
 import 'package:night_call/models/story.dart';
 import 'package:night_call/services/ai_service.dart';
@@ -48,6 +49,7 @@ class FakeAi implements AiService {
   final _pages = <Completer<GeneratedPage>>[];
 
   final sceneRequests = <({String title, String body})>[];
+  final decorRequests = <DecorChoices?>[];
   final _scenes = <Completer<GeneratedScene>>[];
 
   @override
@@ -77,9 +79,11 @@ class FakeAi implements AiService {
   Future<GeneratedScene> createScene(
     String sessionId,
     String title,
-    String body,
-  ) {
+    String body, {
+    DecorChoices? decor,
+  }) {
     sceneRequests.add((title: title, body: body));
+    decorRequests.add(decor);
     final completer = Completer<GeneratedScene>();
     _scenes.add(completer);
     return completer.future;

@@ -10,6 +10,8 @@ String dateKey(DateTime at) {
   return '${at.year}-${two(at.month)}-${two(at.day)}';
 }
 
+DateTime _dateOnly(DateTime date) => DateTime(date.year, date.month, date.day);
+
 /// 대표 장면의 설명. 이름은 backend/prompts.py 의 목록과 같다.
 class SceneSpec {
   const SceneSpec({
@@ -39,6 +41,21 @@ class SceneSpec {
   };
 }
 
+/// 그림의 화풍. 페이지마다 따로 고른다.
+enum PictureStyle {
+  yarn('털실'),
+  cross('자수');
+
+  const PictureStyle(this.label);
+
+  final String label;
+
+  static PictureStyle fromName(Object? name) => values.firstWhere(
+    (style) => style.name == name,
+    orElse: () => PictureStyle.yarn,
+  );
+}
+
 /// 한 날짜의 글과 그림. 저장하기 전에도, 저장한 뒤에도 같은 모양이다.
 class StoryPage {
   const StoryPage({
@@ -47,6 +64,7 @@ class StoryPage {
     required this.scene,
     required this.seed,
     required this.isMock,
+    this.style = PictureStyle.yarn,
   });
 
   factory StoryPage.fromJson(Map<String, dynamic> json) => StoryPage(
@@ -55,6 +73,7 @@ class StoryPage {
     scene: SceneSpec.fromJson(json['scene'] as Map<String, dynamic>),
     seed: json['seed'] as int,
     isMock: json['isMock'] as bool? ?? false,
+    style: PictureStyle.fromName(json['style']),
   );
 
   final String title;
@@ -68,18 +87,23 @@ class StoryPage {
   /// 실제 AI가 아니라 임시 응답으로 만든 페이지.
   final bool isMock;
 
+  /// 이 페이지의 그림 화풍.
+  final PictureStyle style;
+
   StoryPage copyWith({
     String? title,
     String? body,
     SceneSpec? scene,
     int? seed,
     bool? isMock,
+    PictureStyle? style,
   }) => StoryPage(
     title: title ?? this.title,
     body: body ?? this.body,
     scene: scene ?? this.scene,
     seed: seed ?? this.seed,
     isMock: isMock ?? this.isMock,
+    style: style ?? this.style,
   );
 
   Map<String, dynamic> toJson() => {
@@ -88,6 +112,7 @@ class StoryPage {
     'scene': scene.toJson(),
     'seed': seed,
     'isMock': isMock,
+    'style': style.name,
   };
 }
 
@@ -99,21 +124,32 @@ class DailyRecord {
     required this.page,
     required this.conversation,
     required this.updatedAt,
+    this.createdAt,
   });
 
-  factory DailyRecord.fromJson(Map<String, dynamic> json) => DailyRecord(
-    id: json['id'] as String,
-    date: DateTime.parse(json['date'] as String),
-    page: StoryPage.fromJson(json['page'] as Map<String, dynamic>),
-    conversation: _messages(json['conversation']),
-    updatedAt: DateTime.parse(json['updatedAt'] as String),
-  );
+  factory DailyRecord.fromJson(Map<String, dynamic> json) {
+    final updatedAt = DateTime.parse(json['updatedAt'] as String);
+    return DailyRecord(
+      id: json['id'] as String,
+      date: DateTime.parse(json['date'] as String),
+      page: StoryPage.fromJson(json['page'] as Map<String, dynamic>),
+      conversation: _messages(json['conversation']),
+      updatedAt: updatedAt,
+      createdAt: json['createdAt'] == null
+          ? updatedAt
+          : DateTime.parse(json['createdAt'] as String),
+    );
+  }
 
   final String id;
   final DateTime date;
   final StoryPage page;
   final List<ChatMessage> conversation;
   final DateTime updatedAt;
+  /// 실제로 처음 기록을 만든 시각. 예전 데이터는 [updatedAt]을 대신 쓴다.
+  final DateTime? createdAt;
+
+  DateTime get firstSavedAt => createdAt ?? updatedAt;
 
   DailyRecord withPage(StoryPage page, DateTime at) => DailyRecord(
     id: id,
@@ -121,6 +157,7 @@ class DailyRecord {
     page: page,
     conversation: conversation,
     updatedAt: at,
+    createdAt: createdAt ?? updatedAt,
   );
 
   Map<String, dynamic> toJson() => {
@@ -129,6 +166,7 @@ class DailyRecord {
     'page': page.toJson(),
     'conversation': [for (final m in conversation) m.toJson()],
     'updatedAt': updatedAt.toIso8601String(),
+    'createdAt': firstSavedAt.toIso8601String(),
   };
 }
 
@@ -140,17 +178,24 @@ class CallDraft {
     required this.messages,
     this.page,
     this.supportNotice,
+    this.diaryDate,
   });
 
-  factory CallDraft.fromJson(Map<String, dynamic> json) => CallDraft(
-    sessionId: json['sessionId'] as String,
-    startedAt: DateTime.parse(json['startedAt'] as String),
-    messages: _messages(json['messages']),
-    page: json['page'] == null
-        ? null
-        : StoryPage.fromJson(json['page'] as Map<String, dynamic>),
-    supportNotice: json['supportNotice'] as String?,
-  );
+  factory CallDraft.fromJson(Map<String, dynamic> json) {
+    final startedAt = DateTime.parse(json['startedAt'] as String);
+    return CallDraft(
+      sessionId: json['sessionId'] as String,
+      startedAt: startedAt,
+      messages: _messages(json['messages']),
+      page: json['page'] == null
+          ? null
+          : StoryPage.fromJson(json['page'] as Map<String, dynamic>),
+      supportNotice: json['supportNotice'] as String?,
+      diaryDate: json['diaryDate'] == null
+          ? _dateOnly(startedAt)
+          : DateTime.parse(json['diaryDate'] as String),
+    );
+  }
 
   final String sessionId;
   final DateTime startedAt;
@@ -162,6 +207,11 @@ class CallDraft {
   /// 위기 신호가 있었던 통화에 서버가 붙이는 도움 안내.
   final String? supportNotice;
 
+  /// 사용자가 기록하려는 날짜. 예전 통화 기록은 시작 날짜로 읽는다.
+  final DateTime? diaryDate;
+
+  DateTime get targetDate => _dateOnly(diaryDate ?? startedAt);
+
   /// 사용자가 한마디라도 남겼는지. 없으면 페이지를 만들지 않는다.
   bool get hasStory => messages.any((m) => m.role == ChatRole.user);
 
@@ -171,6 +221,16 @@ class CallDraft {
     messages: messages,
     page: page,
     supportNotice: supportNotice ?? this.supportNotice,
+    diaryDate: diaryDate,
+  );
+
+  CallDraft withDiaryDate(DateTime date) => CallDraft(
+    sessionId: sessionId,
+    startedAt: startedAt,
+    messages: messages,
+    page: page,
+    supportNotice: supportNotice,
+    diaryDate: _dateOnly(date),
   );
 
   Map<String, dynamic> toJson() => {
@@ -179,6 +239,7 @@ class CallDraft {
     'messages': [for (final m in messages) m.toJson()],
     'page': page?.toJson(),
     'supportNotice': supportNotice,
+    'diaryDate': dateKey(targetDate),
   };
 }
 

@@ -10,7 +10,6 @@ import 'call_controller.dart';
 import 'call_header.dart';
 import 'composer.dart';
 import 'rising_words.dart';
-import 'voice_phase.dart';
 
 class CallScreen extends StatefulWidget {
   const CallScreen({
@@ -39,17 +38,12 @@ class _CallScreenState extends State<CallScreen> {
   final _input = TextEditingController();
   final _inputFocus = FocusNode();
 
-  /// 받은 직후에는 음성 화면, 채팅을 고르면 글 화면.
-  bool _chatting = false;
-  bool _offerChat = false;
-  late final Timer _offer = Timer(VoicePhase.offerDelay, () {
-    if (mounted) setState(() => _offerChat = true);
-  });
+  /// 마이크를 눌러 음성 입력 상태인지. 같은 대화와 세션을 그대로 쓴다.
+  bool _listening = false;
 
   @override
   void initState() {
     super.initState();
-    _offer;
     _call.addListener(_keepProgress);
     _call.checkServer();
   }
@@ -60,7 +54,6 @@ class _CallScreenState extends State<CallScreen> {
     _call.dispose();
     _input.dispose();
     _inputFocus.dispose();
-    _offer.cancel();
     super.dispose();
   }
 
@@ -102,9 +95,14 @@ class _CallScreenState extends State<CallScreen> {
     );
   }
 
-  void _startChat() {
-    setState(() => _chatting = true);
-    _inputFocus.requestFocus();
+  /// 음성 입력과 글쓰기를 오간다. 음성 인식은 아직 없어서 상태만 바뀐다.
+  void _toggleMic() {
+    setState(() => _listening = !_listening);
+    if (_listening) {
+      _inputFocus.unfocus();
+    } else {
+      _refocusInput();
+    }
   }
 
   void _hangUp() {
@@ -123,23 +121,9 @@ class _CallScreenState extends State<CallScreen> {
       child: DefaultTextStyle.merge(
         style: const TextStyle(fontFamily: NCFonts.chat),
         child: FogBackground(
-          child: AnimatedSwitcher(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 700),
-            child: _chatting
-                ? ListenableBuilder(
-                    key: const ValueKey('chat'),
-                    listenable: _call,
-                    builder: (context, _) => _buildChat(),
-                  )
-                : VoicePhase(
-                    key: const ValueKey('voice'),
-                    elapsed: () => _call.elapsed,
-                    offerChat: _offerChat,
-                    onChat: _startChat,
-                    onHangUp: _hangUp,
-                  ),
+          child: ListenableBuilder(
+            listenable: _call,
+            builder: (context, _) => _buildChat(),
           ),
         ),
       ),
@@ -193,6 +177,8 @@ class _CallScreenState extends State<CallScreen> {
           onSubmit: _submit,
           error: _call.error,
           isMock: _call.isMock,
+          listening: _listening,
+          onMic: _toggleMic,
         ),
       ],
     );

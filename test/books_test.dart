@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:night_call/features/decorate/decor_panel.dart';
 import 'package:night_call/app/app.dart';
 import 'package:night_call/features/books/book_viewer.dart';
 import 'package:night_call/features/books/diary_book_screen.dart';
@@ -7,7 +8,8 @@ import 'package:night_call/features/books/edit_page_screen.dart';
 import 'package:night_call/features/books/my_books_screen.dart';
 import 'package:night_call/features/books/page_actions.dart';
 import 'package:night_call/features/books/picture_book_screen.dart';
-import 'package:night_call/features/intro/intro_screen.dart';
+import 'package:night_call/features/garden/gate_screen.dart';
+import 'package:night_call/models/story.dart';
 import 'package:night_call/services/library.dart';
 
 import 'support/fakes.dart';
@@ -34,12 +36,19 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
   }
 
+  Future<void> pressText(WidgetTester tester, String text) async {
+    await tester.ensureVisible(find.text(text));
+    await settle(tester);
+    await tester.tap(find.text(text));
+    await settle(tester);
+  }
+
   Future<void> openBooks(WidgetTester tester) async {
     await tester.pumpWidget(
       NightCallApp(aiService: ai, library: library, soundPlayer: FakeSound()),
     );
     await tester.pump();
-    await tester.tap(find.bySemanticsLabel(IntroScreen.booksLabel));
+    await tester.tap(find.bySemanticsLabel(GateScreen.booksLabel));
     await settle(tester);
   }
 
@@ -100,14 +109,40 @@ void main() {
     expect(find.text('쏟아진 라떼'), findsNothing);
     expect(find.text('친구와 카페에서 한참 웃었다.'), findsNothing);
     expect(find.text(PictureBookScreen.editLabel), findsNothing);
-    expect(find.bySemanticsLabel('실뜨기 그림'), findsOneWidget);
+    expect(find.bySemanticsLabel('털실 그림'), findsOneWidget);
     // 숨겨도 글은 남는다.
     expect(library.records.first.page.body, '친구와 카페에서 한참 웃었다.');
-    expect(Library(store).showText, isFalse);
+    expect(Library(store).showTextFor(library.records.first.id), isFalse);
+    // 다른 페이지의 글은 그대로 보인다.
+    expect(Library(store).showTextFor(library.records.last.id), isTrue);
 
     await tester.tap(find.byType(Switch));
     await settle(tester);
     expect(find.text('친구와 카페에서 한참 웃었다.'), findsOneWidget);
+  });
+
+  testWidgets('화풍은 페이지마다 따로 바꾸고, 장면과 글은 그대로다', (tester) async {
+    // 책이 한 화면에 다 보이도록 세로를 넉넉하게 둔다.
+    tester.view.physicalSize = const Size(1100, 1500);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final before = library.records.first.page;
+    await openBooks(tester);
+    // 책을 열면 첫 페이지가 펼쳐진다.
+    await openBook(tester, '나의 그림책');
+    expect(find.bySemanticsLabel(RegExp('털실 그림')), findsOneWidget);
+
+    await tester.tap(find.text('자수'));
+    await settle(tester);
+
+    final after = library.records.first.page;
+    expect(after.style, PictureStyle.cross);
+    expect(after.seed, before.seed);
+    expect(after.body, before.body);
+    expect(library.records.last.page.style, PictureStyle.yarn);
+    expect(Library(store).records.first.page.style, PictureStyle.cross);
+    expect(find.bySemanticsLabel(RegExp('자수 그림')), findsOneWidget);
+    expect(ai.sceneRequests, isEmpty);
   });
 
   testWidgets('그림책에서 고친 글이 일기책에 반영되고 그림은 그대로다', (tester) async {
@@ -129,6 +164,29 @@ void main() {
     expect(Library(store).records.first.page.title, '라떼 사건');
   });
 
+  testWidgets('그림 다시 만들기는 꾸미기 패널을 열고, 실패하거나 취소하면 그림이 그대로다', (
+    tester,
+  ) async {
+    final first = library.records.first;
+    await library.setShowText(first.id, true);
+    await openBooks(tester);
+    await openBook(tester, '나의 그림책');
+
+    await pressText(tester, PictureBookScreen.redrawLabel);
+    expect(find.text(DecorPanel.title), findsOneWidget);
+    await pressText(tester, '밤하늘');
+    await pressText(tester, DecorPanel.drawLabel);
+    expect(ai.decorRequests.single!.place, 'night_sky');
+    ai.failScene('그림을 만들지 못했어요.');
+    await settle(tester);
+    await pressText(tester, DecorPanel.cancelLabel);
+
+    expect(find.text(DecorPanel.title), findsNothing);
+    expect(library.records.first.page.seed, first.page.seed);
+    expect(library.records.first.page.scene.background, first.page.scene.background);
+    expect(find.text(redrawnNotice), findsNothing);
+  });
+
   testWidgets('글이 많이 바뀌면 묻고, 고른 때에만 그림을 만든다', (tester) async {
     final seed = library.records.first.page.seed;
     await openBooks(tester);
@@ -138,10 +196,12 @@ void main() {
     expect(find.textContaining('그림도 새 글에 맞춰'), findsOneWidget);
     expect(ai.sceneRequests, isEmpty);
 
-    await tester.tap(find.text('다시 만들기'));
-    await settle(tester);
+    await pressText(tester, '다시 만들기');
+    await pressText(tester, DecorPanel.drawLabel);
     ai.scene();
     await settle(tester);
+    expect(library.records.first.page.seed, seed);
+    await pressText(tester, DecorPanel.applyLabel);
 
     expect(ai.sceneRequests.single.body, startsWith('비 오는 길'));
     expect(library.records.first.page.seed, seed + 1);

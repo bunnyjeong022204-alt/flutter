@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../features/books/my_books_screen.dart';
 import '../features/call/call_screen.dart';
-import '../features/intro/intro_screen.dart';
+import '../features/garden/gate_screen.dart';
 import '../features/preview/story_preview_screen.dart';
 import '../models/story.dart';
 import '../services/ai_service.dart';
@@ -14,7 +14,8 @@ import '../widgets/paper_page.dart';
 import 'theme/colors.dart';
 import 'theme/typography.dart';
 
-/// 전화기 → 통화 → 오늘의 페이지 → 내 책. 화면 전환과 함께 쓰는 알림.
+/// 정원 대문 → 정원 안의 대화 → 오늘의 페이지 → 내 책. 화면 전환과 함께 쓰는 알림.
+/// (전화기 인트로 `features/intro/` 는 지우지 않고 남겨 두었다.)
 class CallFlow extends StatefulWidget {
   const CallFlow({
     super.key,
@@ -100,7 +101,8 @@ class _CallFlowState extends State<CallFlow> {
       );
     }
     if (_inCall) {
-      return _ScreenIn(
+      // 대문 애니메이션이 이미 정원을 보여 주며 끝나므로 다시 흰 바탕에서 떠오르게 하지 않는다.
+      return KeyedSubtree(
         key: const ValueKey('call'),
         child: CallScreen(
           aiService: widget.aiService,
@@ -116,9 +118,9 @@ class _CallFlowState extends State<CallFlow> {
         ),
       );
     }
-    return IntroScreen(
+    return GateScreen(
       sound: widget.sound,
-      onConnected: () => setState(() => _inCall = true),
+      onEntered: () => setState(() => _inCall = true),
       onOpenBooks: _openBooks,
     );
   }

@@ -16,16 +16,23 @@ const textArea = Rect.fromLTRB(650, 640, 1160, 780);
 
 /// 장면을 두 쪽에 걸친 털실 그림으로 놓는다. 같은 장면과 [seed] 는 같은 그림이다.
 /// 돌려주는 순서가 수놓는 순서다(먼 하늘에서 앞쪽 꽃까지).
-List<Stitch> composeScene(SceneSpec scene, int seed) =>
-    _Scene(scene, Yarn(seed)).compose();
+///
+/// [silhouette] 면 하늘·언덕·바다 같은 바탕은 빼고 성, 나무, 인물, 동물처럼
+/// 모양이 있는 것만 놓는다. 자수 도안을 만들 때 쓴다.
+List<Stitch> composeScene(
+  SceneSpec scene,
+  int seed, {
+  bool silhouette = false,
+}) => _Scene(scene, Yarn(seed), silhouette).compose();
 
 class _Scene {
-  _Scene(this.scene, this.y)
+  _Scene(this.scene, this.y, this.silhouette)
     : objects = scene.objects,
       people = math.min(3, scene.objects.where((o) => o == 'person').length);
 
   final SceneSpec scene;
   final Yarn y;
+  final bool silhouette;
   final List<String> objects;
   final int people;
 
@@ -56,11 +63,11 @@ class _Scene {
     _clouds();
     if (sea) {
       _sea();
-    } else {
+    } else if (!silhouette) {
       _farHills();
     }
     _landmark();
-    _nearGround();
+    if (!silhouette) _nearGround();
     if (!sea) _path();
     _leftTrees();
     _bigTree();
@@ -85,22 +92,24 @@ class _Scene {
         : grey
         ? Wool.greySwirl
         : Wool.skySwirl;
-    y.fill(
-      Path()..addRect(const Rect.fromLTWH(0, 0, 1200, 600)),
-      colors,
-      width: 10,
-      angle: 0.06,
-      wave: 18,
-      waveLength: 280,
-    );
-    // 반 고흐의 하늘처럼 감긴 소용돌이
-    for (var i = 0; i < 7; i++) {
-      final at = Offset(80 + i * 170 + y.jitter(50), y.between(50, 260));
-      y.coil(at, y.between(36, 70), [
-        swirl[i % 3],
-        colors[i % 4],
-        swirl[(i + 1) % 3],
-      ], width: 8);
+    if (!silhouette) {
+      y.fill(
+        Path()..addRect(const Rect.fromLTWH(0, 0, 1200, 600)),
+        colors,
+        width: 10,
+        angle: 0.06,
+        wave: 18,
+        waveLength: 280,
+      );
+      // 반 고흐의 하늘처럼 감긴 소용돌이
+      for (var i = 0; i < 7; i++) {
+        final at = Offset(80 + i * 170 + y.jitter(50), y.between(50, 260));
+        y.coil(at, y.between(36, 70), [
+          swirl[i % 3],
+          colors[i % 4],
+          swirl[(i + 1) % 3],
+        ], width: 8);
+      }
     }
     if (night) {
       _orb(Offset(y.between(500, 560), 110), 58, Wool.moon);
@@ -188,30 +197,32 @@ class _Scene {
 
   void _sea() {
     const waterTop = 430.0;
-    y.fill(
-      Path()..addRect(const Rect.fromLTRB(0, waterTop, 1200, 640)),
-      Wool.sea,
-      width: 8,
-      wave: 6,
-      waveLength: 120,
-    );
-    for (var i = 0; i < 14; i++) {
-      final x = y.between(30, 1150);
-      final v = y.between(waterTop + 20, 600);
+    if (!silhouette) {
+      y.fill(
+        Path()..addRect(const Rect.fromLTRB(0, waterTop, 1200, 640)),
+        Wool.sea,
+        width: 8,
+        wave: 6,
+        waveLength: 120,
+      );
+      for (var i = 0; i < 14; i++) {
+        final x = y.between(30, 1150);
+        final v = y.between(waterTop + 20, 600);
+        y.cord(
+          smooth([Offset(x, v), Offset(x + 16, v - 8), Offset(x + 32, v)]),
+          Wool.foam,
+          4,
+        );
+      }
       y.cord(
-        smooth([Offset(x, v), Offset(x + 16, v - 8), Offset(x + 32, v)]),
+        smooth([
+          for (var x = 0.0; x <= 1200; x += 40)
+            Offset(x, waterTop + math.sin(x / 50) * 3),
+        ]),
         Wool.foam,
-        4,
+        5,
       );
     }
-    y.cord(
-      smooth([
-        for (var x = 0.0; x <= 1200; x += 40)
-          Offset(x, waterTop + math.sin(x / 50) * 3),
-      ]),
-      Wool.foam,
-      5,
-    );
     // 돛단배
     y.place(Offset(y.between(440, 520), 520), 1, () {
       y.fill(

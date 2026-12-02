@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../features/decorate/decor_choices.dart';
 import '../models/chat_message.dart';
 import '../models/story.dart';
 
@@ -63,11 +64,13 @@ abstract interface class AiService {
   Future<GeneratedPage> createPage(String sessionId, List<ChatMessage> history);
 
   /// 지금의 글을 읽고 장면을 다시 정한다.
+  /// [decor] 는 다시 그리기 패널에서 고른 조건이다. 사진은 보내지 않는다.
   Future<GeneratedScene> createScene(
     String sessionId,
     String title,
-    String body,
-  );
+    String body, {
+    DecorChoices? decor,
+  });
 }
 
 /// backend/app.py 와 통신한다.
@@ -77,7 +80,9 @@ class HttpAiService implements AiService {
       _base = baseUrl ?? defaultBaseUrl();
 
   // 서버의 제한(app.py)보다 크게 보내지 않는다.
-  static const maxChatMessages = 30;
+  /// 대화 답장에 보내는 말의 수. 넘치면 통화 첫 이야기 [chatHead] 개와 최근 말을 보낸다.
+  static const maxChatMessages = 40;
+  static const chatHead = 4;
   static const maxPageMessages = 120;
   static const maxBodyBytes = 200 * 1024;
 
@@ -114,7 +119,7 @@ class HttpAiService implements AiService {
     final data = await _post(
       '/api/chat',
       sessionId,
-      encodeHistory(sessionId, history, maxChatMessages),
+      encodeChat(sessionId, history),
     );
     final reply = data['reply'];
     if (reply is! String || reply.trim().isEmpty) {
@@ -152,19 +157,53 @@ class HttpAiService implements AiService {
   Future<GeneratedScene> createScene(
     String sessionId,
     String title,
-    String body,
-  ) async {
+    String body, {
+    DecorChoices? decor,
+  }) async {
+    final request = {
+      'session_id': sessionId,
+      'messages': [ChatMessage(ChatRole.user, '$title\n$body').toJson()],
+      'decor': ?decor?.toJson(),
+    };
     final data = await _post(
       '/api/scene',
       sessionId,
-      encodeHistory(sessionId, [
-        ChatMessage(ChatRole.user, '$title\n$body'),
-      ], 1),
+      utf8.encode(jsonEncode(request)),
     );
     return GeneratedScene(
       _scene(data['scene']),
       isMock: data['mode'] == 'mock',
     );
+  }
+
+  /// 대화 답장 요청. 상대가 먼저 건넨 인사는 빼고(서버도 버린다), 통화가 길면
+  /// 처음 이야기와 최근 말을 남기고 그 사이를 덜어낸 뒤 덜어낸 수를 함께 보낸다.
+  /// 그래서 긴 통화에서도 맨 처음 꺼낸 이야기를 상대가 잊지 않는다.
+  /// backend/web/index.html 의 trimHistory 와 같은 규칙이다.
+  @visibleForTesting
+  static List<int> encodeChat(String sessionId, List<ChatMessage> history) {
+    final talk = history.skipWhile((m) => m.role != ChatRole.user).toList();
+    final head = talk.length > maxChatMessages
+        ? talk.take(chatHead).toList()
+        : const <ChatMessage>[];
+    var start = talk.length > maxChatMessages
+        ? talk.length - (maxChatMessages - chatHead)
+        : 0;
+    while (true) {
+      final sent = [...head, ...talk.skip(start)];
+      final omitted = talk.length - sent.length;
+      final bytes = utf8.encode(
+        jsonEncode({
+          'session_id': sessionId,
+          'messages': [for (final m in sent) m.toJson()],
+          if (omitted > 0) 'omitted': omitted,
+        }),
+      );
+      if (bytes.length <= maxBodyBytes || start >= talk.length - 1) {
+        return bytes;
+      }
+      start++;
+    }
   }
 
   /// 통화가 길어져도 요청이 거절되지 않도록 오래된 말부터 덜어낸다.

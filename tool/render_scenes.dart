@@ -1,9 +1,10 @@
-// 털실 그림을 PNG 로 뽑아 눈으로 확인한다.
+// 그림을 PNG 로 뽑아 눈으로 확인한다.
 // 실행: flutter test tool/render_scenes.dart --dart-define=OUT=폴더
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:night_call/features/stitch/cross_stitch.dart';
 import 'package:night_call/features/stitch/scene_composer.dart';
 import 'package:night_call/models/story.dart';
 
@@ -34,30 +35,39 @@ const _scenes = {
   ),
 };
 
+Future<void> _save(
+  List<dynamic> stitches,
+  Directory out,
+  String name,
+  ui.Color bg,
+) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = ui.Canvas(recorder);
+  canvas.drawRect(ui.Offset.zero & sceneSize, ui.Paint()..color = bg);
+  for (final stitch in stitches) {
+    stitch(canvas);
+  }
+  final image = await recorder.endRecording().toImage(1200, 800);
+  final png = await image.toByteData(format: ui.ImageByteFormat.png);
+  File('${out.path}/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
+}
+
 void main() {
   test('render', () async {
     final out = Directory(
       const String.fromEnvironment('OUT', defaultValue: 'build/scenes'),
     )..createSync(recursive: true);
     for (final MapEntry(key: name, value: scene) in _scenes.entries) {
-      final watch = Stopwatch()..start();
-      final stitches = composeScene(scene, 1);
-      final recorder = ui.PictureRecorder();
-      final canvas = ui.Canvas(recorder);
-      canvas.drawRect(
-        ui.Offset.zero & sceneSize,
-        ui.Paint()..color = const ui.Color(0xFFF1E8D8),
+      await _save(
+        composeScene(scene, 1),
+        out,
+        name,
+        const ui.Color(0xFFF1E8D8),
       );
-      for (final stitch in stitches) {
-        stitch(canvas);
-      }
-      final image = await recorder.endRecording().toImage(1200, 800);
-      final png = await image.toByteData(format: ui.ImageByteFormat.png);
-      File('${out.path}/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
+      final cross = await composeCrossStitch(scene, 1);
+      await _save(cross, out, '${name}_cross', const ui.Color(0xFFFAF6EC));
       // ignore: avoid_print
-      print(
-        '$name: ${stitches.length} stitches, ${watch.elapsedMilliseconds}ms',
-      );
+      print('$name: yarn + cross ${cross.length} batches');
     }
   });
 }
