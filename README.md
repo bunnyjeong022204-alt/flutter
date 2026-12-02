@@ -2,7 +2,7 @@
 
 하루를 이야기하면 AI가 한 편의 글과 한 장의 실뜨기 그림으로 남기고, 일기책과 나의 그림책에 쌓아요.
 
-**기준 문서는 [`diary_and_picture_book_prd.md`](diary_and_picture_book_prd.md) 예요.** `flutter_development_plan.md`와 `docs/`는 그 전의 자료라서, 내용이 다르면 PRD를 따라요.
+**기준 문서는 [`diary_and_picture_book_prd.md`](diary_and_picture_book_prd.md) 예요.** `docs/`는 그 전의 자료라서, 내용이 다르면 PRD를 따라요.
 
 ## MVP 진행 상황 (PRD 11)
 

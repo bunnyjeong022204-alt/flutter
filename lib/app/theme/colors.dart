@@ -12,17 +12,11 @@ abstract final class NCColors {
   static const inkBlack = Color(0xFF171514);
   static const pureWhite = Color(0xFFFFFFFF);
 
-  // 채팅 화면에 쓰는 파생 색
+  // 화면에서 쓰는 파생 색
   static const backdrop = Color(0xFFEEEAE4);
   static const cream = Color(0xFFF5F0E5);
-  static const botPaper = Color(0xFFF4F0E6);
   static const botEdge = Color(0xFFD7D0C2);
-  static const botStripe = Color(0xFFA5B4AA);
   static const botInk = Color(0xFF433C36);
   static const userPaper = Color(0xFFF0DFE5);
-  static const userEdge = Color(0xFFD8BCC8);
-  static const userStripe = Color(0xFFCB91A8);
-  static const rule = Color(0xFFA8B8B1);
   static const mutedInk = Color(0xFF6F655E);
-  static const warnInk = Color(0xFF9A3B4C);
 }

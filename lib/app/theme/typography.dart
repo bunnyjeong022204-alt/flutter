@@ -26,13 +26,6 @@ abstract final class NCText {
     color: NCColors.cocoaBrown,
   );
 
-  static const dateStamp = TextStyle(
-    fontFamily: NCFonts.chat,
-    fontSize: 11,
-    letterSpacing: 1,
-    color: NCColors.mutedInk,
-  );
-
   static const timer = TextStyle(
     fontFamily: NCFonts.chat,
     fontSize: 16,

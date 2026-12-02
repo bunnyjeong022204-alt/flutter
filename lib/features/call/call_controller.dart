@@ -22,7 +22,7 @@ class CallController extends ChangeNotifier {
     ]);
   }
 
-  /// backend/prompts.py 의 OPENING_LINES 와 같다.
+  /// 통화를 받으면 상대가 먼저 건네는 말.
   static const openingLines = ['여보세요? 오늘 하루는 어떠셨어요?', '오늘 있었던 일을 적어봐요.'];
 
   final AiService _ai;

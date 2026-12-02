@@ -5,11 +5,6 @@ import '../app/theme/textures.dart';
 
 /// 통화 화면 밖에서 쓰는 글자 모양(느좋체).
 abstract final class NCBookText {
-  static const heading = TextStyle(
-    fontSize: 26,
-    fontWeight: FontWeight.w700,
-    color: Color(0xFF3C3035),
-  );
   static const title = TextStyle(
     fontSize: 21,
     fontWeight: FontWeight.w700,
