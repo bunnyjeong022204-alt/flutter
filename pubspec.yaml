@@ -1,54 +1,45 @@
 name: night_call
-description: 매일 밤 걸려오는 전화로 하루를 기록하는 회고형 챗봇 (Flutter, 모바일 + 웹)
+description: "하루를 이야기하면 글과 실뜨기 그림으로 남기는 두 권의 책."
 publish_to: 'none'
-version: 0.1.0+1
+version: 1.0.0+1
 
 environment:
-  sdk: '>=3.6.0 <4.0.0'
-  flutter: '>=3.27.0'
+  sdk: ^3.14.0
 
 dependencies:
   flutter:
     sdk: flutter
+  material_ui: ^1.1.0
+  cupertino_icons: ^1.0.8
+  http: ^1.6.0
+  audioplayers: ^6.8.1
+  shared_preferences: ^2.5.6
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^5.0.0
+  flutter_lints: ^6.0.0
 
 flutter:
   uses-material-design: true
 
   assets:
-    - assets/phone/
+    - assets/phone/telephone_body.webp
+    - assets/phone/telephone_handset.webp
+    - assets/phone/telephone_cord.webp
     - assets/textures/
+    - assets/sounds/
 
   fonts:
-    # 느좋체: 대화 채팅을 제외한 모든 UI
-    - family: Neujot
-      fonts:
-        - asset: assets/fonts/neujot/Neujot-Regular.ttf
-          weight: 400
-        - asset: assets/fonts/neujot/Neujot-Bold.ttf
-          weight: 700
-    # 에이투지체: 대화 채팅(메시지 쪽지, 입력창, 대화 속 날짜)
+    # 에이투지체: 대화 전용
     - family: A2Z
       fonts:
-        - asset: assets/fonts/a2z/A2Z-1Thin.ttf
-          weight: 100
-        - asset: assets/fonts/a2z/A2Z-2ExtraLight.ttf
-          weight: 200
-        - asset: assets/fonts/a2z/A2Z-3Light.ttf
-          weight: 300
-        - asset: assets/fonts/a2z/A2Z-4Regular.ttf
-          weight: 400
-        - asset: assets/fonts/a2z/A2Z-5Medium.ttf
-          weight: 500
-        - asset: assets/fonts/a2z/A2Z-6SemiBold.ttf
-          weight: 600
-        - asset: assets/fonts/a2z/A2Z-7Bold.ttf
+        - asset: assets/fonts/a2z_regular.ttf
+        - asset: assets/fonts/a2z_bold.ttf
           weight: 700
-        - asset: assets/fonts/a2z/A2Z-8ExtraBold.ttf
-          weight: 800
-        - asset: assets/fonts/a2z/A2Z-9Black.ttf
-          weight: 900
+    # 느좋체: 그 밖의 모든 화면
+    - family: Neujot
+      fonts:
+        - asset: assets/fonts/neujot_regular.ttf
+        - asset: assets/fonts/neujot_bold.ttf
+          weight: 700

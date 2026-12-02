@@ -1,36 +1,55 @@
-import 'dart:ui';
-
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:night_call/app/theme/motion.dart';
+import 'package:night_call/features/intro/phone_receiver_animation.dart';
 
 void main() {
-  test('들었을 때(pick=1)는 원본 사진 그대로 — 변환 없음', () {
-    final h = NCPhoneRig.handset(1);
-    expect(h.apply(const Offset(100, 200)).dx, closeTo(100, 1e-6));
-    expect(h.apply(const Offset(100, 200)).dy, closeTo(200, 1e-6));
-  });
+  Offset apply(Matrix4 m, Offset p) => MatrixUtils.transformPoint(m, p);
 
-  test('받침 위(pick=0)는 회전 중심이 restOffset만큼 이동', () {
-    final h = NCPhoneRig.handset(0);
-    final p = h.apply(NCPhoneRig.pivot);
-    expect(p.dx, closeTo(NCPhoneRig.pivot.dx + NCPhoneRig.restOffset.dx, 1e-6));
-    expect(p.dy, closeTo(NCPhoneRig.pivot.dy + NCPhoneRig.restOffset.dy, 1e-6));
-  });
+  Matcher near(Offset expected) => isA<Offset>().having(
+    (o) => (o - expected).distance,
+    '거리',
+    lessThan(1e-3),
+  );
 
-  test('코드: 바닥점은 고정, 윗점은 수화기 연결부를 따라간다', () {
-    for (final pick in [0.0, .3, .7, 1.0]) {
-      final h = NCPhoneRig.handset(pick);
-      final c = NCPhoneRig.cord(h);
-      final b = c.apply(NCPhoneRig.cordBottom);
-      expect((b - NCPhoneRig.cordBottom).distance, lessThan(1e-6));
-      expect((c.apply(NCPhoneRig.cordTop) - h.apply(NCPhoneRig.cordTop)).distance, lessThan(1e-6));
+  test('다 들어 올리면 원본 사진과 같은 자세다', () {
+    final pose = PhoneRig.pose(pick: 1, scale: 0.3);
+    for (final p in const [Offset.zero, Offset(100, 200), Offset(378, 303)]) {
+      expect(apply(pose.handset, p), near(p));
+      expect(apply(pose.cord, p), near(p));
     }
   });
 
-  test('울림은 쉬는 구간에서 0', () {
-    final r = NCPhoneRig.ring(2.0);
-    expect(r.angleDeg, 0);
-    expect(r.dy.abs(), lessThan(1e-9));
-    expect(NCPhoneRig.ring(0.2).angleDeg.abs(), lessThanOrEqualTo(NCPhoneRig.ringMaxAngleDeg));
+  test('놓인 자세에서 회전축은 정해진 만큼만 옮겨진다', () {
+    final pose = PhoneRig.pose(pick: 0, scale: 1);
+    expect(
+      apply(pose.handset, PhoneRig.pivot),
+      near(PhoneRig.pivot + PhoneRig.restShift),
+    );
+  });
+
+  test('코드는 아래가 고정되고 위는 수화기를 따라간다', () {
+    for (final pick in [0.0, 0.25, 0.5, 0.8, 1.0]) {
+      final pose = PhoneRig.pose(pick: pick, scale: 0.5);
+      // 변환은 화면 좌표(원본 × scale)에 적용된다.
+      expect(
+        apply(pose.cord, PhoneRig.bottom * 0.5),
+        near(PhoneRig.bottom * 0.5),
+      );
+      expect(
+        apply(pose.cord, PhoneRig.attach * 0.5),
+        near(apply(pose.handset, PhoneRig.attach * 0.5)),
+      );
+    }
+  });
+
+  test('벨은 두 번 울린 뒤 쉬고, 들고 있을 때는 울리지 않는다', () {
+    expect(PhoneRig.ringOffset(0.55).degrees, 0);
+    expect(PhoneRig.ringOffset(2).dy, 0);
+    expect(PhoneRig.ringOffset(0.2).degrees.abs(), greaterThan(0));
+    expect(PhoneRig.ringOffset(0.2).degrees.abs(), lessThanOrEqualTo(1.1));
+
+    final still = PhoneRig.pose(pick: 0.5, scale: 1);
+    final ringing = PhoneRig.pose(pick: 0.5, scale: 1, ringSeconds: 0.2);
+    expect(ringing.handset, still.handset);
   });
 }

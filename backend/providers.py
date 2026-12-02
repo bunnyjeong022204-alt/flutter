@@ -5,16 +5,22 @@ import os
 import urllib.error
 import urllib.request
 
-from prompts import CRISIS_FOOTER, CRISIS_NOTE, SYSTEM_PROMPT, is_crisis
+import mock_story
+from prompts import (BACKGROUNDS, CRISIS_FOOTER, CRISIS_NOTE, OBJECTS, PAGE_PROMPT,
+                     SCENE_PROMPT, SYSTEM_PROMPT, WEATHERS, is_crisis)
 
 log = logging.getLogger("nightcall")
 
 MOCK_REPLIES = [
-    "그랬군요. 말씀해 주셔서 감사합니다. 그때는 어떤 기분이 드셨어요?",
-    "오늘 그 일이 마음에 오래 남으셨나 봐요. 어떤 부분이 가장 기억나세요?",
-    "네, 잘 듣고 있어요. 조금 더 이야기해 주셔도 괜찮습니다.",
-    "그런 하루를 보내셨군요. 지금은 마음이 조금 어떠세요?",
+    "그랬군요. 그 일은 어디에서 있었나요?",
+    "그 장면이 기억에 남으셨나 봐요. 그때 곁에는 무엇이 보였어요?",
+    "이야기 잘 들었어요. 끊기를 누르시면 오늘의 페이지를 만들어 드릴게요.",
+    "네, 더 들려주셔도 괜찮아요. 준비되면 끊기를 눌러 주세요.",
 ]
+
+PAGE_ERROR = "페이지를 만들지 못했어요. 다시 시도해 주세요."
+MAX_TITLE = 40
+MAX_BODY_CHARS = 1500
 
 
 class ProviderError(Exception):
@@ -32,6 +38,39 @@ def normalize(messages):
         else:
             out.append({"role": m["role"], "content": m["content"]})
     return out
+
+
+def _extract_json(text):
+    """AI가 돌려준 글에서 JSON 객체를 꺼낸다."""
+    try:
+        data = json.loads(text[text.index("{"):text.rindex("}") + 1])
+    except ValueError:
+        raise ProviderError(PAGE_ERROR) from None
+    if not isinstance(data, dict):
+        raise ProviderError(PAGE_ERROR)
+    return data
+
+
+def _text(value, limit):
+    if not isinstance(value, str) or not value.strip():
+        raise ProviderError(PAGE_ERROR)
+    return value.strip()[:limit]
+
+
+def clean_scene(scene):
+    """목록에 없는 도안은 버리고, 그림을 그릴 수 있는 형태로 맞춘다."""
+    if not isinstance(scene, dict):
+        raise ProviderError(PAGE_ERROR)
+    objects = scene.get("objects")
+    objects = [o for o in objects if o in OBJECTS] if isinstance(objects, list) else []
+    background, weather = scene.get("background"), scene.get("weather")
+    description = scene.get("description")
+    return {
+        "description": description.strip()[:100] if isinstance(description, str) else "",
+        "background": background if background in BACKGROUNDS else "plain",
+        "weather": weather if weather in WEATHERS else "clear",
+        "objects": objects[:5] or ["person"],
+    }
 
 
 def _post_json(url, headers, payload, timeout=40):
@@ -56,19 +95,48 @@ def _post_json(url, headers, payload, timeout=40):
 
 class Provider:
     name = "base"
-    mode = "live"  # "mock" 이면 클라이언트가 임시 응답 배지를 보여준다.
+    mode = "live"  # "mock" 이면 클라이언트가 임시 응답 표시를 보여준다.
 
     def reply(self, messages):
         msgs = normalize(messages)
         crisis = bool(msgs) and is_crisis(msgs[-1]["content"])
-        text = self._generate(SYSTEM_PROMPT + (CRISIS_NOTE if crisis else ""), msgs).strip()
+        text = self._reply(SYSTEM_PROMPT + (CRISIS_NOTE if crisis else ""), msgs).strip()
         if not text:
             raise ProviderError("빈 응답이 왔어요. 다시 시도해 주세요.")
         if crisis and "109" not in text:
             text = text + "\n\n" + CRISIS_FOOTER
         return text
 
-    def _generate(self, system, messages):
+    def page(self, messages):
+        """끝난 통화를 일기 한 페이지와 장면으로 만든다. 위기 신호가 있었으면 도움 안내를 붙인다."""
+        page = self._page(messages)
+        if any(m["role"] == "user" and is_crisis(m["content"]) for m in messages):
+            page["support"] = CRISIS_FOOTER
+        return page
+
+    def scene(self, messages):
+        """글(사용자 메시지)을 읽고 장면만 다시 정한다."""
+        return {"scene": self._scene("\n".join(
+            m["content"] for m in messages if m["role"] == "user"))}
+
+    def _reply(self, system, messages):
+        return self._generate(system, messages, 400)
+
+    def _page(self, messages):
+        transcript = "\n".join(
+            ("사용자: " if m["role"] == "user" else "상대: ") + m["content"] for m in messages)
+        data = _extract_json(self._generate(
+            PAGE_PROMPT, [{"role": "user", "content": transcript}], 1200))
+        return {"title": _text(data.get("title"), MAX_TITLE),
+                "body": _text(data.get("body"), MAX_BODY_CHARS),
+                "scene": clean_scene(data.get("scene"))}
+
+    def _scene(self, text):
+        data = _extract_json(self._generate(
+            SCENE_PROMPT, [{"role": "user", "content": text}], 500))
+        return clean_scene(data.get("scene"))
+
+    def _generate(self, system, messages, max_tokens):
         raise NotImplementedError
 
 
@@ -76,12 +144,18 @@ class MockProvider(Provider):
     name = "mock"
     mode = "mock"
 
-    def _generate(self, system, messages):
+    def _reply(self, system, messages):
         if CRISIS_NOTE in system:
             return ("말씀해 주셔서 고맙습니다. 지금 많이 힘드신 것 같아서 마음이 쓰여요. "
                     "지금 안전한 곳에 계신가요?\n\n" + CRISIS_FOOTER)
         n = sum(1 for m in messages if m["role"] == "user")
-        return MOCK_REPLIES[(n - 1) % len(MOCK_REPLIES)]
+        return MOCK_REPLIES[min(n, len(MOCK_REPLIES)) - 1]
+
+    def _page(self, messages):
+        return mock_story.page([m["content"] for m in messages if m["role"] == "user"])
+
+    def _scene(self, text):
+        return mock_story.scene(text)
 
 
 class AnthropicProvider(Provider):
@@ -92,11 +166,11 @@ class AnthropicProvider(Provider):
         self.model = os.environ.get("NIGHTCALL_MODEL", "claude-sonnet-5-5")
         self.base = os.environ.get("ANTHROPIC_BASE_URL", "https://api.anthropic.com").rstrip("/")
 
-    def _generate(self, system, messages):
+    def _generate(self, system, messages, max_tokens):
         data = _post_json(
             f"{self.base}/v1/messages",
             {"x-api-key": self.key, "anthropic-version": "2023-06-01"},
-            {"model": self.model, "max_tokens": 400, "system": system, "messages": messages},
+            {"model": self.model, "max_tokens": max_tokens, "system": system, "messages": messages},
         )
         return "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
 
@@ -109,11 +183,11 @@ class OpenAIProvider(Provider):
         self.model = os.environ.get("NIGHTCALL_MODEL", "gpt-4.1-mini")
         self.base = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com").rstrip("/")
 
-    def _generate(self, system, messages):
+    def _generate(self, system, messages, max_tokens):
         data = _post_json(
             f"{self.base}/v1/chat/completions",
             {"authorization": f"Bearer {self.key}"},
-            {"model": self.model, "max_tokens": 400,
+            {"model": self.model, "max_tokens": max_tokens,
              "messages": [{"role": "system", "content": system}, *messages]},
         )
         return (data.get("choices") or [{}])[0].get("message", {}).get("content") or ""

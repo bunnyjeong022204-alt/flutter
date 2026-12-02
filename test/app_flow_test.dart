@@ -1,0 +1,521 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:night_call/app/app.dart';
+import 'package:night_call/app/call_flow.dart';
+import 'package:night_call/app/theme/typography.dart';
+import 'package:night_call/features/books/my_books_screen.dart';
+import 'package:night_call/features/call/call_controller.dart';
+import 'package:night_call/features/call/call_screen.dart';
+import 'package:night_call/features/call/composer.dart';
+import 'package:night_call/features/call/rising_words.dart';
+import 'package:night_call/features/call/voice_phase.dart';
+import 'package:night_call/features/intro/intro_screen.dart';
+import 'package:night_call/features/preview/story_preview_screen.dart';
+import 'package:night_call/services/library.dart';
+import 'package:night_call/widgets/dial_send_button.dart';
+import 'package:night_call/widgets/sound_toggle.dart';
+
+import 'support/fakes.dart';
+
+void main() {
+  late FakeAi ai;
+  late FakeSound sound;
+  late MemoryStore store;
+  late Library library;
+
+  setUp(() {
+    ai = FakeAi();
+    sound = FakeSound();
+    store = MemoryStore();
+    library = Library(store);
+  });
+
+  Future<void> launch(WidgetTester tester) async {
+    await tester.pumpWidget(
+      NightCallApp(aiService: ai, library: library, soundPlayer: sound),
+    );
+    await tester.pump();
+  }
+
+  /// 전화기를 눌러 채팅 화면까지 들어간다.
+  Future<void> answer(WidgetTester tester) async {
+    await tester.tap(find.bySemanticsLabel(IntroScreen.phoneLabel));
+    await tester.pump();
+    await tester.pump(IntroScreen.connectDelay);
+    await tester.pump(const Duration(milliseconds: 700));
+  }
+
+  /// 음성 화면에서 2초 기다렸다가 채팅으로 넘어간다.
+  Future<void> toChat(WidgetTester tester) async {
+    await tester.pump(VoicePhase.offerDelay);
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.tap(find.text(VoicePhase.chatLabel));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+  }
+
+  Future<void> open(WidgetTester tester) async {
+    await launch(tester);
+    await answer(tester);
+    await toChat(tester);
+  }
+
+  // 막 떠오르기 시작한 말은 아직 높이가 0이라 화면 밖으로 쳐진다.
+  Finder said(String text) => find.descendant(
+    of: find.byType(RisingWords),
+    matching: find.text(text, skipOffstage: false),
+    skipOffstage: false,
+  );
+
+  // 타이머와 점 애니메이션이 계속 돌기 때문에 pumpAndSettle 대신 시간을 흘린다.
+  Future<void> settle(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+  }
+
+  Future<void> type(WidgetTester tester, String text) =>
+      tester.enterText(find.byType(TextField), text);
+
+  String inputText(WidgetTester tester) =>
+      tester.widget<TextField>(find.byType(TextField)).controller!.text;
+
+  Future<void> send(WidgetTester tester, String words) async {
+    await type(tester, words);
+    await tester.tap(find.byType(DialSendButton));
+    await tester.pump();
+  }
+
+  Future<void> hangUp(WidgetTester tester) async {
+    await tester.tap(find.text('끊기'));
+    await settle(tester);
+  }
+
+  /// 한마디 남기고 끊어 미리보기 화면까지 간다.
+  Future<void> talkAndHangUp(WidgetTester tester, String words) async {
+    await open(tester);
+    await send(tester, words);
+    ai.reply('그러셨군요.');
+    await settle(tester);
+    await hangUp(tester);
+  }
+
+  Future<void> press(WidgetTester tester, String label) async {
+    await tester.ensureVisible(find.text(label));
+    await settle(tester);
+    await tester.tap(find.text(label));
+    await settle(tester);
+  }
+
+  Future<void> leavePreview(WidgetTester tester) async {
+    await tester.tap(find.byTooltip(StoryPreviewScreen.leaveLabel));
+    await settle(tester);
+  }
+
+  testWidgets('첫 화면은 전화기이고 소리는 꺼져 있다', (tester) async {
+    await launch(tester);
+
+    expect(find.byType(Image), findsWidgets);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.bySemanticsLabel(SoundToggle.onLabel), findsOneWidget);
+    expect(find.bySemanticsLabel(IntroScreen.booksLabel), findsOneWidget);
+
+    await answer(tester);
+    expect(sound.plays, 0);
+  });
+
+  testWidgets('소리를 켠 뒤에는 켤 때, 받을 때, 끊을 때 난다', (tester) async {
+    await launch(tester);
+    await tester.tap(find.bySemanticsLabel(SoundToggle.onLabel));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(sound.plays, 1);
+    expect(find.text(CallFlow.soundOnNotice), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+
+    await answer(tester);
+    expect(sound.plays, 2);
+
+    await hangUp(tester);
+    expect(sound.plays, 3);
+  });
+
+  testWidgets('전화기를 여러 번 눌러도 한 번만 받는다', (tester) async {
+    await launch(tester);
+    await tester.tap(find.bySemanticsLabel(SoundToggle.onLabel));
+    final phone = find.bySemanticsLabel(IntroScreen.phoneLabel);
+    await tester.tap(phone);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(phone);
+    await tester.pump(IntroScreen.connectDelay);
+    await tester.pump(const Duration(milliseconds: 700));
+
+    expect(sound.plays, 2);
+    expect(find.byType(CallScreen), findsOneWidget);
+  });
+
+  testWidgets('받으면 음성 표시, 통화 중, 끊기만 있다가 2초 뒤 채팅을 고를 수 있다', (tester) async {
+    await launch(tester);
+    await answer(tester);
+
+    expect(find.bySemanticsLabel(VoicePhase.voiceLabel), findsOneWidget);
+    expect(find.text('통화 중'), findsOneWidget);
+    expect(find.text('끊기'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.bySemanticsLabel(VoicePhase.chatLabel), findsNothing);
+
+    await tester.pump(VoicePhase.offerDelay);
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(find.bySemanticsLabel(VoicePhase.chatLabel), findsOneWidget);
+
+    await tester.tap(find.text(VoicePhase.chatLabel));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+    expect(find.byType(TextField), findsOneWidget);
+    expect(find.byType(StandingFigure), findsOneWidget);
+    // 상대의 말은 옅은 회색, 내 말은 색 글씨로 떠오른다.
+    final greeting = tester.widget<Text>(
+      said(CallController.openingLines.first),
+    );
+    expect(greeting.style!.color, RisingWords.voiceColor);
+  });
+
+  testWidgets('채팅으로 넘어가지 않고 끊어도 된다', (tester) async {
+    await launch(tester);
+    await answer(tester);
+    await tester.tap(find.text('끊기'));
+    await settle(tester);
+
+    expect(find.text(StoryPreviewScreen.emptyText), findsOneWidget);
+  });
+
+  testWidgets('키보드로도 전화를 받는다', (tester) async {
+    await launch(tester);
+    // 첫 번째 Tab 은 전화기에 닿는다.
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump(IntroScreen.connectDelay);
+    await tester.pump(const Duration(milliseconds: 700));
+
+    expect(find.byType(CallScreen), findsOneWidget);
+  });
+
+  testWidgets('받은 뒤의 채팅에는 인사가 있고 서비스 이름이 없다', (tester) async {
+    await open(tester);
+
+    for (final line in CallController.openingLines) {
+      expect(find.text(line), findsOneWidget);
+    }
+    expect(find.text('통화 중'), findsOneWidget);
+    expect(find.textContaining('Night Call'), findsNothing);
+    expect(find.text(Composer.defaultNote), findsOneWidget);
+  });
+
+  testWidgets('통화 화면의 글자는 모두 에이투지체다', (tester) async {
+    ai.mock = true;
+    await launch(tester);
+    await tester.tap(find.bySemanticsLabel(SoundToggle.onLabel));
+    await answer(tester);
+    await toChat(tester);
+    await send(tester, '발표를 했어요');
+
+    final texts = tester.widgetList<RichText>(
+      find.descendant(
+        of: find.byType(CallScreen),
+        matching: find.byType(RichText),
+      ),
+    );
+    final fonts = {
+      for (final text in texts) text.text.style?.fontFamily: text.text,
+    };
+    expect(fonts.keys, [NCFonts.chat], reason: '$fonts');
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.style!.fontFamily, NCFonts.chat);
+    expect(field.decoration!.hintStyle!.fontFamily, NCFonts.chat);
+  });
+
+  testWidgets('버튼으로 보내면 바로 올라가고 답이 이어진다', (tester) async {
+    await open(tester);
+    await send(tester, '  발표를 했어요  ');
+
+    debugDumpApp();
+    expect(said('발표를 했어요'), findsOneWidget);
+    expect(find.bySemanticsLabel('답변을 기다리는 중'), findsOneWidget);
+    expect(inputText(tester), isEmpty);
+    final mine = tester.widget<Text>(said('발표를 했어요'));
+    expect(RisingWords.userColors, contains(mine.style!.color));
+
+    ai.reply('어떠셨어요?');
+    await settle(tester);
+    expect(said('어떠셨어요?'), findsOneWidget);
+    expect(find.bySemanticsLabel('답변을 기다리는 중'), findsNothing);
+  });
+
+  testWidgets('Enter 로도 보낸다', (tester) async {
+    await open(tester);
+    await type(tester, '좋은 하루였어요');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pump();
+
+    expect(ai.requests, hasLength(1));
+    expect(said('좋은 하루였어요'), findsOneWidget);
+  });
+
+  testWidgets('Enter 로 보낸 뒤에도 입력창이 열려 있어 이어서 보낸다', (tester) async {
+    await open(tester);
+    for (final words in ['첫 번째 말', '두 번째 말']) {
+      await type(tester, words);
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await settle(tester);
+      expect(tester.testTextInput.hasAnyClients, isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
+      ai.reply('네.');
+      await settle(tester);
+    }
+
+    expect(ai.requests, hasLength(2));
+    expect(ai.requests.last.map((m) => m.text), contains('두 번째 말'));
+  });
+
+  testWidgets('빈 글은 보내지 않고, 기다리는 동안 겹쳐 보내지 않는다', (tester) async {
+    await open(tester);
+    await send(tester, '   ');
+    expect(ai.requests, isEmpty);
+
+    await send(tester, '첫 번째');
+    await type(tester, '두 번째');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pump();
+
+    expect(ai.requests, hasLength(1));
+    expect(inputText(tester), '두 번째');
+  });
+
+  testWidgets('실패하면 쪽지를 거두고 글을 되돌려 준다', (tester) async {
+    await open(tester);
+    await send(tester, '힘들었어요');
+
+    ai.fail('AI 서버에 연결하지 못했어요.');
+    await settle(tester);
+
+    expect(said('힘들었어요'), findsNothing);
+    expect(inputText(tester), '힘들었어요');
+    expect(find.text('AI 서버에 연결하지 못했어요.'), findsOneWidget);
+    // 보내지 못한 말만 있으면 보관하지 않는다.
+    expect(library.drafts, isEmpty);
+  });
+
+  testWidgets('임시 응답 모드를 알려 준다', (tester) async {
+    ai.mock = true;
+    await open(tester);
+
+    expect(find.text(Composer.mockNote), findsOneWidget);
+  });
+
+  testWidgets('끊으면 글과 그림을 만들고 저장하면 두 책에 담긴다', (tester) async {
+    await talkAndHangUp(tester, '카페에 갔어요');
+
+    expect(find.text(StoryPreviewScreen.loadingText), findsOneWidget);
+    expect(ai.pageRequests.single.map((m) => m.text), contains('카페에 갔어요'));
+    expect(library.records, isEmpty);
+
+    ai.page();
+    await settle(tester);
+    expect(find.text('쏟아진 라떼'), findsOneWidget);
+    expect(find.bySemanticsLabel('오늘의 실뜨기 그림'), findsOneWidget);
+    expect(library.drafts.single.page, isNotNull);
+
+    await tester.enterText(find.byType(TextField).first, '라떼가 쏟아진 날');
+    await press(tester, StoryPreviewScreen.saveLabel);
+
+    expect(library.records.single.page.title, '라떼가 쏟아진 날');
+    expect(library.records.single.conversation, isNotEmpty);
+    expect(library.drafts, isEmpty);
+    expect(find.byType(MyBooksScreen), findsOneWidget);
+    expect(find.textContaining('1쪽'), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('그림은 고른 때에만 다시 만들고 실패하면 그대로 둔다', (tester) async {
+    await talkAndHangUp(tester, '카페에 갔어요');
+    ai.page();
+    await settle(tester);
+    final first = library.drafts.single.page!;
+
+    await tester.enterText(find.byType(TextField).last, '비가 오는 길이었다.');
+    await settle(tester);
+    expect(ai.sceneRequests, isEmpty);
+    expect(library.drafts.single.page!.seed, first.seed);
+
+    await press(tester, StoryPreviewScreen.redrawLabel);
+    expect(ai.sceneRequests.single.body, '비가 오는 길이었다.');
+    ai.failScene('그림을 만들지 못했어요.');
+    await settle(tester);
+    expect(library.drafts.single.page!.seed, first.seed);
+
+    await tester.pump(const Duration(seconds: 4));
+    await settle(tester);
+    await press(tester, StoryPreviewScreen.redrawLabel);
+    ai.scene();
+    await settle(tester);
+    expect(library.drafts.single.page!.seed, first.seed + 1);
+    expect(library.drafts.single.page!.scene.weather, 'rain');
+    expect(library.drafts.single.page!.body, '비가 오는 길이었다.');
+  });
+
+  testWidgets('같은 날 두 번째 페이지는 바꿀지 묻는다', (tester) async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    await library.save(record(date: today, title: '아침 이야기'));
+    await talkAndHangUp(tester, '저녁 이야기예요');
+    ai.page(title: '저녁 이야기');
+    await settle(tester);
+
+    await press(tester, StoryPreviewScreen.saveLabel);
+    expect(find.textContaining('아침 이야기'), findsOneWidget);
+    await tester.tap(find.text('취소'));
+    await settle(tester);
+    expect(library.records.single.page.title, '아침 이야기');
+
+    await press(tester, StoryPreviewScreen.saveLabel);
+    await tester.tap(find.text('바꾸기'));
+    await settle(tester);
+    expect(library.records.single.page.title, '저녁 이야기');
+  });
+
+  testWidgets('저장에 실패하면 글을 남기고 알려 준다', (tester) async {
+    await talkAndHangUp(tester, '카페에 갔어요');
+    ai.page();
+    await settle(tester);
+    store.failWrites = true;
+
+    await press(tester, StoryPreviewScreen.saveLabel);
+
+    expect(find.text(StoryPreviewScreen.saveFailed), findsOneWidget);
+    expect(find.text('쏟아진 라떼'), findsOneWidget);
+    expect(library.records, isEmpty);
+  });
+
+  testWidgets('이야기 없이 끊으면 페이지를 만들지 않는다', (tester) async {
+    await open(tester);
+    await hangUp(tester);
+
+    expect(find.text(StoryPreviewScreen.emptyText), findsOneWidget);
+    expect(ai.pageRequests, isEmpty);
+    expect(library.drafts, isEmpty);
+  });
+
+  testWidgets('생성에 실패해도 대화는 남고 다시 시도할 수 있다', (tester) async {
+    await talkAndHangUp(tester, '힘들었어요');
+    ai.failPage('페이지를 만들지 못했어요.');
+    await settle(tester);
+    expect(find.text('페이지를 만들지 못했어요.'), findsOneWidget);
+    expect(library.drafts.single.hasStory, isTrue);
+
+    await press(tester, StoryPreviewScreen.retryLabel);
+    ai.page();
+    await settle(tester);
+    expect(find.text('쏟아진 라떼'), findsOneWidget);
+  });
+
+  testWidgets('통화 중에도 말이 보관되고, 나중에 내 책에서 이어 만든다', (tester) async {
+    await open(tester);
+    await send(tester, '산책을 했어요');
+    expect(library.drafts.single.messages.last.text, '산책을 했어요');
+
+    await hangUp(tester);
+    ai.failPage('서버에 연결하지 못했어요.');
+    await settle(tester);
+
+    // 앱을 다시 연 것처럼 저장소에서 새로 읽는다.
+    library = Library(store);
+    await tester.pumpWidget(const SizedBox());
+    await launch(tester);
+    await tester.tap(find.bySemanticsLabel(IntroScreen.booksLabel));
+    await settle(tester);
+    expect(find.text('산책을 했어요'), findsOneWidget);
+
+    await press(tester, MyBooksScreen.resumeLabel);
+    ai.page(title: '산책');
+    await settle(tester);
+    await press(tester, StoryPreviewScreen.saveLabel);
+
+    expect(library.records.single.page.title, '산책');
+    expect(library.drafts, isEmpty);
+    expect(find.byType(MyBooksScreen), findsOneWidget);
+  });
+
+  testWidgets('버리면 통화 내용도 지운다', (tester) async {
+    await talkAndHangUp(tester, '안녕');
+    ai.page();
+    await settle(tester);
+
+    await press(tester, StoryPreviewScreen.discardLabel);
+    await tester.tap(find.text('버리기'));
+    await settle(tester);
+
+    expect(library.drafts, isEmpty);
+    expect(find.bySemanticsLabel(IntroScreen.phoneLabel), findsOneWidget);
+  });
+
+  testWidgets('만드는 중에 나가도 문제가 없고 결과는 보관한다', (tester) async {
+    await talkAndHangUp(tester, '안녕');
+    await leavePreview(tester);
+    ai.page();
+    await settle(tester);
+
+    expect(find.bySemanticsLabel(IntroScreen.phoneLabel), findsOneWidget);
+    expect(library.drafts.single.page, isNotNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('임시 페이지 표시와 도움 안내를 보여준다', (tester) async {
+    ai.mock = true;
+    await talkAndHangUp(tester, '힘들어요');
+    ai.page(supportNotice: '자살예방상담전화 109');
+    await settle(tester);
+
+    expect(find.text('자살예방상담전화 109'), findsOneWidget);
+    expect(find.text(StoryPreviewScreen.mockNote), findsOneWidget);
+  });
+
+  testWidgets('끊은 뒤 늦게 온 답은 새 통화에 섞이지 않는다', (tester) async {
+    await open(tester);
+    await send(tester, '지난 통화의 말');
+    await hangUp(tester);
+    expect(find.byType(CallScreen), findsNothing);
+    // 답을 기다리던 말도 페이지 재료에 담긴다.
+    expect(ai.pageRequests.single.last.text, '지난 통화의 말');
+
+    await leavePreview(tester);
+    await answer(tester);
+    await toChat(tester);
+    expect(said('지난 통화의 말'), findsNothing);
+
+    ai.reply('늦게 온 답');
+    await settle(tester);
+    expect(said('늦게 온 답'), findsNothing);
+    expect(find.byType(RisingLine), findsNWidgets(2));
+
+    await send(tester, '새 통화');
+    expect(ai.sessions.last, isNot(ai.sessions.first));
+  });
+
+  testWidgets('좁은 화면에서도 긴 글이 넘치지 않는다', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await open(tester);
+    await send(tester, '아주 긴 이야기 ' * 60);
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+
+    await hangUp(tester);
+    ai.page(title: '긴 제목 ' * 6, supportNotice: '도움 안내 ' * 20);
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+  });
+}

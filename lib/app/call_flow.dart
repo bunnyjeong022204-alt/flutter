@@ -1,0 +1,211 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../features/books/my_books_screen.dart';
+import '../features/call/call_screen.dart';
+import '../features/intro/intro_screen.dart';
+import '../features/preview/story_preview_screen.dart';
+import '../models/story.dart';
+import '../services/ai_service.dart';
+import '../services/library.dart';
+import '../services/sound_service.dart';
+import '../widgets/paper_page.dart';
+import 'theme/colors.dart';
+import 'theme/typography.dart';
+
+/// 전화기 → 통화 → 오늘의 페이지 → 내 책. 화면 전환과 함께 쓰는 알림.
+class CallFlow extends StatefulWidget {
+  const CallFlow({
+    super.key,
+    required this.aiService,
+    required this.sound,
+    required this.library,
+  });
+
+  static const soundOnNotice = '효과음이 켜졌어요.';
+
+  final AiService aiService;
+  final SoundController sound;
+  final Library library;
+
+  @override
+  State<CallFlow> createState() => _CallFlowState();
+}
+
+class _CallFlowState extends State<CallFlow> {
+  bool _inCall = false;
+
+  /// 방금 끝난 통화. 값이 있으면 오늘의 페이지를 보여준다.
+  CallDraft? _finished;
+  bool _noticeVisible = false;
+  Timer? _noticeTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.sound.addListener(_onSoundChanged);
+  }
+
+  @override
+  void dispose() {
+    widget.sound.removeListener(_onSoundChanged);
+    _noticeTimer?.cancel();
+    super.dispose();
+  }
+
+  void _onSoundChanged() {
+    _noticeTimer?.cancel();
+    setState(() => _noticeVisible = widget.sound.enabled);
+    if (_noticeVisible) {
+      _noticeTimer = Timer(
+        const Duration(milliseconds: 1100),
+        () => setState(() => _noticeVisible = false),
+      );
+    }
+  }
+
+  /// 사용자의 말이 있으면 보관하고, 모두 거둬졌으면 지운다.
+  void _keep(CallDraft draft) {
+    if (draft.hasStory) {
+      widget.library.saveDraft(draft);
+    } else {
+      widget.library.removeDraft(draft.sessionId);
+    }
+  }
+
+  void _openBooks() {
+    Navigator.push<void>(
+      context,
+      MyBooksScreen.route(widget.library, widget.aiService),
+    );
+  }
+
+  Widget _buildScreen() {
+    final finished = _finished;
+    if (finished != null) {
+      return _ScreenIn(
+        key: const ValueKey('preview'),
+        child: StoryPreviewScreen(
+          aiService: widget.aiService,
+          library: widget.library,
+          draft: finished,
+          onLeave: () => setState(() => _finished = null),
+          onSaved: () {
+            setState(() => _finished = null);
+            _openBooks();
+            showNotice(context, MyBooksScreen.savedNotice);
+          },
+        ),
+      );
+    }
+    if (_inCall) {
+      return _ScreenIn(
+        key: const ValueKey('call'),
+        child: CallScreen(
+          aiService: widget.aiService,
+          sound: widget.sound,
+          onProgress: _keep,
+          onHangUp: (draft) {
+            _keep(draft);
+            setState(() {
+              _inCall = false;
+              _finished = draft;
+            });
+          },
+        ),
+      );
+    }
+    return IntroScreen(
+      sound: widget.sound,
+      onConnected: () => setState(() => _inCall = true),
+      onOpenBooks: _openBooks,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: NCColors.pureWhite,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          _buildScreen(),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 84,
+            child: IgnorePointer(
+              child: Center(
+                child: _Notice(
+                  visible: _noticeVisible,
+                  fontFamily: _inCall ? NCFonts.chat : NCFonts.ui,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 새 화면이 살짝 가라앉으며 나타난다.
+class _ScreenIn extends StatelessWidget {
+  const _ScreenIn({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 580),
+      curve: const Cubic(0.2, 0.8, 0.2, 1),
+      child: child,
+      builder: (context, t, child) => Opacity(
+        opacity: t.clamp(0.0, 1.0),
+        child: Transform.scale(scale: 1.015 - 0.015 * t, child: child),
+      ),
+    );
+  }
+}
+
+class _Notice extends StatelessWidget {
+  const _Notice({required this.visible, required this.fontFamily});
+
+  final bool visible;
+  final String fontFamily;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSlide(
+      offset: visible ? Offset.zero : const Offset(0, 0.35),
+      duration: const Duration(milliseconds: 250),
+      child: AnimatedOpacity(
+        opacity: visible ? 1 : 0,
+        duration: const Duration(milliseconds: 250),
+        child: ExcludeSemantics(
+          excluding: !visible,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+            decoration: BoxDecoration(
+              color: const Color(0xFF382D2C),
+              borderRadius: BorderRadius.circular(2),
+            ),
+            child: Text(
+              CallFlow.soundOnNotice,
+              style: TextStyle(
+                fontFamily: fontFamily,
+                fontSize: 12,
+                color: NCColors.pureWhite,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,56 @@
+import 'dart:async';
+
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
+
+/// 효과음을 실제로 내는 부분. 테스트에서는 가짜로 바꾼다.
+abstract interface class SoundPlayer {
+  Future<void> playConnection();
+  Future<void> dispose();
+}
+
+class AssetSoundPlayer implements SoundPlayer {
+  AudioPlayer? _player;
+
+  @override
+  Future<void> playConnection() async {
+    final player = _player ??= AudioPlayer();
+    await player.stop();
+    await player.play(AssetSource('sounds/connect.wav'));
+  }
+
+  @override
+  Future<void> dispose() async => _player?.dispose();
+}
+
+/// 소리는 기본으로 꺼져 있고, 사용자가 켠 뒤에만 난다.
+class SoundController extends ChangeNotifier {
+  SoundController(this._player);
+
+  final SoundPlayer _player;
+  bool _enabled = false;
+
+  bool get enabled => _enabled;
+
+  void toggle() {
+    _enabled = !_enabled;
+    notifyListeners();
+    if (_enabled) playConnection();
+  }
+
+  void playConnection() {
+    if (!_enabled) return;
+    // 소리를 못 내는 환경이어도 통화는 이어져야 한다.
+    unawaited(
+      _player.playConnection().catchError((Object error) {
+        debugPrint('효과음을 재생하지 못했어요: $error');
+      }),
+    );
+  }
+
+  @override
+  void dispose() {
+    unawaited(_player.dispose());
+    super.dispose();
+  }
+}

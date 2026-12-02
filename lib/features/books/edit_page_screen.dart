@@ -1,0 +1,124 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../models/story.dart';
+import '../../services/library.dart';
+import '../../widgets/paper_page.dart';
+
+/// 저장한 페이지의 제목과 본문 고치기. 취소하면 저장된 글이 그대로 남는다.
+class EditPageScreen extends StatefulWidget {
+  const EditPageScreen({
+    super.key,
+    required this.library,
+    required this.record,
+  });
+
+  static const saveLabel = '수정 저장';
+  static const cancelLabel = '취소';
+
+  final Library library;
+  final DailyRecord record;
+
+  @override
+  State<EditPageScreen> createState() => _EditPageScreenState();
+}
+
+class _EditPageScreenState extends State<EditPageScreen> {
+  late final _title = TextEditingController(text: widget.record.page.title);
+  late final _body = TextEditingController(text: widget.record.page.body);
+  bool _saving = false;
+
+  bool get _changed =>
+      _title.text.trim() != widget.record.page.title ||
+      _body.text.trim() != widget.record.page.body;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _body.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final title = _title.text.trim();
+    final body = _body.text.trim();
+    if (title.isEmpty || body.isEmpty) {
+      showNotice(context, '제목과 본문을 모두 적어 주세요.');
+      return;
+    }
+    setState(() => _saving = true);
+    final record = widget.library.recordById(widget.record.id) ?? widget.record;
+    final saved = await widget.library.save(
+      record.withPage(
+        record.page.copyWith(title: title, body: body),
+        DateTime.now(),
+      ),
+    );
+    if (!mounted) return;
+    if (saved) {
+      Navigator.pop(context, true);
+    } else {
+      setState(() => _saving = false);
+      showNotice(context, '저장하지 못했어요. 다시 시도해 주세요.');
+    }
+  }
+
+  Future<void> _cancel() async {
+    if (_changed) {
+      final leave = await confirmAction(
+        context,
+        message: '고친 내용을 버릴까요? 저장해 둔 글은 그대로예요.',
+        action: '버리기',
+      );
+      if (!leave || !mounted) return;
+    }
+    Navigator.pop(context, false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BookScaffold(
+      title: '글 수정',
+      backLabel: EditPageScreen.cancelLabel,
+      onBack: _cancel,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
+        child: PaperPage(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(koreanDate(widget.record.date), style: NCBookText.small),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _title,
+                maxLength: maxTitleLength,
+                style: NCBookText.title,
+                decoration: const InputDecoration(
+                  labelText: '제목',
+                  counterText: '',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _body,
+                maxLength: maxBodyLength,
+                minLines: 8,
+                maxLines: null,
+                style: NCBookText.body,
+                decoration: const InputDecoration(labelText: '본문'),
+              ),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: _saving ? null : _save,
+                child: Text(_saving ? '저장 중…' : EditPageScreen.saveLabel),
+              ),
+              TextButton(
+                onPressed: _saving ? null : _cancel,
+                child: const Text(EditPageScreen.cancelLabel),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

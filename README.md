@@ -1,26 +1,94 @@
-# Night Call (가칭)
+# 하루를 수놓아 완성하는 두 권의 책
 
-매일 밤 걸려오는 전화를 받아 AI와 하루를 이야기하면, 그날이 십자수 한 칸으로 남는 회고형 챗봇이에요. Flutter 하나로 모바일과 웹을 함께 지원해요.
+하루를 이야기하면 AI가 한 편의 글과 한 장의 실뜨기 그림으로 남기고, 일기책과 나의 그림책에 쌓아요.
+
+**기준 문서는 [`diary_and_picture_book_prd.md`](diary_and_picture_book_prd.md) 예요.** `flutter_development_plan.md`와 `docs/`는 그 전의 자료라서, 내용이 다르면 PRD를 따라요.
+
+## MVP 진행 상황 (PRD 11)
+
+| 기능 | 상태 |
+|---|---|
+| 전화기 인트로 Flutter 이식 | 됨. `backend/web/index.html` 이 기준. 더한 것은 왼쪽 아래 “내 책” 단추 하나 |
+| AI 대화, 텍스트 입력, 맥락 유지, 세션 구분 | 됨 |
+| 음성 입력·응답 | 아직 (핵심 목표) |
+| 일기 페이지 생성, 대표 장면 추출 | 됨 (API 키가 없으면 임시 생성) |
+| 실뜨기 그림 생성 | 됨. 털실을 감고 겹쳐 붙인 그림을 앱이 직접 그려요(아래) |
+| 결과 수정, 그림 다시 만들기, 저장 | 됨 |
+| 일기책, 나의 그림책, 페이지 넘기기 | 됨. 책을 펼친 두 쪽으로 보여요 |
+| 그림책 글 보기 ON/OFF, 글 수정, 두 책 동기화 | 됨 |
+| 알림, 설정 화면, 문체 선택, 내보내기 | 후속 단계 |
+
+### PRD 17 미정 사항에 둔 임시 결정
+
+- 그림: 이미지 생성 AI 대신 앱이 장면을 털실로 그림 (비용 없음, 화풍 통일)
+- 글: 한 화면 분량, 따뜻한 문체 하나
+- 입력: 텍스트 먼저
+- 책: 하나의 책에 모든 기간, 날짜당 한 페이지 (다시 저장하면 바꿀지 확인)
+- 수정 이력은 보관하지 않음. 글 보기 설정은 그림책 전체에 적용
+
+### 데이터
+
+기록은 기기에만 저장해요(`shared_preferences`, 웹은 브라우저 저장소). **암호화하지 않으며 계정·동기화가 없어요.** 브라우저 데이터를 지우면 함께 사라져요. 답장과 페이지를 만들 때는 대화가 백엔드를 거쳐 AI 모델로 보내져요.
+
+## 웹으로 실행하기
+
+처음 한 번은 `backend/README.md`를 따라 Python 패키지를 설치해요.
+
+```powershell
+flutter build web --base-href /app/
+```
+
+```powershell
+python backend/app.py
+```
+
+- http://127.0.0.1:8000/app/ : Flutter 앱
+- http://127.0.0.1:8000/ : 처음 만든 HTML 시안 (인트로 기준 구현. 채팅 부분은 더 고치지 않아요)
+
+## 개발
+
+Flutter 3.50 이상이 필요해요.
+
+```powershell
+flutter analyze
+```
+
+```powershell
+flutter test
+```
+
+```powershell
+python backend/tests/smoke_test.py
+```
+
+서버 주소가 다르면 `--dart-define=API_BASE=http://127.0.0.1:8000` 을 붙여요. 이때 화면을 다른 주소에서 열면 백엔드 `.env`의 `ALLOWED_ORIGINS`에 그 주소를 적어야 해요.
+
+Android와 iOS는 기기에서 실행해 보지 않았어요. 휴대전화에서 로컬 서버(HTTP)에 연결하려면 플랫폼 설정이 더 필요해요.
+
+## 그림책의 그림
+
+하루의 장면은 펼친 두 쪽(1200×800)에 걸친 한 장의 털실 그림이에요.
+
+- **색감과 요소:** 바랜 빈티지 그림책. 분홍 절벽 위의 성, 굽은 오솔길, 침엽수와 자작나무, 늘어진 큰 나무, 토끼·사슴·파랑새, 장미와 뜨개 꽃
+- **그림체:** 털실을 감고 겹쳐 붙인 작품. 소용돌이 하늘, 결을 따라 놓은 실, 돌돌 만 장미
+- **구성:** 왼쪽 쪽은 먼 풍경(장소에 따라 성·마을·카페·바다 등), 오른쪽 쪽은 큰 나무 아래의 인물과 동물, 오른쪽 아래는 글 자리
+- **만드는 법:** AI는 장소·날씨·사물 이름만 고르고, 그림은 `lib/features/stitch/`가 그려요. 장면과 번호(`seed`)가 같으면 늘 같은 그림이라 이미지 파일을 저장하지 않아요. 그리는 코드를 바꾸면 이미 저장한 그림도 함께 바뀌어요
+- **확인:** `flutter test tool/render_scenes.dart` 로 예시 그림을 `build/scenes/`에 뽑아 볼 수 있어요
+- 좁은 화면(폭 640 미만)에서는 글을 책 아래에 따로 보여 줘요
+
+## 디자인 규칙
+
+- 종이, 실, 천, 금속의 물성이 느껴지게. 색은 `lib/app/theme/colors.dart`
+- 글꼴: **통화 화면은 모두 에이투지체**, 그 밖은 느좋체. 글꼴의 사용·재배포 조건은 확인이 필요해요
+- 전화기 인트로의 이미지·움직임·타이밍은 바꾸지 않아요
 
 ## 폴더
 
-| 경로 | 내용 |
+| 위치 | 내용 |
 |---|---|
-| `lib/` | Flutter 앱. 지금은 Phase 1(디자인 시스템)까지예요 |
-| `assets/` | 글꼴, 종이 질감, 전화기 레이어 |
-| `DESIGN_SYSTEM.md` | 색상·글꼴·질감·움직임·부품 정리 |
-| `flutter_development_plan.md` | 전체 개발 계획 |
-| `backend/` | Python AI 서버 (`backend/README.md`) |
-| `night_call_github_handoff.zip` | 웹 미리보기(HTML)와 인계 문서 |
-
-## Flutter 실행
-
-이 저장소에는 `android/`, `ios/`, `web/` 같은 플랫폼 폴더가 아직 없어요. 처음 한 번만 만들어 주세요. 이미 있는 `lib/`와 `pubspec.yaml`은 덮어쓰지 않아요.
-
-```
-flutter create . --platforms=android,ios,web --project-name night_call
-flutter pub get
-flutter run -d chrome
-```
-
-Flutter 3.27 이상이 필요해요. 첫 화면에서 디자인 시스템 미리보기를 볼 수 있어요.
+| `lib/features/` | `intro` 전화기, `call` 통화, `preview` 오늘의 페이지, `books` 두 권의 책, `stitch` 실뜨기 |
+| `lib/models/`, `lib/services/` | 기록 모델, AI 연결, 저장, 효과음 |
+| `assets/` | 전화기 레이어, 종이 질감, 글꼴, 효과음 |
+| `backend/` | Python 서버와 HTML 시안 |
+| `docs/` | 이전 인수인계 문서, 참고 이미지, 시안 화면 |
+| `tool/` | 효과음 생성 스크립트 |

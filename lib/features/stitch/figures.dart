@@ -1,0 +1,421 @@
+import 'dart:math' as math;
+import 'dart:ui';
+
+import 'palette.dart';
+import 'yarn.dart';
+
+/// 사람과 동물. 원점은 발밑 가운데이고 위쪽이 음수다.
+
+Path _oval(double x, double y, double rx, double ry) => Path()
+  ..addOval(
+    Rect.fromCenter(center: Offset(x, y), width: rx * 2, height: ry * 2),
+  );
+
+const _coats = [
+  [Color(0xFFE08FA6), Color(0xFFD27791), Color(0xFFECACBD)],
+  [Color(0xFFEFE4CF), Color(0xFFDFCFB5), Color(0xFFF8F0E0)],
+  [Color(0xFF8FA9C9), Color(0xFF7590B3), Color(0xFFAAC0DA)],
+  [Color(0xFFA9558A), Color(0xFF8F4474), Color(0xFFBE6FA0)],
+  [Color(0xFF9DB58A), Color(0xFF84A073), Color(0xFFB7CBA2)],
+];
+
+const _hairs = [
+  [Color(0xFF9E4E30), Color(0xFF833D25), Color(0xFFB4643E)],
+  [Color(0xFFE0B265), Color(0xFFCB984C), Color(0xFFEDC884)],
+  [Color(0xFF5C4033), Color(0xFF47302A), Color(0xFF735244)],
+  [Color(0xFF35292B), Color(0xFF241C1F), Color(0xFF4C3A3C)],
+];
+
+/// 뒤에서 본 사람. 옷자락과 머리카락이 실의 결을 따라 흐른다.
+void person(Yarn y, int variant) {
+  final coat = _coats[variant % _coats.length];
+  final hair = _hairs[(variant ~/ 5) % _hairs.length];
+  final hat = (variant ~/ 20).isEven;
+  final long = (variant ~/ 40).isEven;
+
+  // 발
+  y.coil(
+    const Offset(-17, -6),
+    12,
+    [Wool.ink, Wool.trunk[3]],
+    width: 5,
+    squash: 0.6,
+  );
+  y.coil(
+    const Offset(18, -5),
+    12,
+    [Wool.ink, Wool.trunk[3]],
+    width: 5,
+    squash: 0.6,
+  );
+  // 팔
+  for (final side in const [-1.0, 1.0]) {
+    y.ribbon(
+      smooth([
+        Offset(22 * side, -138),
+        Offset(44 * side, -104),
+        Offset(52 * side, -66),
+      ]),
+      (t) => 11 - t * 3,
+      [coat[1], coat[0]],
+      width: 6,
+    );
+    y.knot(Offset(53 * side, -60), 7, Wool.skin);
+  }
+  final body = smooth(const [
+    Offset(-24, -148),
+    Offset(0, -156),
+    Offset(24, -148),
+    Offset(35, -100),
+    Offset(60, -14),
+    Offset(30, -8),
+    Offset(0, -13),
+    Offset(-30, -7),
+    Offset(-61, -15),
+    Offset(-36, -100),
+  ], closed: true);
+  y.fill(
+    body,
+    coat,
+    width: 7,
+    angle: math.pi / 2,
+    wave: 5,
+    waveLength: 150,
+    shadow: true,
+    edge: coat[1],
+  );
+  // 옷단
+  y.cord(
+    smooth(const [
+      Offset(-56, -20),
+      Offset(-20, -14),
+      Offset(18, -19),
+      Offset(56, -19),
+    ]),
+    Wool.cream,
+    5,
+  );
+
+  y.coil(const Offset(0, -176), 27, [hair[0], hair[1], hair[2]], width: 6.5);
+  for (var i = 0; i < (long ? 11 : 7); i++) {
+    final x = -24 + i * (long ? 4.8 : 8.0) + y.jitter(3);
+    final end = long ? y.between(-108, -86) : y.between(-150, -140);
+    y.cord(
+      smooth([
+        Offset(x * 0.8, -180),
+        Offset(x - 7, -160),
+        Offset(x + 6, (end - 152) / 2),
+        Offset(x - 4 + y.jitter(8), end),
+      ]),
+      hair[i % hair.length],
+      5.5,
+    );
+  }
+  if (hat) {
+    y.coil(
+      const Offset(0, -196),
+      36,
+      [Wool.cream, Wool.cloud[1]],
+      width: 6,
+      squash: 0.36,
+    );
+    y.coil(
+      const Offset(0, -206),
+      20,
+      [Wool.cloud[2], Wool.cream],
+      width: 5.5,
+      squash: 0.72,
+    );
+    y.cord(
+      smooth(const [Offset(-18, -201), Offset(0, -196), Offset(19, -202)]),
+      coat[1],
+      5,
+    );
+  }
+  // 바람에 날리는 목도리
+  final scarf = y.pick(const [
+    Wool.cream,
+    Wool.butter,
+    Wool.rose,
+    Wool.cornflower,
+  ]);
+  y.ribbon(
+    smooth(const [
+      Offset(-20, -146),
+      Offset(8, -138),
+      Offset(34, -142),
+      Offset(62, -128),
+      Offset(78, -136),
+    ]),
+    (t) => 6 - t * 3,
+    [scarf, darken(scarf, 0.12)],
+    width: 5,
+  );
+}
+
+void _eye(Yarn y, double x, double v, [double r = 3.6]) {
+  y.knot(Offset(x, v), r, Wool.ink);
+}
+
+void rabbit(Yarn y, int variant) {
+  final fur = variant.isEven
+      ? const [Color(0xFFB08A6C), Color(0xFF997459), Color(0xFFC5A487)]
+      : const [Color(0xFFEDE3D2), Color(0xFFDCCDB8), Color(0xFFF8F1E4)];
+  for (final ear in const [(-30.0, -1.95), (-16.0, -1.35)]) {
+    y.leaf(Offset(ear.$1, -62), ear.$2, 40, fur[0], fat: 0.24);
+    y.cord(
+      smooth([Offset(ear.$1, -66), Offset(ear.$1, -66) + polar(ear.$2, 26)]),
+      Wool.blush,
+      4,
+    );
+  }
+  y.fill(
+    _oval(10, -27, 33, 27),
+    fur,
+    width: 5.5,
+    angle: -0.5,
+    wave: 3,
+    bend: 18,
+    shadow: true,
+  );
+  y.coil(const Offset(20, -20), 18, [fur[1], fur[0]], width: 5);
+  y.fill(
+    _oval(-23, -52, 21, 19),
+    fur,
+    width: 5,
+    angle: 0.5,
+    wave: 2,
+    shadow: true,
+  );
+  y.coil(const Offset(43, -22), 10, const [Wool.white, Wool.cream], width: 4);
+  y.cord(smooth(const [Offset(-16, -8), Offset(-30, -3)]), fur[2], 8);
+  y.cord(smooth(const [Offset(14, -3), Offset(32, -3)]), fur[2], 8);
+  _eye(y, -30, -56);
+  y.knot(const Offset(-43, -48), 3.4, Wool.berry);
+}
+
+void deer(Yarn y, int variant) {
+  const coat = [Color(0xFFBC7749), Color(0xFFA5633B), Color(0xFFCD905F)];
+  for (final leg in const [
+    (-30.0, -34.0),
+    (-10.0, -4.0),
+    (40.0, 34.0),
+    (56.0, 62.0),
+  ]) {
+    y.ribbon(
+      smooth([
+        Offset(leg.$1, -58),
+        Offset((leg.$1 + leg.$2) / 2, -30),
+        Offset(leg.$2, -3),
+      ]),
+      (t) => 7 - t * 3.5,
+      coat,
+      width: 5,
+    );
+    y.knot(Offset(leg.$2, -3), 5, Wool.ink);
+  }
+  y.ribbon(
+    smooth(const [Offset(-24, -70), Offset(-46, -102), Offset(-52, -122)]),
+    (t) => 17 - t * 6,
+    coat,
+    width: 5.5,
+  );
+  y.fill(
+    _oval(16, -67, 57, 30),
+    coat,
+    width: 6,
+    angle: -0.12,
+    wave: 4,
+    bend: 14,
+    shadow: true,
+  );
+  y.cord(
+    smooth(const [Offset(-30, -52), Offset(8, -42), Offset(46, -50)]),
+    Wool.cream,
+    7,
+  );
+  y.coil(const Offset(70, -80), 12, const [Wool.cream, Wool.white], width: 4.5);
+  y.leaf(const Offset(-40, -134), -0.62, 34, coat[2], fat: 0.28);
+  y.leaf(const Offset(-66, -134), -2.35, 34, coat[0], fat: 0.28);
+  y.fill(_oval(-56, -124, 22, 19), coat, width: 5, angle: 0.7, shadow: true);
+  y.coil(const Offset(-72, -114), 11, [Wool.cream, Wool.path[0]], width: 4);
+  _eye(y, -57, -128, 4.2);
+  y.knot(const Offset(-81, -115), 4.4, Wool.ink);
+  for (var i = 0; i < 12; i++) {
+    y.knot(
+      Offset(y.between(-6, 56), y.between(-86, -64)),
+      y.between(2.4, 3.8),
+      Wool.cream,
+    );
+  }
+}
+
+void cat(Yarn y, int variant) {
+  final fur = const [
+    [Color(0xFFD99352), Color(0xFFC17A3C), Color(0xFFE8AD72)],
+    [Color(0xFF8E8A8C), Color(0xFF757074), Color(0xFFABA6A6)],
+    [Color(0xFFF0E7D8), Color(0xFFD8CBB8), Color(0xFFFAF4E8)],
+  ][variant % 3];
+  y.ribbon(
+    smooth(const [
+      Offset(22, -12),
+      Offset(58, -10),
+      Offset(62, -44),
+      Offset(46, -62),
+    ]),
+    (t) => 8 - t * 3,
+    fur,
+    width: 5,
+  );
+  final body = smooth(const [
+    Offset(-24, -54),
+    Offset(0, -66),
+    Offset(24, -52),
+    Offset(36, -6),
+    Offset(0, -1),
+    Offset(-34, -6),
+  ], closed: true);
+  y.fill(
+    body,
+    fur,
+    width: 6,
+    angle: math.pi / 2,
+    wave: 3,
+    bend: 12,
+    shadow: true,
+  );
+  for (final side in const [-1.0, 1.0]) {
+    y.fill(
+      polygon([
+        Offset(8 * side, -96),
+        Offset(28 * side, -112),
+        Offset(29 * side, -80),
+      ]),
+      fur,
+      width: 4.5,
+      angle: 1.2 * side,
+      edge: fur[1],
+    );
+  }
+  y.coil(const Offset(0, -76), 30, fur, width: 5.5, squash: 0.88);
+  y.coil(
+    const Offset(0, -66),
+    11,
+    const [Wool.white, Wool.cream],
+    width: 4,
+    squash: 0.7,
+  );
+  _eye(y, -12, -79);
+  _eye(y, 12, -79);
+  y.knot(const Offset(0, -69), 3.2, Wool.berry);
+  for (final side in const [-1.0, 1.0]) {
+    y.cord(
+      smooth([Offset(7 * side, -66), Offset(36 * side, -70)]),
+      Wool.cream,
+      1.8,
+    );
+    y.cord(
+      smooth([Offset(7 * side, -63), Offset(34 * side, -59)]),
+      Wool.cream,
+      1.8,
+    );
+    y.coil(
+      Offset(13 * side, -6),
+      11,
+      [fur[2], fur[0]],
+      width: 4.5,
+      squash: 0.7,
+    );
+  }
+}
+
+void dog(Yarn y, int variant) {
+  final fur = variant.isEven
+      ? const [Color(0xFFD7B083), Color(0xFFC19667), Color(0xFFE6C9A2)]
+      : const [Color(0xFFF1E8DA), Color(0xFFD9CAB5), Color(0xFFFAF5EA)];
+  const ears = [Color(0xFF8C5F42), Color(0xFF764D35)];
+  y.ribbon(
+    smooth(const [Offset(30, -26), Offset(56, -40), Offset(62, -66)]),
+    (t) => 7 - t * 3,
+    fur,
+    width: 5,
+  );
+  final body = smooth(const [
+    Offset(-28, -58),
+    Offset(4, -66),
+    Offset(34, -46),
+    Offset(42, -6),
+    Offset(0, -1),
+    Offset(-36, -6),
+  ], closed: true);
+  y.fill(body, fur, width: 6, angle: 1.3, wave: 3, bend: 14, shadow: true);
+  y.coil(const Offset(18, -24), 20, [fur[1], fur[0]], width: 5.5);
+  y.coil(const Offset(-14, -82), 31, fur, width: 5.5, squash: 0.92);
+  for (final side in const [-1.0, 1.0]) {
+    y.leaf(
+      Offset(-14 + 23 * side, -102),
+      math.pi / 2 - 0.35 * side,
+      46,
+      ears[0],
+      fat: 0.3,
+    );
+  }
+  y.coil(
+    const Offset(-18, -68),
+    15,
+    const [Wool.cream, Wool.white],
+    width: 4.5,
+    squash: 0.74,
+  );
+  _eye(y, -26, -86);
+  _eye(y, -3, -86);
+  y.knot(const Offset(-19, -74), 5.5, Wool.ink);
+  y.cord(
+    smooth(const [Offset(-27, -60), Offset(-18, -55), Offset(-9, -60)]),
+    Wool.red,
+    3,
+  );
+  y.cord(smooth(const [Offset(-22, -5), Offset(-34, -3)]), fur[2], 9);
+  y.cord(smooth(const [Offset(4, -4), Offset(-8, -3)]), fur[2], 9);
+}
+
+/// [variant] 가 홀수면 날고, 짝수면 앉아 있다.
+void bluebird(Yarn y, int variant) {
+  const blue = [Color(0xFF6D8FC4), Color(0xFF55759F), Color(0xFF93AEDA)];
+  final flying = variant.isOdd;
+  y.leaf(const Offset(12, -14), flying ? 0.35 : 0.55, 32, blue[1], fat: 0.22);
+  if (flying) y.leaf(const Offset(0, -24), -1.95, 40, blue[1], fat: 0.28);
+  y.fill(
+    _oval(0, -17, 20, 14),
+    blue,
+    width: 4.2,
+    angle: -0.35,
+    bend: 8,
+    shadow: true,
+  );
+  y.coil(
+    const Offset(-8, -13),
+    10,
+    const [Wool.peach, Wool.cream],
+    width: 3.6,
+    squash: 0.85,
+  );
+  y.coil(const Offset(-15, -28), 11, blue, width: 3.8);
+  y.leaf(
+    const Offset(2, -20),
+    flying ? -1.25 : 0.3,
+    flying ? 42 : 24,
+    blue[2],
+    fat: 0.28,
+  );
+  _eye(y, -18, -30, 2.4);
+  y.fill(
+    polygon(const [Offset(-25, -30), Offset(-36, -26), Offset(-24, -23)]),
+    const [Wool.butter],
+    width: 2.6,
+  );
+  if (!flying) {
+    y.cord(smooth(const [Offset(-5, -5), Offset(-6, 0)]), Wool.door, 2.6);
+    y.cord(smooth(const [Offset(5, -5), Offset(5, 0)]), Wool.door, 2.6);
+  }
+}

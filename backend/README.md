@@ -1,6 +1,6 @@
-# Night Call 백엔드 (Python)
+# 백엔드 (Python)
 
-채팅 화면과 AI(Claude 또는 OpenAI)를 이어 주는 작은 서버예요. API 키는 이 서버의 `.env`에만 두고, 브라우저에는 절대 보내지 않아요.
+앱과 AI(Claude 또는 OpenAI)를 이어 주는 작은 서버예요. API 키는 이 서버의 `.env`에만 두고, 앱에는 보내지 않아요.
 
 ## 실행 방법
 
@@ -16,25 +16,35 @@
    # 또는
    OPENAI_API_KEY=sk-...             # OpenAI
    ```
-   키가 없으면 **가짜 응답(mock) 모드**로 켜져요. 화면 아래에 "개발용 임시 응답 모드"라고 표시돼요.
+   키가 없으면 **임시 응답(mock) 모드**로 켜지고, 화면에도 임시라고 표시돼요.
 5. 서버를 켜요.
    ```
    python app.py
    ```
-6. 브라우저에서 **http://127.0.0.1:8000** 으로 열어요.
-   `index.html`을 더블클릭해서 여는 방식(`file://`)은 서버와 주소가 달라서 막혀요. 꼭 위 주소로 여세요.
+6. 브라우저에서 **http://127.0.0.1:8000/app/** (Flutter 앱, 먼저 빌드해야 해요)을 열어요. `/`는 처음 만든 HTML 시안이에요.
 
 ## 구조
 
 | 파일 | 역할 |
 |---|---|
-| `app.py` | 서버. `GET /`(화면), `GET /api/health`, `POST /api/chat` |
-| `providers.py` | Mock / Claude / OpenAI 연결. 새 AI를 붙이려면 여기에 클래스를 추가해요 |
-| `prompts.py` | 시스템 프롬프트(존댓말, 한 번에 질문 하나), 위기 신호 처리 |
-| `web/index.html` | 채팅 화면(미리보기). 서버가 `/`에서 내려줘요 |
+| `app.py` | 서버. `GET /`(HTML 시안), `GET /app/`(Flutter 빌드), `GET /api/health`, `POST /api/chat`, `/api/page`, `/api/scene` |
+| `providers.py` | Mock / Claude / OpenAI 연결과 결과 형식 확인. 새 AI를 붙이려면 여기에 클래스를 추가해요 |
+| `prompts.py` | 대화·글·장면 프롬프트, 장면 도안 목록, 위기 신호 처리 |
+| `mock_story.py` | 키가 없을 때의 임시 글·장면 |
+| `web/index.html` | 처음 만든 HTML 시안. 전화기 인트로의 기준 구현이에요 |
 | `tests/smoke_test.py` | `python tests/smoke_test.py` 로 서버를 자동 점검해요 (키 없이 실행 가능) |
 
-`POST /api/chat` 은 `{"messages":[{"role":"user"|"assistant","content":"..."}]}` 를 받고 `{"reply":"...","mode":"live"|"mock"}` 를 돌려줘요. 마지막 메시지는 `user`여야 해요.
+## API
+
+모든 `POST`는 `{"session_id": "...", "messages": [{"role": "user"|"assistant", "content": "..."}]}` 를 받아요. `session_id`는 그대로 돌려줘서, 앱이 지난 통화의 늦은 응답을 가려내요. 응답에는 `mode`(`live`|`mock`)가 함께 와요.
+
+| 경로 | 조건 | 돌려주는 값 |
+|---|---|---|
+| `/api/chat` | 마지막 메시지가 `user`. 최근 30개만 사용 | `reply` |
+| `/api/page` | `user` 말이 하나 이상. 최근 120개까지 사용 | `title`, `body`, `scene`, 위기 신호가 있었으면 `support` |
+| `/api/scene` | 글을 `user` 메시지로 보냄 | `scene` |
+
+`scene`은 `{"description","background","weather","objects"}` 이고, 이름은 `prompts.py`의 목록에 있는 것만 와요. 그 이름에 맞는 도안은 앱의 `lib/features/stitch/stitch_motifs.dart`에 있어요.
 
 ## 모델 바꾸기
 
@@ -43,10 +53,10 @@
 ## 안전 장치
 
 - 위기 신호(죽고 싶다, 자해 등)가 보이면 AI에게 진지하게 답하라고 지시하고, 답에 109가 빠져 있으면 자살예방상담전화 109(24시간, 무료)와 112/119 안내를 서버가 붙여요.
-- 한 번에 최대 30개 메시지, 메시지당 2000자, IP당 1분에 20회로 제한해요. 키가 새거나 요금이 폭주하는 걸 막기 위한 최소한의 제한이에요.
+- 메시지당 2000자, 요청당 256KB, IP당 1분에 20회로 제한해요. 키가 새거나 요금이 폭주하는 걸 막기 위한 최소한의 제한이에요.
 - 서버는 `127.0.0.1`(내 컴퓨터)에서만 열려요. 인터넷에 공개하려면 로그인(인증), HTTPS, 더 강한 요청 제한을 먼저 붙여야 해요.
-- API 키 사용에는 요금이 들어요. `.env`는 `.gitignore`에 들어 있어서 GitHub에 올라가지 않아요. 키를 채팅이나 코드에 붙여 넣지 마세요.
+- API 키 사용에는 요금이 들어요. `.env`는 GitHub에 올라가지 않아요. 키를 채팅이나 코드에 붙여 넣지 마세요.
 
 ## 아직 없는 것
 
-대화 저장(기록·삭제), 로그인, 스트리밍 응답(글자가 하나씩 나오는 방식), A2UI 컴포넌트, 음성(VUI), RAG(지난 통화 기억)는 다음 단계예요.
+로그인, 서버 저장, 스트리밍 응답, 음성 입력·응답, 지난 통화 기억은 다음 단계예요.

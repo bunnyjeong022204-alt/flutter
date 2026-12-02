@@ -28,7 +28,8 @@ from starlette.concurrency import run_in_threadpool  # noqa: E402
 from starlette.middleware import Middleware  # noqa: E402
 from starlette.middleware.cors import CORSMiddleware  # noqa: E402
 from starlette.responses import FileResponse, JSONResponse  # noqa: E402
-from starlette.routing import Route  # noqa: E402
+from starlette.routing import Mount, Route  # noqa: E402
+from starlette.staticfiles import StaticFiles  # noqa: E402
 
 from providers import ProviderError, make_provider  # noqa: E402
 
@@ -36,8 +37,11 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("nightcall")
 
 provider = make_provider()
-MAX_BODY = 64 * 1024
-MAX_MESSAGES = 30
+# 긴 통화도 받은 뒤에 최근 말만 남긴다. 크기 제한은 비정상 요청을 막는 용도다.
+MAX_BODY = 256 * 1024
+MAX_MESSAGES = 30       # 대화 답장에 보내는 최근 말
+MAX_PAGE_MESSAGES = 120  # 페이지를 만들 때는 통화 앞부분까지 읽는다
+MAX_SESSION_ID = 64
 MAX_CHARS = 2000
 RATE_LIMIT, RATE_WINDOW = 20, 60  # IP당 60초에 20회
 _hits = collections.defaultdict(collections.deque)
@@ -54,12 +58,12 @@ def rate_limited(ip):
     return False
 
 
-def validate(payload):
+def validate(payload, last_must_be_user=True, limit=MAX_MESSAGES):
     msgs = payload.get("messages") if isinstance(payload, dict) else None
     if not isinstance(msgs, list) or not msgs:
         return None, "messages가 비어 있어요."
     clean = []
-    for m in msgs[-MAX_MESSAGES:]:
+    for m in msgs[-limit:]:
         if not isinstance(m, dict) or m.get("role") not in ("user", "assistant"):
             return None, "role은 user 또는 assistant여야 해요."
         c = m.get("content")
@@ -68,8 +72,10 @@ def validate(payload):
         if len(c) > MAX_CHARS:
             return None, f"메시지는 {MAX_CHARS}자까지 보낼 수 있어요."
         clean.append({"role": m["role"], "content": c.strip()})
-    if clean[-1]["role"] != "user":
+    if last_must_be_user and clean[-1]["role"] != "user":
         return None, "마지막 메시지는 user여야 해요."
+    if not any(m["role"] == "user" for m in clean):
+        return None, "남긴 이야기가 없어요."
     return clean, None
 
 
@@ -77,11 +83,19 @@ async def index(request):
     return FileResponse(HERE / "web" / "index.html")
 
 
+# `flutter build web --base-href /app/` 결과물. 있으면 /app/ 에서 함께 내려준다.
+FLUTTER_WEB = HERE.parent / "build" / "web"
+
+
 async def health(request):
     return JSONResponse({"ok": True, "provider": provider.name, "mode": provider.mode})
 
 
-async def chat(request):
+async def run_provider(request, call, key=None, last_must_be_user=False, limit=MAX_MESSAGES):
+    """요청 제한과 입력 확인을 거쳐 AI를 부른다.
+
+    session_id 는 그대로 돌려줘서, 클라이언트가 지난 통화의 늦은 응답을 가려낼 수 있게 한다.
+    """
     ip = request.client.host if request.client else "?"
     if rate_limited(ip):
         return JSONResponse({"error": "요청이 너무 잦아요. 잠시 후 다시 시도해 주세요."}, status_code=429)
@@ -92,17 +106,33 @@ async def chat(request):
         payload = json.loads(body)
     except ValueError:
         return JSONResponse({"error": "JSON 형식이 아니에요."}, status_code=400)
-    messages, err = validate(payload)
+    messages, err = validate(payload, last_must_be_user, limit)
     if err:
         return JSONResponse({"error": err}, status_code=400)
+    session_id = payload.get("session_id")
+    if session_id is not None and (not isinstance(session_id, str) or len(session_id) > MAX_SESSION_ID):
+        return JSONResponse({"error": "session_id 형식이 아니에요."}, status_code=400)
     try:
-        text = await run_in_threadpool(provider.reply, messages)
+        result = await run_in_threadpool(call, messages)
     except ProviderError as e:
         return JSONResponse({"error": str(e)}, status_code=502)
     except Exception:
         log.exception("unexpected error")
         return JSONResponse({"error": "서버 내부 오류가 났어요."}, status_code=500)
-    return JSONResponse({"reply": text, "mode": provider.mode})
+    out = {key: result} if key else dict(result)
+    return JSONResponse({**out, "mode": provider.mode, "session_id": session_id})
+
+
+async def chat(request):
+    return await run_provider(request, provider.reply, key="reply", last_must_be_user=True)
+
+
+async def page(request):
+    return await run_provider(request, provider.page, limit=MAX_PAGE_MESSAGES)
+
+
+async def scene(request):
+    return await run_provider(request, provider.scene)
 
 
 # 같은 주소(127.0.0.1:8000)에서 연 페이지만 API를 쓰는 게 기본값. 다른 주소가 필요하면 .env의 ALLOWED_ORIGINS.
@@ -110,10 +140,13 @@ origins = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") i
 middleware = [Middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST"],
                          allow_headers=["content-type"])] if origins else []
 
-app = Starlette(
-    routes=[Route("/", index), Route("/api/health", health), Route("/api/chat", chat, methods=["POST"])],
-    middleware=middleware,
-)
+routes = [Route("/", index), Route("/api/health", health), Route("/api/chat", chat, methods=["POST"]),
+          Route("/api/page", page, methods=["POST"]),
+          Route("/api/scene", scene, methods=["POST"])]
+if (FLUTTER_WEB / "index.html").is_file():
+    routes.append(Mount("/app", app=StaticFiles(directory=FLUTTER_WEB, html=True)))
+
+app = Starlette(routes=routes, middleware=middleware)
 
 if __name__ == "__main__":
     import uvicorn
