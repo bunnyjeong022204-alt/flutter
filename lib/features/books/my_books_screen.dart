@@ -35,8 +35,9 @@ class MyBooksScreen extends StatelessWidget {
         builder: (_) => MyBooksScreen(library: library, aiService: aiService),
       );
 
-  void _open(BuildContext context, BookKind kind) {
-    Navigator.push<void>(
+  /// 책을 펼친다. 책을 닫고 돌아올 때 끝난다.
+  Future<void> _open(BuildContext context, BookKind kind) {
+    return Navigator.push<void>(
       context,
       BookOpeningRoute(
         kind: kind,
@@ -106,28 +107,37 @@ class MyBooksScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // 두 권의 다이어리가 떠 있다. 누르면 펼쳐진다.
+                // 같은 너비의 두 칸에 나란히 두어 가운데선과 제목 줄을 맞춘다.
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 28),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 520),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final (i, kind) in BookKind.values.indexed) ...[
+                            if (i > 0) const SizedBox(width: 16),
+                            Expanded(
+                              child: FloatingBook(
+                                kind: kind,
+                                records: records,
+                                phase: i * 0.43,
+                                onOpen: () => _open(context, kind),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                // 만들다 만 페이지는 두 권 아래에 둔다. 많아져도 책이 밀려나지 않는다.
                 if (drafts.isNotEmpty) ...[
                   for (final draft in drafts) _buildDraft(context, draft),
                   const SizedBox(height: 12),
                 ],
-                // 두 권의 두꺼운 책이 떠 있다. 누르면 펼쳐진다.
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 28),
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceEvenly,
-                    spacing: 18,
-                    runSpacing: 30,
-                    children: [
-                      for (final (i, kind) in BookKind.values.indexed)
-                        FloatingBook(
-                          kind: kind,
-                          records: records,
-                          phase: i * 0.43,
-                          onOpen: () => _open(context, kind),
-                        ),
-                    ],
-                  ),
-                ),
                 const Text(privacyNote, style: NCBookText.small),
                 if (!library.persistent)
                   Text(

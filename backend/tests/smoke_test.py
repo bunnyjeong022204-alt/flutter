@@ -75,6 +75,27 @@ check.failed = False
 check("plain scene uses an everyday setting", clean_scene({"description": "", "background": "plain",
       "weather": "clear", "objects": ["person"]})["background"] == "street")
 
+# 장면 규칙: 일기에 나온 장소가 먼저다
+import logging as _logging
+from scene_rules import fit_scene, log_scene
+street = {"description": "", "background": "street", "weather": "clear", "objects": ["person", "bus", "house"]}
+fixed = fit_scene(street, "퇴근길 버스 안에서 할머니께 자리를 양보했다")
+check("named bus wins over a guessed street", fixed["background"] == "bus" and "bus" not in fixed["objects"])
+check("subway is its own place", fit_scene(street, "지하철에서 친구를 만났다")["background"] == "subway")
+check("a chosen place that the diary names is kept",
+      fit_scene({**street, "background": "cafe"}, "버스를 타고 카페에 갔다")["background"] == "cafe")
+check("no named place keeps the everyday default", fit_scene(street, "동생이랑 다퉜다")["background"] == "street")
+check("scene defaults to calm and not dreamy", fit_scene(street, "")["expression"] == "calm" and fit_scene(street, "")["dreamy"] is False)
+class _Keep(_logging.Handler):
+    def __init__(self):
+        super().__init__(); self.lines = []
+    def emit(self, record):
+        self.lines.append(record.getMessage())
+_keep = _Keep(); _logging.getLogger("nightcall").addHandler(_keep); _logging.getLogger("nightcall").setLevel(_logging.INFO)
+log_scene("/api/scene", "s-1", fixed)
+check("final scene is logged without the diary text", _keep.lines and '"background": "bus"' in _keep.lines[-1]
+      and "s-1" in _keep.lines[-1] and "할머니" not in _keep.lines[-1])
+
 HIST = [{"role": "assistant", "content": "여보세요?"}, {"role": "user", "content": "비가 와서 친구랑 우산을 썼어요"}]
 ENDED = HIST + [{"role": "assistant", "content": "그러셨군요."}]
 
@@ -144,6 +165,23 @@ try:
 finally:
     p.terminate()
 
+# 1-3) 그림 장면: 장소·인물·표정, 몽환적은 고를 때만
+p = start(18106, {})
+try:
+    bus_day = [{"role": "user", "content": "버스 안에서 할머니께 자리를 양보했다. 할머니가 웃으며 고맙다고 하셨다."}]
+    st, j = call(18106, "/api/scene", {"messages": bus_day})
+    sc = j["scene"]
+    check("bus diary draws the inside of a bus", st == 200 and sc["background"] == "bus" and sc["objects"].count("person") == 2
+          and sc["expression"] == "smile" and sc["dreamy"] is False)
+    st, j = call(18106, "/api/page", {"messages": bus_day})
+    check("page scene keeps the bus too", st == 200 and j["scene"]["background"] == "bus")
+    st, j = call(18106, "/api/scene", {"messages": bus_day, "decor": {"dreamy": True}})
+    check("dreamy changes only the look", st == 200 and j["scene"]["dreamy"] is True and j["scene"]["background"] == "bus"
+          and j["scene"]["objects"].count("person") == 2)
+    st, j = call(18106, "/api/scene", {"messages": bus_day, "decor": {"dreamy": "yes"}}); check("bad dreamy -> 400", st == 400)
+finally:
+    p.terminate()
+
 # 1-2) 대화 맥락: 정정, 짧은 대답, 반복 피하기, 긴 통화
 p = start(18105, {})
 try:
@@ -194,6 +232,9 @@ try:
                                        "decor": {"mood": "cozy", "wish": "작은 고양이도"}})
     sent = seen[-1][2]["messages"][0]["content"]
     check("decor hints reach the model as data", st == 200 and "포근한" in sent and "작은 고양이도" in sent and "일기에 없는 사건" in sent and "도시의 일상" in sent)
+    st, j = call(18103, "/api/scene", {"messages": [{"role": "user", "content": "버스 안에서 우산을 접었다"}]})
+    check("model's street is corrected to the named bus", st == 200 and j["scene"]["background"] == "bus" and j["scene"]["expression"] == "calm")
+    check("scene prompt puts the event and named place first", "1. 핵심 사건과 행동" in seen[-1][2]["system"] and "bus" in seen[-1][2]["system"] and "뒷모습" in seen[-1][2]["system"])
     st, j = call(18103, "/api/scene", {"messages": [{"role": "user", "content": "우산"}]})
     check("scene structures the event before drawing","핵심 사건" in seen[-1][2]["messages"][0]["content"] and "우산을 함께 씀" in seen[-1][2]["messages"][0]["content"] and "핵심 사건을 먼저 정리" in seen[-2][2]["system"])
     st, j = call(18103, "/api/page", {"messages": [{"role": "user", "content": "깨진 응답"}]}); check("bad page -> 502", st == 502 and j["error"])

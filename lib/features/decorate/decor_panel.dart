@@ -11,6 +11,7 @@ abstract final class DecorPanel {
   static const photoLabel = '참고 사진 (한 장)';
   static const photoHint = '사진은 이 기기 안에서만 보여요. 서버로 보내지 않아서 아직 그림에는 반영되지 않아요.';
   static const drawLabel = '이대로 그리기';
+  static const lookHint = '고르지 않으면 실제로 있을 법한 일상 장면으로 그려요. 몽환적은 색과 연출만 바뀌고 장소·사람·사건은 그대로예요.';
   static const applyLabel = '새 그림 적용';
   static const cancelLabel = '취소';
 
@@ -23,7 +24,7 @@ abstract final class DecorPanel {
   ];
 
   static Map<String, Object?> _choiceContext() => {
-    for (final key in ['event', 'place', 'mood', 'palette', 'extras', 'wish'])
+    for (final key in ['event', 'place', 'mood', 'palette', 'extras', 'wish', 'look'])
       key: {'path': '/$key'},
   };
 
@@ -56,6 +57,7 @@ abstract final class DecorPanel {
               'palette',
               'extras',
               'wish',
+              'look',
               'photo',
               'preview',
               'actions',
@@ -110,6 +112,15 @@ abstract final class DecorPanel {
             'placeholder': '예: 조금 더 따뜻한 느낌으로',
             'value': {'path': '/wish'},
             'maxLength': DecorChoices.maxText,
+          },
+          {
+            'id': 'look',
+            'component': 'DecorChoice',
+            'label': '표현',
+            'hint': lookHint,
+            'options': options(DecorChoices.looks),
+            'value': {'path': '/look'},
+            'optional': true,
           },
           {
             'id': 'photo',

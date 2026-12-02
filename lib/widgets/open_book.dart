@@ -202,20 +202,24 @@ class PictureSpread extends StatelessWidget {
             ),
             if (showText && !inside) ...[
               const SizedBox(height: 10),
-              PaperPage(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (date != null) Text(date!, style: NCBookText.small),
-                    if (title != null) ...[
-                      const SizedBox(height: 6),
-                      Text(title!, style: NCBookText.title),
+              // 펼친 책(OpenBook)과 같은 좌우 여백으로 가장자리를 맞춘다.
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: PaperPage(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (date != null) Text(date!, style: NCBookText.small),
+                      if (title != null) ...[
+                        const SizedBox(height: 6),
+                        Text(title!, style: NCBookText.title),
+                      ],
+                      if (body != null) ...[
+                        const SizedBox(height: 8),
+                        Text(body!, style: NCBookText.body),
+                      ],
                     ],
-                    if (body != null) ...[
-                      const SizedBox(height: 8),
-                      Text(body!, style: NCBookText.body),
-                    ],
-                  ],
+                  ),
                 ),
               ),
             ],

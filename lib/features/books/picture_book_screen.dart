@@ -40,8 +40,7 @@ class PictureBookScreen extends StatelessWidget {
                 Expanded(
                   child: Text(koreanDate(record.date), style: NCBookText.small),
                 ),
-                Text('$number / $total', style: NCBookText.small),
-                const SizedBox(width: 12),
+                // 쪽수는 아래 넘김 단추 사이에 한 번만 보인다.
                 // 글은 숨길 뿐 지우지 않는다. 이 페이지만 바뀐다.
                 MergeSemantics(
                   child: Row(
@@ -82,7 +81,7 @@ class PictureBookScreen extends StatelessWidget {
             ),
             if (showText)
               Wrap(
-                alignment: WrapAlignment.end,
+                alignment: WrapAlignment.center,
                 children: [
                   TextButton(
                     onPressed: () => editRecord(

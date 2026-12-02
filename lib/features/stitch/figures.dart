@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'objects.dart' show box;
 import 'palette.dart';
 import 'yarn.dart';
 
@@ -417,5 +418,218 @@ void bluebird(Yarn y, int variant) {
   if (!flying) {
     y.cord(smooth(const [Offset(-5, -5), Offset(-6, 0)]), Wool.door, 2.6);
     y.cord(smooth(const [Offset(5, -5), Offset(5, 0)]), Wool.door, 2.6);
+  }
+}
+
+/// 앞에서 본 사람. 얼굴의 눈과 입으로 [expression](calm·smile·sad·surprised)을 보인다.
+/// [sitting] 이면 무릎을 굽혀 앉고, [reach] 면 한 손을 들어 손잡이를 잡는다.
+/// [turn] 은 얼굴이 향하는 쪽(-1 왼쪽, 0 정면, 1 오른쪽)이다. 서로 바라볼 때 쓴다.
+void personFront(
+  Yarn y,
+  int variant, {
+  String expression = 'calm',
+  bool sitting = false,
+  bool reach = false,
+  double turn = 0,
+}) {
+  final coat = _coats[variant % _coats.length];
+  final hair = _hairs[(variant ~/ 5) % _hairs.length];
+  final long = (variant ~/ 40).isEven;
+  const trousers = [Color(0xFF5E5A6E), Color(0xFF4C4859), Color(0xFF706B82)];
+
+  // 다리와 신발
+  if (sitting) {
+    for (final side in const [-1.0, 1.0]) {
+      // 아래로 내린 정강이. 무릎은 웃옷 위에 따로 놓는다.
+      y.ribbon(
+        smooth([Offset(17 * side, -50), Offset(17 * side, -10)]),
+        (t) => 9,
+        trousers,
+        width: 6,
+      );
+      y.coil(
+        Offset(18 * side, -6),
+        11,
+        [Wool.ink, Wool.trunk[3]],
+        width: 5,
+        squash: 0.6,
+      );
+    }
+  } else {
+    for (final side in const [-1.0, 1.0]) {
+      y.ribbon(
+        smooth([Offset(12 * side, -72), Offset(14 * side, -10)]),
+        (t) => 10,
+        trousers,
+        width: 6,
+      );
+      y.coil(
+        Offset(15 * side, -6),
+        12,
+        [Wool.ink, Wool.trunk[3]],
+        width: 5,
+        squash: 0.6,
+      );
+    }
+  }
+
+  void upper() {
+    // 뒤로 늘어진 긴 머리
+    if (long) {
+      y.fill(
+        smooth(const [
+          Offset(-28, -186),
+          Offset(-34, -150),
+          Offset(-30, -122),
+          Offset(30, -122),
+          Offset(34, -150),
+          Offset(28, -186),
+        ], closed: true),
+        hair,
+        width: 5.5,
+        angle: math.pi / 2,
+        wave: 3,
+      );
+    }
+    // 팔
+    for (final side in const [-1.0, 1.0]) {
+      final up = reach && side > 0;
+      y.ribbon(
+        smooth(
+          up
+              ? [Offset(22 * side, -144), Offset(34, -190), Offset(40, -244)]
+              : [
+                  Offset(22 * side, -144),
+                  Offset(36 * side, -112),
+                  Offset(38 * side, -82),
+                ],
+        ),
+        (t) => 10 - t * 2,
+        [coat[1], coat[0]],
+        width: 6,
+      );
+      y.knot(up ? const Offset(40, -250) : Offset(38 * side, -76), 7, Wool.skin);
+    }
+    // 웃옷
+    y.fill(
+      smooth(const [
+        Offset(-24, -150),
+        Offset(0, -156),
+        Offset(24, -150),
+        Offset(32, -110),
+        Offset(38, -64),
+        Offset(0, -60),
+        Offset(-38, -64),
+        Offset(-32, -110),
+      ], closed: true),
+      coat,
+      width: 7,
+      angle: math.pi / 2,
+      wave: 4,
+      shadow: true,
+      edge: coat[1],
+    );
+    // 단추 줄
+    for (var v = -138.0; v < -70; v += 22) {
+      y.knot(Offset(0, v), 3, darken(coat[1], 0.2));
+    }
+    // 목과 얼굴
+    y.knot(const Offset(0, -156), 8, Wool.skin);
+    final face = Offset(turn * 4, -180);
+    y.fill(
+      _oval(face.dx, face.dy, 23, 25),
+      [Wool.skin, lighten(Wool.skin, 0.1), darken(Wool.skin, 0.04)],
+      width: 5,
+      angle: math.pi / 2,
+      edge: darken(Wool.skin, 0.12),
+    );
+    // 앞머리
+    y.fill(
+      smooth([
+        face + const Offset(-25, 4),
+        face + const Offset(-24, -16),
+        face + const Offset(0, -30),
+        face + const Offset(24, -16),
+        face + const Offset(25, 4),
+        face + const Offset(16, -10),
+        face + const Offset(0, -13),
+        face + const Offset(-16, -10),
+      ], closed: true),
+      hair,
+      width: 5,
+      angle: 0.3,
+    );
+    _face(y, face + Offset(turn * 5, 0), expression);
+  }
+
+  if (sitting) {
+    // 앉으면 몸이 내려오고, 앞으로 나온 무릎이 웃옷 자락을 덮는다.
+    y.place(const Offset(0, 22), 1, upper);
+    y.fill(
+      box(-32, -64, 32, -40, 10),
+      trousers,
+      width: 5.5,
+      shadow: true,
+      edge: trousers[1],
+    );
+  } else {
+    upper();
+  }
+}
+
+/// 눈·눈썹·입·볼. 원점은 얼굴 가운데.
+void _face(Yarn y, Offset c, String expression) {
+  final mouth = Wool.berry;
+  for (final side in const [-1.0, 1.0]) {
+    final eye = c + Offset(9 * side, 0);
+    switch (expression) {
+      case 'smile':
+        // 웃어서 감긴 눈
+        y.cord(
+          smooth([eye + const Offset(-4, 1), eye + const Offset(0, -3), eye + const Offset(4, 1)]),
+          Wool.ink,
+          2.4,
+        );
+      case 'surprised':
+        y.knot(eye, 4.2, Wool.ink);
+        y.cord(
+          smooth([eye + Offset(-4 * side, -10), eye + Offset(4 * side, -11)]),
+          Wool.ink,
+          2,
+        );
+      case 'sad':
+        y.knot(eye + const Offset(0, 1), 3.2, Wool.ink);
+        // 안쪽이 올라간 눈썹
+        y.cord(
+          smooth([eye + Offset(5 * side, -8), eye + Offset(-4 * side, -11)]),
+          Wool.ink,
+          2,
+        );
+      default:
+        y.knot(eye, 3.4, Wool.ink);
+    }
+    y.knot(c + Offset(14 * side, 9), 4, Wool.blush);
+  }
+  switch (expression) {
+    case 'smile':
+      y.cord(
+        smooth([c + const Offset(-8, 11), c + const Offset(0, 16), c + const Offset(8, 11)]),
+        mouth,
+        2.6,
+      );
+    case 'surprised':
+      y.coil(c + const Offset(0, 14), 4.5, [mouth, darken(mouth, 0.2)], width: 2.4);
+    case 'sad':
+      y.cord(
+        smooth([c + const Offset(-7, 16), c + const Offset(0, 12), c + const Offset(7, 16)]),
+        mouth,
+        2.4,
+      );
+    default:
+      y.cord(
+        smooth([c + const Offset(-5, 13), c + const Offset(5, 13)]),
+        mouth,
+        2.4,
+      );
   }
 }

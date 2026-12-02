@@ -117,6 +117,9 @@ void main() {
     expect(asked.single.place, 'city');
     expect(asked.single.event, '');
     expect(asked.single.mood, isNull);
+    // 고르지 않으면 현실적인 장면이다.
+    expect(asked.single.dreamy, isFalse);
+    expect(asked.single.toJson()['dreamy'], isFalse);
     expect(enabled(tester, DecorPanel.drawLabel), isFalse);
 
     pending.single.complete(const GeneratedScene(rainScene, isMock: false));
@@ -140,10 +143,12 @@ void main() {
     await tap(tester, '작은 집');
     await tap(tester, '나비'); // 다시 누르면 빠진다.
     await tester.enterText(find.byType(TextField).at(1), '따뜻하게');
+    await tap(tester, '몽환적');
     await settle(tester);
 
     await tap(tester, DecorPanel.drawLabel);
     final choices = asked.single;
+    expect(choices.dreamy, isTrue);
     expect(choices.event, '우산을 같이 쓴 순간');
     expect(choices.place, 'night_sky');
     expect(choices.mood, 'cozy');

@@ -19,6 +19,8 @@ class SceneSpec {
     required this.background,
     required this.weather,
     required this.objects,
+    this.expression = 'calm',
+    this.dreamy = false,
   });
 
   factory SceneSpec.fromJson(Map<String, dynamic> json) => SceneSpec(
@@ -26,18 +28,32 @@ class SceneSpec {
     background: json['background'] as String,
     weather: json['weather'] as String,
     objects: (json['objects'] as List).whereType<String>().toList(),
+    expression: expressions.contains(json['expression'])
+        ? json['expression'] as String
+        : 'calm',
+    dreamy: json['dreamy'] == true,
   );
+
+  /// 인물의 표정. 사용자가 말한 감정이 없으면 calm.
+  static const expressions = ['calm', 'smile', 'sad', 'surprised'];
 
   final String description;
   final String background;
   final String weather;
   final List<String> objects;
+  final String expression;
+
+  /// 다시 그리기 패널에서 '몽환적'을 고른 그림. 아니면 현실적인 일상 장면으로 그린다.
+  /// 표현만 바뀌고 장소·인물·사건은 같다.
+  final bool dreamy;
 
   Map<String, dynamic> toJson() => {
     'description': description,
     'background': background,
     'weather': weather,
     'objects': objects,
+    'expression': expression,
+    'dreamy': dreamy,
   };
 }
 

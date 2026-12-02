@@ -34,6 +34,7 @@ flutter:
     - assets/sounds/
     - assets/icons/
     - assets/garden/
+    - assets/books/
 
   fonts:
     # 에이투지체: 대화 전용

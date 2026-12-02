@@ -9,6 +9,36 @@ import 'package:night_call/features/stitch/scene_composer.dart';
 import 'package:night_call/models/story.dart';
 
 const _scenes = {
+  // 버스 안에서 자리를 양보하고 서로 웃은 일
+  'bus_seat_smile': SceneSpec(
+    description: '버스 안에서 할머니께 자리를 양보하는 순간',
+    background: 'bus',
+    weather: 'clear',
+    objects: ['person', 'person'],
+    expression: 'smile',
+  ),
+  'bus_seat_smile_dreamy': SceneSpec(
+    description: '버스 안에서 할머니께 자리를 양보하는 순간',
+    background: 'bus',
+    weather: 'clear',
+    objects: ['person', 'person'],
+    expression: 'smile',
+    dreamy: true,
+  ),
+  'subway_rain_phone': SceneSpec(
+    description: '비 오는 날 지하철에서 친구를 만나 놀란 순간',
+    background: 'subway',
+    weather: 'rain',
+    objects: ['person', 'person', 'umbrella', 'phone'],
+    expression: 'surprised',
+  ),
+  'street_realistic': SceneSpec(
+    description: '',
+    background: 'street',
+    weather: 'clear',
+    objects: ['person', 'person', 'cup'],
+    expression: 'smile',
+  ),
   'castle_rabbit_deer': SceneSpec(
     description: '',
     background: 'plain',

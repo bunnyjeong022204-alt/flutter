@@ -7,9 +7,10 @@ import urllib.error
 import urllib.request
 
 import decor as decor_rules
+from scene_rules import fit_scene
 import mock_story
 from prompts import (BACKGROUNDS, CORE_EVENT_PROMPT, CRISIS_FOOTER, CRISIS_NOTE, OBJECTS, PAGE_PROMPT,
-                     SCENE_PROMPT, SYSTEM_PROMPT, WEATHERS, is_crisis, omitted_note)
+                     SCENE_PROMPT, SYSTEM_PROMPT, WEATHERS, EXPRESSIONS, is_crisis, omitted_note)
 
 log = logging.getLogger("nightcall")
 
@@ -79,6 +80,7 @@ def clean_scene(scene):
         "background": background if background in BACKGROUNDS and background != "plain" else "street",
         "weather": weather if weather in WEATHERS else "clear",
         "objects": objects[:5] or ["person"],
+        "expression": scene.get("expression") if scene.get("expression") in EXPRESSIONS else "calm",
     }
 
 
@@ -136,6 +138,8 @@ class Provider:
     def page(self, messages):
         """끝난 통화를 일기 한 페이지와 장면으로 만든다. 위기 신호가 있었으면 도움 안내를 붙인다."""
         page = self._page(messages)
+        said = "\n".join(m["content"] for m in messages if m["role"] == "user")
+        page["scene"] = fit_scene(page["scene"], said)
         if any(m["role"] == "user" and is_crisis(m["content"]) for m in messages):
             page["support"] = CRISIS_FOOTER
         return page
@@ -143,8 +147,9 @@ class Provider:
     def scene(self, messages, decor=None):
         """글(사용자 메시지)을 읽고 장면만 다시 정한다. decor 는 다시 그리기 패널에서 고른 조건이다."""
         text = "\n".join(m["content"] for m in messages if m["role"] == "user")
-        scene = self._scene(text, decor)
+        scene = fit_scene(self._scene(text, decor), text)
         if decor:
+            # 패널에서 사용자가 직접 고른 장소·요소가 그다음이다.
             scene = decor_rules.apply_decor(scene, decor, text)
         return {"scene": scene}
 

@@ -57,6 +57,10 @@ def clean_decor(raw):
         out[key], err = text(key)
         if err:
             return None, err
+    dreamy = raw.get("dreamy", False)
+    if not isinstance(dreamy, bool):
+        return None, "dreamy는 참/거짓이어야 해요."
+    out["dreamy"] = dreamy
     return out, None
 
 
@@ -77,6 +81,8 @@ def hints(decor):
         lines.append("- 곁들일 요소: " + ", ".join(EXTRAS[e] for e in decor["extras"]))
     if decor["wish"]:
         lines.append("- 자유 요청: " + decor["wish"])
+    if decor.get("dreamy"):
+        lines.append("- 표현: 몽환적. 색과 연출만 바뀌므로 장소·인물·사건은 일기 그대로 고릅니다.")
     lines.append("장식과 분위기는 핵심 사건을 가리지 않게 곁들이고, 일기에 없는 사건이나 인물을 새로 만들지 않습니다.")
     return "\n".join(lines)
 
@@ -118,4 +124,6 @@ def apply_decor(scene, decor, text):
             break
         if name not in objects:
             objects.append(name)
-    return {**scene, "background": background, "weather": weather, "objects": objects}
+    return {**scene, "background": background, "weather": weather, "objects": objects,
+            # 몽환적은 그림의 표현만 바꾼다. 고르지 않으면 현실적인 장면이다.
+            "dreamy": bool(decor.get("dreamy"))}

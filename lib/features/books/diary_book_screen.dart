@@ -52,8 +52,9 @@ class DiaryBookScreen extends StatelessWidget {
             number: number,
           ),
           const SizedBox(height: 4),
+          // 조작 단추는 책과 같은 가운데선에 둔다.
           Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               TextButton(
                 onPressed: () => editRecord(

@@ -86,6 +86,91 @@ void main() {
     await press(tester, EditPageScreen.saveLabel);
   }
 
+  testWidgets('두 권은 서로 다른 실물 다이어리 사진 표지이고, 제목 줄이 맞는다', (tester) async {
+    await openBooks(tester);
+    final photos = {
+      for (final image in tester.widgetList<Image>(find.byType(Image)))
+        if (image.image case AssetImage(:final assetName)
+            when assetName.startsWith('assets/books/'))
+          assetName,
+    };
+    expect(photos, {
+      'assets/books/diary_leather.webp',
+      'assets/books/diary_heart_lock.webp',
+    });
+    final diary = tester.getCenter(find.text('일기책'));
+    final pictures = tester.getCenter(find.text('나의 그림책'));
+    expect(diary.dy, pictures.dy);
+    // 두 칸의 가운데선이 화면 가운데를 사이에 두고 같은 거리에 있다.
+    final middle = tester.getSize(find.byType(MaterialApp)).width / 2;
+    expect((middle - diary.dx - (pictures.dx - middle)).abs(), lessThan(2));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('표지를 연달아 눌러도 책은 한 번만 펼쳐진다', (tester) async {
+    await openBooks(tester);
+    final cover = find.bySemanticsLabel(RegExp('일기책 펼쳐보기'));
+    await tester.ensureVisible(cover);
+    await settle(tester);
+    await tester.tap(cover);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(cover, warnIfMissed: false);
+    await tester.pump(const Duration(milliseconds: 1600));
+    await settle(tester);
+    expect(find.byType(DiaryBookScreen), findsOneWidget);
+
+    await tester.tap(find.byTooltip('내 책으로'));
+    await settle(tester);
+    expect(find.byType(DiaryBookScreen), findsNothing);
+    expect(find.byType(MyBooksScreen), findsOneWidget);
+  });
+
+  testWidgets('넘기기 단추를 빠르게 눌러도 한 장씩 정확히 넘어간다', (tester) async {
+    await library.save(
+      record(date: DateTime(2026, 12, 6), title: '세 번째', body: '셋째 날.'),
+    );
+    await openBooks(tester);
+    await openBook(tester, '일기책');
+    expect(find.text('1 / 3'), findsOneWidget);
+
+    await tester.tap(find.byTooltip(BookViewer.nextLabel));
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(find.byTooltip(BookViewer.nextLabel));
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(find.byTooltip(BookViewer.nextLabel), warnIfMissed: false);
+    await settle(tester);
+    expect(find.text('3 / 3'), findsOneWidget);
+    expect(find.text('세 번째'), findsOneWidget);
+
+    await tester.tap(find.byTooltip(BookViewer.previousLabel));
+    await settle(tester);
+    expect(find.text('2 / 3'), findsOneWidget);
+  });
+
+  testWidgets('손으로 밀면 책장이 넘어가고, 조금만 밀면 제자리로 돌아온다', (tester) async {
+    await openBooks(tester);
+    await openBook(tester, '일기책');
+    final page = find.text('쏟아진 라떼');
+
+    // 조금만 밀면 다시 펼쳐진다.
+    await tester.drag(page, const Offset(-40, 0));
+    await settle(tester);
+    expect(find.text('1 / 2'), findsOneWidget);
+    expect(find.text('쏟아진 라떼'), findsOneWidget);
+
+    // 충분히 밀면 다음 장이 드러난다.
+    await tester.fling(page, const Offset(-300, 0), 1200);
+    await settle(tester);
+    expect(find.text('2 / 2'), findsOneWidget);
+    expect(find.text('작은 선물'), findsOneWidget);
+
+    // 오른쪽으로 밀면 앞 장이 다시 내려와 덮인다.
+    await tester.fling(find.text('작은 선물'), const Offset(300, 0), 1200);
+    await settle(tester);
+    expect(find.text('1 / 2'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('일기책은 표지 다음에 날짜순으로 넘긴다', (tester) async {
     await openBooks(tester);
     expect(find.textContaining('2쪽'), findsNWidgets(2));

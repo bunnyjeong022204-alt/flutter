@@ -7,17 +7,41 @@ import '../../widgets/paper_page.dart';
 import '../../widgets/stud_line.dart';
 import '../stitch/stitch_animation.dart';
 
+/// 두 권은 서로 다른 실물 다이어리 사진을 표지로 쓴다.
+/// 일기책은 빈티지 갈색 가죽, 그림책은 하트 자물쇠가 달린 분홍 다이어리다.
 enum BookKind {
-  diary('일기책', Color(0xFF6F5872), Color(0xFF574459)),
-  pictures('나의 그림책', Color(0xFFB4687A), Color(0xFF8E4E5F));
+  diary(
+    '일기책',
+    Color(0xFF6A4330),
+    Color(0xFF4A2D20),
+    'assets/books/diary_leather.webp',
+    575 / 900,
+  ),
+  pictures(
+    '나의 그림책',
+    Color(0xFFCB3E86),
+    Color(0xFF9C2A63),
+    'assets/books/diary_heart_lock.webp',
+    423 / 447,
+  );
 
-  const BookKind(this.title, this.cloth, this.spine);
+  const BookKind(
+    this.title,
+    this.cloth,
+    this.spine,
+    this.photo,
+    this.photoAspect,
+  );
 
   final String title;
 
-  /// 천을 씌운 표지 색과 책등 색.
+  /// 표지 사진의 가죽 색과 책등 색. 책을 펼치는 장면에 쓴다.
   final Color cloth;
   final Color spine;
+
+  /// 배경을 지운 표지 사진과 그 가로세로 비율.
+  final String photo;
+  final double photoAspect;
 }
 
 /// 기록이 담긴 기간. 예: 2026, 2026–2027
@@ -40,10 +64,15 @@ class FloatingBook extends StatefulWidget {
 
   final BookKind kind;
   final List<DailyRecord> records;
-  final VoidCallback onOpen;
+
+  /// 책을 펼친다. 돌려준 일이 끝날 때까지 다시 눌러도 또 펼치지 않는다.
+  final Future<void> Function() onOpen;
 
   /// 두 권이 같은 박자로 떠다니지 않게 한다.
   final double phase;
+
+  /// 표지 사진이 놓이는 높이. 두 권의 제목이 같은 줄에 오도록 같게 둔다.
+  static const photoHeight = 200.0;
 
   @override
   State<FloatingBook> createState() => _FloatingBookState();
@@ -72,16 +101,28 @@ class _FloatingBookState extends State<FloatingBook>
     super.dispose();
   }
 
+  bool _opening = false;
+
+  Future<void> _open() async {
+    if (_opening) return;
+    _opening = true;
+    try {
+      await widget.onOpen();
+    } finally {
+      if (mounted) _opening = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final cover = ClosedBook(kind: widget.kind, records: widget.records);
+    final cover = _PhotoCover(kind: widget.kind);
     return Semantics(
       button: true,
       label: '${widget.kind.title} 펼쳐보기',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,
-        onTap: widget.onOpen,
+        onTap: _open,
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           child: Column(
@@ -91,34 +132,32 @@ class _FloatingBookState extends State<FloatingBook>
                 animation: _float,
                 child: cover,
                 builder: (context, child) {
+                  // 사진에 이미 원근이 있어 비틀지 않고, 천천히 오르내리며 살짝만 기운다.
                   final t = (_float.value + widget.phase) * math.pi * 2;
                   final lift = math.sin(t);
                   return Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Transform(
-                        alignment: Alignment.center,
-                        transform: Matrix4.identity()
-                          ..setEntry(3, 2, 0.0015)
-                          ..translateByDouble(0, -10 - lift * 9, 0, 1)
-                          ..rotateZ(math.sin(t + 1.1) * 0.035)
-                          ..rotateY(-0.32 + math.sin(t * 0.5) * 0.06)
-                          ..rotateX(0.08),
-                        child: child,
+                      Transform.translate(
+                        offset: Offset(0, -6 - lift * 6),
+                        child: Transform.rotate(
+                          angle: math.sin(t + 1.1) * 0.02,
+                          child: child,
+                        ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 10),
                       // 책이 높이 뜰수록 그림자가 작고 옅어진다.
                       Transform.scale(
-                        scale: 0.86 - lift * 0.1,
+                        scale: 0.9 - lift * 0.08,
                         child: Container(
-                          width: 120,
-                          height: 14,
+                          width: 110,
+                          height: 12,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(60),
                             boxShadow: [
                               BoxShadow(
                                 color: const Color(0xFF393033)
-                                    .withValues(alpha: 0.3 - lift * 0.08),
+                                    .withValues(alpha: 0.26 - lift * 0.06),
                                 blurRadius: 14,
                               ),
                             ],
@@ -129,16 +168,56 @@ class _FloatingBookState extends State<FloatingBook>
                   );
                 },
               ),
-              const SizedBox(height: 10),
-              Text(widget.kind.title, style: NCBookText.title),
+              const SizedBox(height: 12),
+              Text(
+                widget.kind.title,
+                style: NCBookText.title,
+                textAlign: TextAlign.center,
+              ),
               Text(
                 '${widget.records.length}쪽 · ${bookYears(widget.records)}',
                 style: NCBookText.small,
+                textAlign: TextAlign.center,
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 실물 다이어리 사진 표지. 비율을 지키며 같은 높이의 칸에 놓고,
+/// 두 권이 같은 바닥선에 서도록 아래쪽 가운데에 맞춘다(그림자가 책 바로 아래에 온다).
+class _PhotoCover extends StatelessWidget {
+  const _PhotoCover({required this.kind});
+
+  final BookKind kind;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        const height = FloatingBook.photoHeight;
+        final width = math.min(box.maxWidth, height * kind.photoAspect);
+        return SizedBox(
+          width: box.maxWidth.isFinite ? box.maxWidth : width,
+          height: height,
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: SizedBox(
+              width: width,
+              height: width / kind.photoAspect,
+              child: Image.asset(
+                kind.photo,
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.medium,
+                excludeFromSemantics: true,
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -387,7 +466,7 @@ class BookOpeningRoute<T> extends PageRouteBuilder<T> {
         pageBuilder: (context, animation, secondary) => builder(context),
       );
 
-  static const duration = Duration(milliseconds: 1700);
+  static const duration = Duration(milliseconds: 1400);
 
   final BookKind kind;
 
@@ -407,20 +486,31 @@ class BookOpeningRoute<T> extends PageRouteBuilder<T> {
       child: child,
       builder: (context, child) {
         final t = animation.value;
-        final reveal = ((t - 0.82) / 0.18).clamp(0.0, 1.0);
+        // 내 책 화면 위로 바탕이 천천히 깔리고(처음 12%), 끝에서 펼친 책이 떠오른다.
+        final backdrop = Curves.easeOut.transform((t / 0.12).clamp(0.0, 1.0));
+        final reveal = Curves.easeInOut.transform(
+          ((t - 0.8) / 0.2).clamp(0.0, 1.0),
+        );
         return Stack(
           fit: StackFit.expand,
           children: [
-            Opacity(opacity: reveal, child: child),
+            // 바탕이 내 책 화면을 다 덮은 뒤부터 펼친 책 화면을 그 아래에 깔아 둔다.
+            // 끝에서는 위의 장면만 옅어지므로 뒤의 내 책 화면이 비쳐 보이지 않고,
+            // 펼친 책이 마지막 한 프레임에 갑자기 나타나지도 않는다.
+            Opacity(opacity: backdrop >= 1 ? 1 : 0, child: child),
             if (reveal < 1)
               IgnorePointer(
                 child: Opacity(
                   opacity: 1 - reveal,
-                  child: ColoredBox(
-                    color: const Color(0xFFDCE8E5),
-                    child: Center(
-                      child: _Riffle(kind: kind, progress: t),
-                    ),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Opacity(
+                        opacity: backdrop,
+                        child: const ColoredBox(color: Color(0xFFDCE8E5)),
+                      ),
+                      Center(child: _Riffle(kind: kind, progress: t)),
+                    ],
                   ),
                 ),
               ),
@@ -487,6 +577,7 @@ class _Riffle extends StatelessWidget {
           ),
           child: CustomPaint(painter: _SheetLines()),
         );
+        // 넘어가는 앞표지는 표지 사진의 가죽 결을 그대로 쓴다.
         final cover = DecoratedBox(
           decoration: BoxDecoration(
             color: kind.cloth,
@@ -496,7 +587,23 @@ class _Riffle extends StatelessWidget {
           ),
           child: Stack(
             children: [
-              const Positioned.fill(child: CustomPaint(painter: _ClothWeave())),
+              Positioned.fill(
+                child: ClipRRect(
+                  borderRadius: const BorderRadius.horizontal(
+                    right: Radius.circular(6),
+                  ),
+                  // 사진 가장자리의 투명한 여백이 보이지 않게 가운데를 조금 키운다.
+                  child: Transform.scale(
+                    scale: 1.35,
+                    child: Image.asset(
+                      kind.photo,
+                      fit: BoxFit.cover,
+                      filterQuality: FilterQuality.medium,
+                      excludeFromSemantics: true,
+                    ),
+                  ),
+                ),
+              ),
               Center(
                 child: Text(
                   kind.title,

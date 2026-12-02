@@ -58,19 +58,35 @@ class _Scene {
   bool get sea => scene.background == 'sea';
   bool has(String name) => objects.contains(name);
 
+  /// 다시 그리기에서 '몽환적'을 고른 그림. 소용돌이 하늘, 언덕과 오솔길, 큰 나무, 장미 덤불,
+  /// 성 같은 동화풍 연출은 이때만 쓴다. 장소·인물·사건은 같다.
+  bool get dreamy => scene.dreamy;
+
+  /// 버스·지하철 안. 언덕 풍경 대신 실내를 그린다.
+  bool get vehicle => const {'bus', 'subway'}.contains(scene.background);
+
+  /// 풀밭과 나무가 있는 곳(공원). 그 밖의 현실 장면은 도시의 포장된 바닥이다.
+  bool get green => scene.background == 'park';
+
   List<Stitch> compose() {
+    if (vehicle) {
+      _vehicle();
+      return y.stitches;
+    }
     _sky();
     _clouds();
     if (sea) {
       _sea();
-    } else if (!silhouette) {
+    } else if (!silhouette && (dreamy || green)) {
       _farHills();
     }
     _landmark();
     if (!silhouette) _nearGround();
-    if (!sea) _path();
-    _leftTrees();
-    _bigTree();
+    if (!sea && (dreamy || green)) _path();
+    if (dreamy || green) {
+      _leftTrees();
+      _bigTree();
+    }
     _middle();
     _figures();
     _foreground();
@@ -98,11 +114,12 @@ class _Scene {
         colors,
         width: 10,
         angle: 0.06,
-        wave: 18,
+        // 몽환적이면 물결치는 하늘, 아니면 잔잔한 하늘
+        wave: dreamy ? 18 : 3,
         waveLength: 280,
       );
-      // 반 고흐의 하늘처럼 감긴 소용돌이
-      for (var i = 0; i < 7; i++) {
+      // 반 고흐의 하늘처럼 감긴 소용돌이. 몽환적일 때만.
+      for (var i = 0; i < (dreamy ? 7 : 0); i++) {
         final at = Offset(80 + i * 170 + y.jitter(50), y.between(50, 260));
         y.coil(at, y.between(36, 70), [
           swirl[i % 3],
@@ -257,6 +274,17 @@ class _Scene {
       y.contour(_below(top), top, Wool.sand, width: 9);
       return;
     }
+    if (!dreamy && !green) {
+      // 도시의 포장된 바닥과 연석
+      double floor(double x) => 548 + math.sin(x / 300 + phase) * 4;
+      y.contour(_below(floor), floor, _pavement, width: 9, ripple: 1);
+      y.cord(
+        smooth([for (var x = 0.0; x <= 1200; x += 100) Offset(x, floor(x) + 3)]),
+        _pavement[2],
+        6,
+      );
+      return;
+    }
     // 왼쪽 쪽의 짙은 언덕과 오른쪽 쪽의 풀밭
     double left(double x) => 600 + math.sin(x / 120 + phase) * 26 - x * 0.05;
     y.contour(_below(left, to: gutter), left, Wool.hill, width: 9);
@@ -298,7 +326,7 @@ class _Scene {
         _cliff(const Offset(170, 470), 140);
         y.place(const Offset(170, 476), 0.9, _lighthouse);
       case 'street':
-        _village();
+        dreamy ? _village() : _city();
       case 'cafe':
         y.place(const Offset(330, 470), 1.1, _cafe);
       case 'room':
@@ -311,9 +339,307 @@ class _Scene {
         y.place(const Offset(320, 460), 1, _offices);
       case 'school':
         y.place(const Offset(320, 470), 1, _school);
+      case 'park':
+        break;
       default:
+        if (!dreamy) {
+          _city();
+          return;
+        }
         _cliff(const Offset(300, 410), 230);
         y.place(const Offset(300, 418), 0.92, _castle);
+    }
+  }
+
+  static const _pavement = [
+    Color(0xFFC9C2B8),
+    Color(0xFFBDB5AA),
+    Color(0xFFD6D0C6),
+  ];
+  static const _blocks = [
+    [Color(0xFFD9CFC2), Color(0xFFCFC4B6), Color(0xFFE3DAD0)],
+    [Color(0xFFC2B6B0), Color(0xFFB5A8A2), Color(0xFFCFC5BF)],
+    [Color(0xFFB9C3C8), Color(0xFFABB6BC), Color(0xFFC8D0D4)],
+    [Color(0xFFE2D2BD), Color(0xFFD6C4AD), Color(0xFFEADDCC)],
+  ];
+
+  /// 도시의 거리: 아파트와 상가가 늘어선 길.
+  void _city() {
+    var x = 10.0;
+    var i = 0;
+    while (x < 1190) {
+      final w = y.between(110, 170);
+      final h = y.between(170, 320);
+      final colors = _blocks[i % _blocks.length];
+      const bottom = 552.0;
+      y.fill(
+        box(x, bottom - h, x + w - 8, bottom, 2),
+        colors,
+        width: 6,
+        angle: math.pi / 2,
+        shadow: true,
+        edge: darken(colors[1], 0.1),
+      );
+      // 창문
+      for (var v = bottom - h + 22; v < bottom - 70; v += 34) {
+        for (var u = x + 16; u < x + w - 24; u += 28) {
+          y.knot(
+            Offset(u + 4, v + 8),
+            6,
+            night && y.random.nextBool() ? Wool.butter : Wool.window,
+          );
+        }
+      }
+      // 1층 가게의 차양
+      if (i.isEven) {
+        final awning = y.pick(const [Wool.rose, Wool.cornflower, Wool.butter]);
+        y.fill(
+          polygon([
+            Offset(x + 6, bottom - 62),
+            Offset(x + w - 14, bottom - 62),
+            Offset(x + w - 8, bottom - 44),
+            Offset(x, bottom - 44),
+          ]),
+          [awning, darken(awning, 0.08)],
+          width: 5,
+          angle: math.pi / 2,
+        );
+      }
+      x += w;
+      i++;
+    }
+  }
+
+  // ── 버스·지하철 안 ──
+
+  static const _ceiling = [Color(0xFFF1EEE6), Color(0xFFE7E3D9)];
+  static const _wall = [Color(0xFFE4E0D3), Color(0xFFDAD5C7), Color(0xFFEDE9DF)];
+  static const _floor = [Color(0xFF9C948A), Color(0xFF8E867C), Color(0xFFA9A196)];
+  static const _metal = [Color(0xFFC9CCD0), Color(0xFFB4B8BD), Color(0xFFE0E2E5)];
+  static const _busSeat = [Color(0xFF5F7FA8), Color(0xFF4F6E96), Color(0xFF7090B8)];
+  static const _subwaySeat = [
+    Color(0xFF7FA37A),
+    Color(0xFF6C9069),
+    Color(0xFF93B58E),
+  ];
+
+  static const _vehicleScale = 1.45;
+  static const _windowTop = 175.0;
+  static const _windowBottom = 385.0;
+
+  /// 통로 건너편을 바라본 버스·지하철 안: 창문 너머 거리, 좌석, 손잡이, 기둥.
+  void _vehicle() {
+    final bus = scene.background == 'bus';
+    if (!silhouette) {
+      y.fill(
+        Path()..addRect(const Rect.fromLTWH(0, 0, 1200, 120)),
+        _ceiling,
+        width: 8,
+      );
+      y.fill(
+        Path()..addRect(const Rect.fromLTWH(0, 120, 1200, 480)),
+        _wall,
+        width: 8,
+        angle: math.pi / 2,
+      );
+      y.fill(
+        Path()..addRect(const Rect.fromLTWH(0, 600, 1200, 200)),
+        _floor,
+        width: 9,
+        angle: 0.04,
+      );
+    }
+    // 창문과 바깥 풍경
+    const panes = [(40.0, 290.0), (320.0, 570.0), (630.0, 880.0), (910.0, 1160.0)];
+    for (final (left, right) in panes) {
+      _window(Rect.fromLTRB(left, _windowTop, right, _windowBottom));
+    }
+    if (!bus) {
+      // 지하철 노선도 띠
+      y.fill(box(330, 128, 870, 152, 4), const [Wool.cream], width: 5);
+      y.cord(smooth(const [Offset(350, 140), Offset(850, 140)]), Wool.youngLeaf[0], 5);
+      for (var x = 360.0; x <= 840; x += 60) {
+        y.knot(Offset(x, 140), 5, Wool.white);
+      }
+    }
+    // 좌석
+    final seat = bus ? _busSeat : _subwaySeat;
+    // 자수 도안에서는 좌석을 윤곽으로만 놓는다.
+    void part(Path shape, List<Color> colors, {bool shadow = false}) => silhouette
+        ? y.cord(shape, colors[1], 6)
+        : y.fill(shape, colors, width: 6, shadow: shadow, edge: colors[1]);
+    if (bus) {
+      for (final x in const [40.0, 210.0, 380.0, 640.0, 810.0, 980.0]) {
+        part(box(x, 405, x + 150, 505, 16), seat, shadow: true);
+        part(box(x - 6, 495, x + 156, 532, 10), seat);
+        part(box(x + 10, 532, x + 140, 598, 4), const [Color(0xFF6E6A70), Color(0xFF5E5A60)]);
+      }
+    } else {
+      for (final (l, r) in const [(30.0, 570.0), (630.0, 1170.0)]) {
+        part(box(l, 410, r, 500, 12), seat, shadow: true);
+        part(box(l - 6, 495, r + 6, 532, 10), seat);
+        part(box(l + 10, 532, r - 10, 598, 4), const [Color(0xFF8A8C90), Color(0xFF7A7C80)]);
+      }
+    }
+    // 손잡이 봉과 손잡이
+    y.cord(smooth(const [Offset(10, 150), Offset(1190, 150)]), _metal[0], 7);
+    for (var x = 80.0; x < 1180; x += 104) {
+      y.cord(smooth([Offset(x, 150), Offset(x, 262)]), Wool.cream, 5);
+      y.coil(Offset(x, 280), 15, [Wool.cream, _metal[1]], width: 4.5);
+    }
+    // 세로 기둥 (버스는 하차 벨)
+    for (final x in const [588.0, 1176.0]) {
+      y.cord(smooth([Offset(x, 150), Offset(x, 640)]), _metal[1], 9);
+      if (bus) y.knot(Offset(x, 430), 9, Wool.red);
+    }
+    _vehicleRiders();
+    _floating();
+    if (dreamy) {
+      for (var i = 0; i < 14; i++) {
+        y.rosette(
+          Offset(y.between(40, 1160), y.between(160, 380)),
+          y.between(6, 10),
+          y.pick(const [Wool.blush, Wool.rose, Wool.lilac, Wool.butter]),
+        );
+      }
+    }
+  }
+
+  /// 창문 하나: 하늘과 건물, 날씨. 몽환적이면 하늘에 소용돌이가 감긴다.
+  void _window(Rect pane) {
+    final frame = box(pane.left, pane.top, pane.right, pane.bottom, 14);
+    if (silhouette) {
+      // 자수 도안에서는 창틀만 둘러 사람이 바탕에 묻히지 않게 한다.
+      y.cord(frame, _metal[0], 9);
+      return;
+    }
+    final sky = night
+        ? Wool.nightSky
+        : grey
+        ? Wool.greySky
+        : Wool.sky;
+    y.fill(frame, sky, width: 8, angle: 0.05, wave: dreamy ? 10 : 0);
+    if (dreamy) {
+      y.coil(pane.center + Offset(y.jitter(40), -30), y.between(26, 40), [
+        (night ? Wool.nightSwirl : Wool.skySwirl)[0],
+        sky[1],
+      ], width: 6);
+    }
+    // 지나가는 거리의 건물
+    var x = pane.left + 8;
+    while (x < pane.right - 20) {
+      final w = y.between(40, 70);
+      final h = y.between(50, 130);
+      final r = math.min(x + w, pane.right - 8);
+      y.fill(
+        box(x, pane.bottom - h, r, pane.bottom - 4, 2),
+        _blocks[y.random.nextInt(_blocks.length)],
+        width: 5,
+        angle: math.pi / 2,
+      );
+      for (var v = pane.bottom - h + 12; v < pane.bottom - 20; v += 22) {
+        for (var u = x + 9; u < r - 8; u += 16) {
+          y.knot(Offset(u, v), 3.4, night ? Wool.butter : Wool.window);
+        }
+      }
+      x = r + 6;
+    }
+    if (weather == 'rain') {
+      final drop = lighten(Wool.sea[0], 0.35);
+      for (var i = 0; i < 14; i++) {
+        final at = Offset(
+          y.between(pane.left + 8, pane.right - 12),
+          y.between(pane.top + 6, pane.bottom - 30),
+        );
+        y.cord(smooth([at, at + const Offset(-5, 18)]), drop, 3, within: frame);
+      }
+    } else if (weather == 'snow') {
+      for (var i = 0; i < 16; i++) {
+        y.knot(
+          Offset(
+            y.between(pane.left + 8, pane.right - 8),
+            y.between(pane.top + 6, pane.bottom - 10),
+          ),
+          y.between(2.5, 4.5),
+          Wool.white,
+        );
+      }
+    }
+    y.cord(frame, _metal[0], 9);
+  }
+
+  /// 버스·지하철 안의 사람들. 첫 사람은 앉고, 둘째부터는 손잡이를 잡고 선다.
+  /// 둘 이상이면 서로를 바라본다.
+  void _vehicleRiders() {
+    final count = math.max(people, 1);
+    final spots = switch (count) {
+      1 => [(860.0, true)],
+      2 => [(800.0, true), (965.0, false)],
+      _ => [(740.0, true), (880.0, true), (1040.0, false)],
+    };
+    for (var i = 0; i < spots.length; i++) {
+      final (x, sitting) = spots[i];
+      final turn = spots.length == 1 ? 0.0 : (i == 0 ? 1.0 : -1.0);
+      final variant = y.random.nextInt(80);
+      y.place(
+        Offset(x, sitting ? 600 : 652),
+        _vehicleScale,
+        () => personFront(
+          y,
+          variant,
+          expression: scene.expression,
+          sitting: sitting,
+          reach: !sitting,
+          turn: turn,
+        ),
+      );
+    }
+    final lap = Offset(spots.first.$1, 600 - 64 * _vehicleScale);
+    // 접은 우산은 앉은 사람 곁에 기대 둔다.
+    if (has('umbrella')) {
+      final at = Offset(spots.first.$1 - 78, 598);
+      y.cord(smooth([at, at + const Offset(10, -150)]), Wool.ink, 4);
+      y.fill(
+        smooth([
+          at + const Offset(6, -40),
+          at + const Offset(18, -140),
+          at + const Offset(2, -140),
+        ], closed: true),
+        const [Wool.cornflower],
+        width: 5,
+        angle: math.pi / 2,
+      );
+    }
+    // 손에 든 물건은 무릎 위에
+    final items = [
+      for (final name in objects)
+        if (_picnic.contains(name)) name,
+    ].take(2).toList();
+    for (var i = 0; i < items.length; i++) {
+      y.place(lap + Offset(i * 46.0 - 20, 0), 0.8, switch (items[i]) {
+        'cup' => () => cup(y),
+        'cake' => () => cake(y),
+        'food' => () => food(y),
+        'gift' => () => gift(y),
+        'book' => () => book(y),
+        'laptop' => () => laptop(y),
+        'phone' => () => phone(y),
+        _ => () => ball(y),
+      });
+    }
+    // 동물은 발치에
+    var spot = 0;
+    for (final name in objects) {
+      if (!_animals.contains(name) || spot >= 2) continue;
+      final at = Offset(spots.last.$1 + 90 + spot * 70, 650);
+      final variant = y.random.nextInt(6);
+      spot++;
+      y.place(at, 1, switch (name) {
+        'cat' => () => cat(y, variant),
+        'dog' => () => dog(y, variant),
+        'rabbit' => () => rabbit(y, variant),
+        _ => () => deer(y, variant),
+      });
     }
   }
 
@@ -749,14 +1075,21 @@ class _Scene {
       3 => [770.0, 880.0, 990.0],
       _ => <double>[],
     };
-    const scale = 0.92;
-    for (final x in xs) {
+    // 얼굴과 표정이 보이게 앞모습으로 서고, 둘 이상이면 서로를 바라본다.
+    const scale = 1.08;
+    for (var i = 0; i < xs.length; i++) {
       final variant = y.random.nextInt(80);
+      final turn = xs.length == 1
+          ? 0.0
+          : i == 0
+          ? 1.0
+          : i == xs.length - 1
+          ? -1.0
+          : 0.0;
       y.place(
-        Offset(x, _ground + 20),
+        Offset(xs[i], _ground + 20),
         scale,
-        () => person(y, variant),
-        flip: y.random.nextBool(),
+        () => personFront(y, variant, expression: scene.expression, turn: turn),
       );
     }
     if (has('umbrella')) {
@@ -793,21 +1126,33 @@ class _Scene {
         if (_picnic.contains(name)) name,
     ].take(4).toList();
     if (items.isEmpty) return;
-    final blanket = Path()
-      ..addOval(
-        Rect.fromCenter(center: const Offset(880, 622), width: 330, height: 60),
+    // 몽환적이거나 공원이면 소풍 담요 위에, 아니면 사람들 손 높이에 든다.
+    final picnic = dreamy || green;
+    if (picnic) {
+      final blanket = Path()
+        ..addOval(
+          Rect.fromCenter(center: const Offset(880, 622), width: 330, height: 60),
+        );
+      y.fill(
+        blanket,
+        const [Wool.blush, Wool.cream],
+        width: 7,
+        angle: 0.03,
+        shadow: true,
+        edge: Wool.rose,
       );
-    y.fill(
-      blanket,
-      const [Wool.blush, Wool.cream],
-      width: 7,
-      angle: 0.03,
-      shadow: true,
-      edge: Wool.rose,
-    );
+    }
+    final hands = [
+      for (final x in xs.isEmpty ? const [880.0] : xs) ...[
+        Offset(x - 41 * scale, _ground + 20 - 70 * scale),
+        Offset(x + 41 * scale, _ground + 20 - 70 * scale),
+      ],
+    ];
     for (var i = 0; i < items.length; i++) {
-      final x = 880 + (i - (items.length - 1) / 2) * 76;
-      y.place(Offset(x, 628), 0.8, switch (items[i]) {
+      final at = picnic
+          ? Offset(880 + (i - (items.length - 1) / 2) * 76, 628)
+          : hands[(i * 2 + 1) % hands.length];
+      y.place(at, picnic ? 0.8 : 0.62, switch (items[i]) {
         'cup' => () => cup(y),
         'cake' => () => cake(y),
         'food' => () => food(y),
@@ -823,6 +1168,11 @@ class _Scene {
   // ── 앞쪽 꽃과 떠다니는 것 ──
 
   void _foreground() {
+    // 장미 덤불과 가장자리 꽃은 몽환적일 때만. 일기에 나온 꽃은 언제나 그린다.
+    if (!dreamy) {
+      if (has('flower')) y.place(const Offset(1100, 700), 1, () => flowers(y));
+      return;
+    }
     // 왼쪽 아래 꽃 덤불
     for (var i = 0; i < 7; i++) {
       y.leaf(

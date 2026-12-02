@@ -65,6 +65,72 @@ void main() {
     }
   });
 
+  test('표정과 몽환적 여부를 저장하고, 없으면 차분한 현실 장면이다', () {
+    const scene = SceneSpec(
+      description: '버스 안에서 자리를 양보하는 순간',
+      background: 'bus',
+      weather: 'clear',
+      objects: ['person', 'person'],
+      expression: 'smile',
+      dreamy: true,
+    );
+    final back = SceneSpec.fromJson(scene.toJson());
+    expect(back.expression, 'smile');
+    expect(back.dreamy, isTrue);
+
+    final old = SceneSpec.fromJson({
+      'background': 'street',
+      'weather': 'clear',
+      'objects': ['person'],
+    });
+    expect(old.expression, 'calm');
+    expect(old.dreamy, isFalse);
+    expect(
+      SceneSpec.fromJson({...scene.toJson(), 'expression': 'angry'}).expression,
+      'calm',
+    );
+  });
+
+  test('몽환적이면 같은 장면에 연출만 더해진다', () {
+    for (final background in ['street', 'bus', 'subway', 'cafe']) {
+      final plain = composeScene(spec(background, 'clear', ['person']), 2);
+      final dreamy = composeScene(
+        SceneSpec(
+          description: '',
+          background: background,
+          weather: 'clear',
+          objects: const ['person'],
+          dreamy: true,
+        ),
+        2,
+      );
+      expect(dreamy.length, greaterThan(plain.length), reason: background);
+    }
+  });
+
+  test('버스·지하철은 언덕 풍경과 다른 실내 그림이다', () {
+    final street = composeScene(spec('street', 'clear', ['person']), 4).length;
+    final bus = composeScene(spec('bus', 'clear', ['person']), 4).length;
+    final subway = composeScene(spec('subway', 'clear', ['person']), 4).length;
+    expect(bus, isNot(street));
+    expect(subway, isNot(bus));
+    // 표정마다 다른 얼굴을 수놓는다.
+    final faces = {
+      for (final face in SceneSpec.expressions)
+        composeScene(
+          SceneSpec(
+            description: '',
+            background: 'bus',
+            weather: 'clear',
+            objects: const ['person'],
+            expression: face,
+          ),
+          4,
+        ).length,
+    };
+    expect(faces.length, greaterThan(1));
+  });
+
   test('모르는 이름이 와도 그림을 만든다', () {
     expect(
       composeScene(spec('moon-base', 'fog', ['spaceship']), 0),

@@ -10,6 +10,7 @@ class DecorChoices {
     this.palette,
     this.extras = const [],
     this.wish = '',
+    this.dreamy = false,
   });
 
   /// 기본 제안: 일기에서 가장 중요한 사건을, 도시의 일상 배경에서.
@@ -35,6 +36,9 @@ class DecorChoices {
     (value: 'vivid', label: '선명한 색'),
     (value: 'muted', label: '차분한 색'),
   ];
+  /// 그림의 표현. 고르지 않으면 현실적인 일상 장면이다.
+  static const looks = [(value: 'dreamy', label: '몽환적')];
+
   static const extraOptions = [
     (value: 'butterfly', label: '나비'),
     (value: 'star', label: '별'),
@@ -49,6 +53,9 @@ class DecorChoices {
   final String? palette;
   final List<String> extras;
   final String wish;
+
+  /// '몽환적'을 골랐는지. 색과 연출만 바뀌고 장소·인물·사건은 그대로다.
+  final bool dreamy;
 
   /// 패널의 데이터 모델(A2UI)에서 읽는다. 목록에 없는 값은 버린다.
   factory DecorChoices.fromData(Map<String, Object?> data) {
@@ -79,6 +86,7 @@ class DecorChoices {
             if (extras.contains(o.value)) o.value,
       ],
       wish: text(data['wish']),
+      dreamy: one(data['look'], looks) == 'dreamy',
     );
   }
 
@@ -90,6 +98,7 @@ class DecorChoices {
     'palette': <String>[],
     'extras': <String>[],
     'wish': '',
+    'look': <String>[],
   };
 
   Map<String, Object?> toJson() => {
@@ -99,5 +108,6 @@ class DecorChoices {
     'palette': ?palette,
     'extras': extras,
     'wish': wish,
+    'dreamy': dreamy,
   };
 }

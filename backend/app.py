@@ -33,6 +33,7 @@ from starlette.staticfiles import StaticFiles  # noqa: E402
 
 from decor import clean_decor  # noqa: E402
 from providers import ProviderError, make_provider  # noqa: E402
+from scene_rules import log_scene  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("nightcall")
@@ -129,6 +130,8 @@ async def run_provider(request, call, key=None, last_must_be_user=False, limit=M
         log.exception("unexpected error")
         return JSONResponse({"error": "서버 내부 오류가 났어요."}, status_code=500)
     out = {key: result} if key else dict(result)
+    if isinstance(out.get("scene"), dict):
+        log_scene(request.url.path, session_id, out["scene"])
     return JSONResponse({**out, "mode": provider.mode, "session_id": session_id})
 
 
