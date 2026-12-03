@@ -1,0 +1,45 @@
+# AI-assisted change log
+
+This log begins on 2026-12-03. It does not reconstruct earlier repository work; use Git history for changes made before this log started.
+
+## 2026-12-03 10:15 KST — Codex
+
+- Files: AGENTS.md, CLAUDE.md, AI_GUIDE/README.md, AI_GUIDE/PROJECT_RULES.md, AI_GUIDE/PRODUCT_TERMS.md, AI_GUIDE/CHANGELOG.md, docs/PRODUCT_TERMS.md, docs/HANDOFF_FOR_NEXT_AI.md, diary_and_picture_book_prd.md, README.md.
+- Changed: created a root-level shared AI guide, added automatic entry instructions for Codex and Claude Code, defined pre-edit reading and append-only logging rules, and made AI_GUIDE/PRODUCT_TERMS.md the canonical vocabulary.
+- Corrected terminology: use 날짜 for the calendar date and 기록 for one saved memory.
+- Added user-confirmed journal behavior: preserve original user text/transcript and AI-edited final text; let the user switch the 일지 view between the two.
+- Updated: PRD, README, and handoff references to point to the shared guide; clarified that Handoff is a task snapshot, not the mandatory pre-edit source.
+- Reason: the user asked multiple AI collaborators to read the same rules before editing and record what changed and when.
+- Validation: reviewed the changed documents and ran git diff --check. Tests were not run; this change only adds or updates documentation.
+
+## 2026-12-03 10:21 KST — Codex
+
+- Files: diary_and_picture_book_prd.md, AI_GUIDE/PROJECT_RULES.md, AI_GUIDE/CHANGELOG.md.
+- Changed: set the product name to 일필로 (IL FILO), added the Korean and Italian wordplay explanation, and recorded the brand definition and slogan.
+- Reason: the user chose the name and asked for its logical meaning to be added to the PRD.
+- Validation: reviewed the updated name and brand section. Tests were not run; this change only updates documentation. No commit or push was made.
+
+## 2026-12-03 10:38 KST — Claude Code
+
+- Files: lib/app/app.dart, lib/widgets/open_book.dart, lib/widgets/paper_page.dart, lib/widgets/mic_button.dart, lib/widgets/dial_send_button.dart, lib/features/call/call_screen.dart, lib/features/call/composer.dart, lib/features/garden/gate_screen.dart, lib/features/books/book_viewer.dart, lib/features/books/my_books_screen.dart, lib/features/books/edit_page_screen.dart, lib/features/preview/story_preview_screen.dart, test/app_flow_test.dart, AI_GUIDE/CHANGELOG.md.
+- Changed: the app now uses one phone frame (430×932) on wide browsers, centred and scaled down with its proportions kept when the window is small; phones and windows up to 480px wide fill the device. Removed `WideFrame`, which widened the frame whenever the 다이어리 or 오늘의 페이지 opened.
+- Changed: 오프닝 → 대화창. The garden behind the gate now uses the 대화창's own layout (`ConversationStage`/`ConversationBackdrop`), with the header and input bar present but invisible, so the figure and background do not move when the 대화창 replaces the 오프닝. The 대화창 header, words and input bar then ease in (700 ms; instant with reduced motion). The hidden input bar shows its placeholder text instead of a real text field.
+- Changed: mic moved to the left of the input field and the balloon send button to the right; both 48×48 touch targets with 42px-high images.
+- Changed: 다이어리, 오늘의 페이지 and edit screens share one 20px edge (`BookScaffold.edge`); the open-book drawing no longer adds its own 6px inset, so the book, text cards, date row and back arrow line up.
+- Reason: the user reported the frame changing size between screens, an abrupt switch after the gate, and misaligned buttons and edges.
+- Validation: `flutter analyze` clean; `flutter test` 89 passed (new tests for fixed frame size on a wide window, full-device size on a phone, the figure staying in place through the gate, and mic/balloon placement); `flutter build web` succeeded. Checked in the browser at 1280×800 (frame unchanged across 오프닝, 내 책 and 일기책) and 375×812 (gate → 대화창 continuity, input row, 오늘의 페이지, 내 책 and 그림책 edges). The 320px input row was checked by tests only.
+
+## 2026-12-03 10:47 KST — Codex
+
+- Files: diary_and_picture_book_prd.md, AI_GUIDE/PROJECT_RULES.md, AI_GUIDE/CHANGELOG.md.
+- Changed: added the garden invitation as the portfolio entry (without the app's gate), updated the IL FILO page narrative to include the social sharing need, customizable yarn/embroidery scenes, cross-day RAG follow-up, design system, and slide download. Added a future vertical story-card concept combining a selected selfie and record illustration.
+- Clarified: microphone interaction may be shown as a concept prototype on the portfolio until actual voice input/output exists; video scope remains for a later decision. RAG and social sharing are future features and remain subject to zero-cost and local-photo constraints.
+- Reason: the user refined the portfolio tone, core use case, and future AI continuity feature.
+- Validation: reviewed the edited sections and checked the diff for whitespace errors. Tests were not run; this update changes product documentation only. No commit or push was made.
+
+## 2026-12-03 10:53 KST — Codex
+
+- Files: README.md, diary_and_picture_book_prd.md, docs/HANDOFF_FOR_NEXT_AI.md.
+- Changed: replaced working-title headings with 일필로 (IL FILO) and aligned the README introduction with the approved brand definition.
+- Reason: the user approved replacing the old product name and vocabulary in the main-branch documentation.
+- Validation: reviewed the edited headings and intro. Tests were not run; this is a documentation-only update.
