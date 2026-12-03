@@ -57,9 +57,13 @@ class _EditPageScreenState extends State<EditPageScreen> {
     setState(() => _saving = true);
     final record = widget.library.recordById(widget.record.id) ?? widget.record;
     final saved = await widget.library.save(
-      record.withPage(
-        record.page.copyWith(title: title, body: updatedBody),
-        DateTime.now(),
+      record.copyWith(
+        page: record.page.copyWith(title: title, body: updatedBody),
+        updatedAt: DateTime.now(),
+        // 덧붙인 글은 사용자가 직접 쓴 원문이라 따로도 남긴다(일지의 '내 원문만' 보기).
+        additions: addition.isEmpty
+            ? record.additions
+            : [...record.additions, addition],
       ),
     );
     if (!mounted) return;
@@ -90,7 +94,12 @@ class _EditPageScreenState extends State<EditPageScreen> {
       backLabel: EditPageScreen.cancelLabel,
       onBack: _cancel,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
+        padding: const EdgeInsets.fromLTRB(
+          BookScaffold.edge,
+          8,
+          BookScaffold.edge,
+          24,
+        ),
         child: PaperPage(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

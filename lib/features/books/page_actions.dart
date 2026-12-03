@@ -7,7 +7,7 @@ import '../../widgets/paper_page.dart';
 import '../decorate/decorate_sheet.dart';
 import 'edit_page_screen.dart';
 
-const editedNotice = '수정했어요. 일기책과 그림책에 함께 반영돼요.';
+const editedNotice = '수정했어요. 일지와 그림에 함께 반영돼요.';
 const redrawnNotice = '그림을 새로 수놓았어요.';
 
 /// 글을 고친다. 많이 바뀌었으면 그림을 다시 만들지 묻는다. 그림은 스스로 바뀌지 않는다.

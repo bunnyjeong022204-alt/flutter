@@ -15,6 +15,7 @@ import 'package:night_call/features/garden/garden_gate.dart';
 import 'package:night_call/features/garden/gate_screen.dart';
 import 'package:night_call/features/preview/story_preview_screen.dart';
 import 'package:night_call/services/library.dart';
+import 'package:night_call/services/voice_service.dart';
 import 'package:night_call/widgets/dial_send_button.dart';
 import 'package:night_call/widgets/mic_button.dart';
 import 'package:night_call/widgets/sound_toggle.dart';
@@ -26,8 +27,11 @@ void main() {
   late FakeSound sound;
   late MemoryStore store;
   late Library library;
+  late FakeVoice voice;
 
   setUp(() {
+    voice = FakeVoice();
+    CallScreen.privacyAccepted = false;
     ai = FakeAi();
     sound = FakeSound();
     store = MemoryStore();
@@ -36,7 +40,12 @@ void main() {
 
   Future<void> launch(WidgetTester tester) async {
     await tester.pumpWidget(
-      NightCallApp(aiService: ai, library: library, soundPlayer: sound),
+      NightCallApp(
+        aiService: ai,
+        library: library,
+        soundPlayer: sound,
+        voice: voice,
+      ),
     );
     await tester.pump();
   }
@@ -109,6 +118,90 @@ void main() {
     await settle(tester);
   }
 
+  testWidgets('넓은 화면에서는 하나의 휴대전화 틀이 어느 화면에서나 같은 크기·자리에 있다', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await launch(tester);
+    Rect frame() => tester.getRect(find.byType(Navigator).first);
+    final opening = frame();
+    // 430×932 비율을 지키며 창 높이에 맞게 줄어 가운데에 놓인다.
+    expect(opening.center.dx, closeTo(700, 1));
+    expect(opening.width / opening.height, closeTo(430 / 932, 0.01));
+    expect(opening.height, lessThanOrEqualTo(1000 - 48 + 1));
+
+    await tester.tap(find.bySemanticsLabel(GateScreen.booksLabel));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(frame(), opening);
+
+    await tester.tap(find.bySemanticsLabel(RegExp('일지 펼쳐보기')));
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(frame(), opening);
+    await tester.pump(const Duration(seconds: 1));
+    expect(frame(), opening);
+  });
+
+  testWidgets('휴대전화 크기 화면에서는 기기 화면을 그대로 채운다', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await launch(tester);
+    expect(
+      tester.getRect(find.byType(Navigator).first),
+      const Rect.fromLTWH(0, 0, 390, 844),
+    );
+  });
+
+  testWidgets('대문을 지나도 언덕 위 사람은 제자리이고, 머리줄과 입력줄만 자리 잡는다', (tester) async {
+    await launch(tester);
+    final before = tester.getRect(find.byType(StandingFigure));
+
+    await tester.tap(find.bySemanticsLabel(GateScreen.gateLabel));
+    await tester.pump();
+    await tester.pump(GateScreen.enterDuration);
+    await tester.pump(const Duration(milliseconds: 20));
+    await tester.pump();
+    expect(find.byType(CallScreen), findsOneWidget);
+    expect(tester.getRect(find.byType(StandingFigure)), before);
+    // 막 들어온 순간에는 입력줄이 아직 옅고, 곧 또렷해진다.
+    final early = tester
+        .widgetList<Opacity>(
+          find.ancestor(
+            of: find.byType(Composer),
+            matching: find.byType(Opacity),
+          ),
+        )
+        .first
+        .opacity;
+    expect(early, lessThan(0.5));
+    await tester.pump(const Duration(milliseconds: 800));
+    final later = tester
+        .widgetList<Opacity>(
+          find.ancestor(
+            of: find.byType(Composer),
+            matching: find.byType(Opacity),
+          ),
+        )
+        .first
+        .opacity;
+    expect(later, 1);
+    expect(tester.getRect(find.byType(StandingFigure)), before);
+  });
+
+  testWidgets('마이크는 입력창 왼쪽, 풍선은 오른쪽에 같은 높이로 놓인다', (tester) async {
+    await open(tester);
+    final field = tester.getRect(find.byType(TextField));
+    final mic = tester.getRect(find.byType(MicButton));
+    final send = tester.getRect(find.byType(DialSendButton));
+    expect(mic.right, lessThanOrEqualTo(field.left));
+    expect(send.left, greaterThanOrEqualTo(field.right));
+    expect(mic.height, closeTo(send.height, 0.01));
+    // 입력줄 종이가 아주 살짝 기울어 있어 양 끝의 높이가 1px 남짓 다를 수 있다.
+    expect(mic.center.dy, closeTo(send.center.dy, 1.5));
+    expect(mic.center.dy, closeTo(field.center.dy, 1));
+  });
+
   testWidgets('첫 화면은 닫힌 정원 대문이고 소리는 꺼져 있다', (tester) async {
     await launch(tester);
 
@@ -151,7 +244,7 @@ void main() {
     expect(find.byType(CallScreen), findsOneWidget);
   });
 
-  testWidgets('정원에 들어가면 바로 대화 화면이고, 마이크로 입력 상태만 바뀐다', (tester) async {
+  testWidgets('정원에 들어가면 바로 대화 화면이고, 마이크로 말한 글은 확인한 뒤 보낸다', (tester) async {
     await open(tester);
 
     expect(find.byType(TextField), findsOneWidget);
@@ -165,32 +258,68 @@ void main() {
     await type(tester, '쓰던 글');
     await tester.tap(find.bySemanticsLabel(MicButton.startLabel));
     await settle(tester);
+    // 처음에는 소리가 어디로 가는지 알리고 묻는다. 취소하면 듣지 않는다.
+    expect(find.textContaining('Google 서버로'), findsOneWidget);
+    await tester.tap(find.text('취소'));
+    await settle(tester);
+    expect(voice.listening, isFalse);
+
+    await tester.tap(find.bySemanticsLabel(MicButton.startLabel));
+    await settle(tester);
+    await tester.tap(find.text(CallScreen.privacyAction));
+    await settle(tester);
+    expect(voice.listening, isTrue);
     expect(find.byType(TextField), findsNothing);
     expect(find.text(Composer.listeningNote), findsOneWidget);
     expect(find.bySemanticsLabel(MicButton.stopLabel), findsOneWidget);
-    // 음성 입력 중에는 보낼 수 없고, 대화는 그대로 보인다.
+
+    // 듣는 동안 들은 글이 바로 보이고, 보낼 수는 없다.
+    voice.hear('카페에서');
+    await tester.pump();
+    expect(find.text('카페에서'), findsOneWidget);
     await tester.tap(find.byType(DialSendButton));
     await tester.pump();
     expect(ai.requests, isEmpty);
-    expect(said(CallController.openingLines.first), findsOneWidget);
+    voice.hear('카페에서 친구를 만났어요');
+    await tester.pump();
 
-    // 다시 누르면 글쓰기로 돌아오고, 쓰던 글과 세션이 그대로다.
-    await tester.tap(find.bySemanticsLabel(MicButton.stopLabel));
+    // 멈추면 들은 글이 쓰던 글 뒤에 붙어 입력창에 들어간다. 바로 보내지 않는다.
+    await tester.tap(find.text(Composer.stopLabel));
     await settle(tester);
-    expect(inputText(tester), '쓰던 글');
-    await send(tester, '이어서 보내요');
+    expect(voice.stops, 1);
+    expect(inputText(tester), '쓰던 글 카페에서 친구를 만났어요');
+    expect(ai.requests, isEmpty);
+
+    // 말로 보낸 글의 답은 읽어 준다.
+    await tester.tap(find.byType(DialSendButton));
+    await settle(tester);
+    ai.reply('반가웠겠어요.');
+    await settle(tester);
+    expect(voice.spoken, ['반가웠겠어요.']);
+
+    // 글로 보낸 말의 답은 읽지 않고, 두 번째에는 다시 묻지 않는다.
+    await send(tester, '한 번 더');
     ai.reply('네.');
     await settle(tester);
+    expect(voice.spoken, ['반가웠겠어요.']);
     await tester.tap(find.bySemanticsLabel(MicButton.startLabel));
     await settle(tester);
-    await tester.tap(find.text(Composer.backToTextLabel));
+    expect(find.text(CallScreen.privacyAction), findsNothing);
+    expect(voice.listening, isTrue);
+    voice.finish('', VoiceError.denied);
     await settle(tester);
-    await send(tester, '한 번 더');
+    expect(find.text(CallScreen.deniedNotice), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
     expect(ai.sessions.toSet(), hasLength(1));
-    expect(
-      ai.requests.last.map((m) => m.text),
-      containsAll(['이어서 보내요', '한 번 더']),
-    );
+  });
+
+  testWidgets('음성 입력이 없는 브라우저에서는 알려 주고 글쓰기로 남는다', (tester) async {
+    voice = FakeVoice(canListen: false);
+    await open(tester);
+    await tester.tap(find.bySemanticsLabel(MicButton.startLabel));
+    await settle(tester);
+    expect(find.text(CallScreen.unsupportedNotice), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
   });
 
   testWidgets('들어가자마자 끊어도 된다', (tester) async {
@@ -221,7 +350,7 @@ void main() {
     for (final line in CallController.openingLines) {
       expect(find.text(line), findsOneWidget);
     }
-    expect(find.text('통화 중'), findsOneWidget);
+    expect(find.text('대화 중'), findsOneWidget);
     expect(find.textContaining('Night Call'), findsNothing);
     expect(find.text(Composer.defaultNote), findsOneWidget);
   });
@@ -270,10 +399,9 @@ void main() {
     final images = tester.widgetList<Image>(
       find.descendant(of: button, matching: find.byType(Image)),
     );
-    expect(
-      images.map((i) => (i.image as AssetImage).assetName),
-      [DialSendButton.asset],
-    );
+    expect(images.map((i) => (i.image as AssetImage).assetName), [
+      DialSendButton.asset,
+    ]);
     // 원·배경·테두리·그림자 없이 그림만 있다.
     expect(
       find.descendant(of: button, matching: find.byType(DecoratedBox)),
@@ -382,6 +510,9 @@ void main() {
 
     await tester.tap(find.bySemanticsLabel(MicButton.startLabel));
     await settle(tester);
+    await tester.tap(find.text(CallScreen.privacyAction));
+    await settle(tester);
+    expect(voice.listening, isTrue);
     ai.reply('누구랑 같이 쓰셨어요?');
     await settle(tester);
     expect(said('누구랑 같이 쓰셨어요?'), findsOneWidget);
@@ -503,7 +634,7 @@ void main() {
     expect(library.drafts.single.page!.body, '비가 오는 길이었다.');
   });
 
-  testWidgets('같은 날 두 번째 페이지는 바꿀지 묻는다', (tester) async {
+  testWidgets('같은 날짜에는 기록을 하나만 두고, 이어 적는 곳을 알려 준다', (tester) async {
     final today = DateUtils.dateOnly(DateTime.now());
     await library.save(record(date: today, title: '아침 이야기'));
     await talkAndHangUp(tester, '저녁 이야기예요');
@@ -511,15 +642,10 @@ void main() {
     await settle(tester);
 
     await press(tester, StoryPreviewScreen.saveLabel);
-    expect(find.textContaining('아침 이야기'), findsOneWidget);
-    await tester.tap(find.text('취소'));
-    await settle(tester);
+    expect(find.textContaining('이미 기록이 있어요'), findsOneWidget);
     expect(library.records.single.page.title, '아침 이야기');
-
-    await press(tester, StoryPreviewScreen.saveLabel);
-    await tester.tap(find.text('바꾸기'));
-    await settle(tester);
-    expect(library.records.single.page.title, '저녁 이야기');
+    // 초안은 지우지 않아 다른 날짜로 옮겨 저장할 수 있다.
+    expect(library.drafts, isNotEmpty);
   });
 
   testWidgets('저장에 실패하면 글을 남기고 알려 준다', (tester) async {

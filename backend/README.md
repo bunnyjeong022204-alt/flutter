@@ -10,13 +10,14 @@
    ```
    pip install -r requirements.txt
    ```
-4. `.env.example` 파일을 복사해서 `.env`로 이름을 바꾸고, 쓰는 쪽 키를 채워요.
+4. 비용 0원 원칙 때문에 서버는 기본으로 **임시 응답(mock) 모드**로 켜지고, 화면에도 임시라고 표시돼요. `.env`에 Claude·OpenAI 키가 있어도 쓰지 않아요.
+   유료 API를 쓰려면 사용자가 비용을 직접 허락한 뒤 `.env`에 아래처럼 적어요. 요금이 나올 수 있어요.
    ```
+   NIGHTCALL_ALLOW_PAID=1
    ANTHROPIC_API_KEY=sk-ant-...      # Claude
    # 또는
    OPENAI_API_KEY=sk-...             # OpenAI
    ```
-   키가 없으면 **임시 응답(mock) 모드**로 켜지고, 화면에도 임시라고 표시돼요.
 5. 서버를 켜요.
    ```
    python app.py
@@ -35,7 +36,7 @@
 
 ## API
 
-모든 `POST`는 `{"session_id": "...", "messages": [{"role": "user"|"assistant", "content": "..."}]}` 를 받아요. `session_id`는 그대로 돌려줘서, 앱이 지난 통화의 늦은 응답을 가려내요. 응답에는 `mode`(`live`|`mock`)가 함께 와요.
+모든 `POST`는 `{"session_id": "...", "messages": [{"role": "user"|"assistant", "content": "..."}]}` 를 받아요. `session_id`는 그대로 돌려줘서, 앱이 지난 대화의 늦은 응답을 가려내요. 응답에는 `mode`(`live`|`mock`)가 함께 와요.
 
 | 경로 | 조건 | 돌려주는 값 |
 |---|---|---|

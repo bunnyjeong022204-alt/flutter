@@ -81,10 +81,10 @@ void main() {
     expect(edited.updatedAt, editedAt);
   });
 
-  test('한 날짜에는 한 페이지만 둔다', () async {
+  test('한 날짜에는 기록을 하나만 두고, 같은 날짜의 새 기록은 받지 않는다', () async {
     await library.save(record(date: DateTime(2026, 12, 1), title: '첫째'));
     final other = record(date: DateTime(2026, 12, 1), title: '둘째');
-    await library.save(
+    final saved = await library.save(
       DailyRecord(
         id: 'another',
         date: other.date,
@@ -94,7 +94,8 @@ void main() {
       ),
     );
 
-    expect(library.records.single.page.title, '둘째');
+    expect(saved, isFalse);
+    expect(library.records.single.page.title, '첫째');
   });
 
   test('저장에 실패하면 이전 상태를 지킨다', () async {

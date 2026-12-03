@@ -58,3 +58,30 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - Clarified: the IL FILO name is final; the old undecided-name sentence in PRD §2 is stale.
 - Reason: the user wants another AI to continue the work without requiring them to repeat project context.
 - Validation: reviewed the handoff content and ran `git diff --check`. Tests were not run; this is documentation-only.
+
+## 2026-12-03 11:42 KST — Claude Code
+
+- Files: lib/app/app.dart, lib/app/call_flow.dart, lib/models/story.dart, lib/services/library.dart, lib/services/voice_service.dart (new), lib/services/voice_stub.dart (new), lib/services/voice_web.dart (new), lib/features/books/{book_cover,book_viewer,diary_book_screen,edit_page_screen,my_books_screen,page_actions}.dart, lib/features/books/diary_settings_screen.dart (new), lib/features/books/journal_sheet.dart (new), lib/features/books/journal_editor_screen.dart (new), lib/features/call/{call_screen,call_header,composer}.dart, lib/features/garden/gate_screen.dart, lib/features/preview/story_preview_screen.dart, lib/widgets/open_book.dart, web/index.html, web/manifest.json, backend/providers.py, backend/README.md, backend/.env.example, backend/tests/smoke_test.py, test/{app_flow,books,library,journal(new)}_test.dart, test/support/fakes.dart.
+- Changed (aligning the app with PRD v0.3, README, PROJECT_RULES and PRODUCT_TERMS, with the user's answers):
+  - UI terms: 다이어리, 일지, 그림, 오프닝, 대화창/대화 중, 날짜. App and tab title: 일필로.
+  - 0 KRW rule: the backend uses the mock provider unless `NIGHTCALL_ALLOW_PAID=1`, even if API keys are present.
+  - 다이어리 settings (gear icon): rename the 일지/그림 views (max 12 characters, restore defaults), and choose what 일지 shows. Default is 내 원문만 (user messages plus text added via 글 수정); AI 정리글 is optional. Stored locally under `diary.settings.v1`.
+  - DailyRecord keeps `additions` (text appended via 글 수정) and a `journal` layout (photo placement plus pen/highlighter strokes).
+  - 일지 is now a single lined sheet. Text flows line by line around the photo's rotated frame. The highlighter sits under the text and the pen on top.
+  - New 사진·꾸미기 editor: one photo per date (add/remove, move, resize, rotate), pen (5 colours, 3 sizes), highlighter (4 colours), eraser, undo. The photo is stored only in this browser's local storage (base64, not encrypted) and never sent to the server. Deleting a record also deletes its photo; the confirm message says so.
+  - Browser voice: the mic starts the browser's speech recognition (ko-KR). Before the first use in each app session, a dialog says Chrome sends audio to Google and nothing goes to the app server. Recognized text appears live, then goes into the input box for the user to check and send. Replies to spoken messages are read aloud (speechSynthesis). If voice is unsupported, permission is denied or no speech is heard, the note line says so and the input stays as text.
+  - Removed the unused two-page DiarySpread.
+- Fixed during testing: the 일지 editor never saved a new photo (lazy `late final` captured the photo after it changed). The eraser skipped strokes between touch samples. Unreadable photos could hang; they are now refused with a notice. The settings radio list had no Material layer. A notice in the 대화창 would crash because it has no Scaffold.
+- Tests: updated stale tests from the one-record-per-date change and the 원문 default. Added journal_test.dart (원문 plus additions, layout JSON, settings, photo one-per-date and save, pen/highlighter/undo, eraser, cancel, unreadable photo, text avoiding the photo) and voice tests in app_flow_test.dart.
+- Validation:
+  - `flutter analyze` clean; `flutter test` 101 passed; backend smoke test 68 PASS; `flutter build web --base-href /app/` succeeded.
+  - Browser (preview at localhost:8000): title 일필로, 다이어리 settings screen, 일지 original-text sheet, pen and highlighter drawing (cancelled, not saved), and the voice privacy dialog (cancelled). The pane reports SpeechRecognition and speechSynthesis are available.
+  - Not verified in a browser: real speech recognition or read-aloud (needs the user's microphone permission), and picking a photo (OS file dialog).
+- No commit or push.
+
+## 2026-12-03 12:28 KST — Codex
+
+- Files: tool/create_il_filo_deck.cjs, docs/IL_FILO_Portfolio_Deck.pptx, AI_GUIDE/CHANGELOG.md.
+- Changed: created an editable 11-slide IL FILO portfolio deck covering the product story, approved record rules, product flow, quantitative and qualitative research plans, and second-stage roadmap. Applied the user's scrapbook reference through gingham and stripe patterns, layered paper frames, stitch motifs, and the existing IL FILO palette. Marked sample sizes as proposals and future functions as unimplemented plans.
+- Reason: the user asked Codex to create the slide deck and supplied visual references.
+- Validation: generated the PPTX with PptxGenJS; checked the package contains 11 slides and 11 speaker-note pages; reviewed extracted slide titles/content and ran `git diff --check`. Visual rendering and Flutter checks were not run.

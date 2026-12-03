@@ -3,20 +3,21 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/story.dart';
+import '../../services/library.dart';
 import '../../widgets/paper_page.dart';
 
 /// 두 권은 서로 다른 실물 다이어리 사진을 표지로 쓴다.
 /// 일기책은 빈티지 갈색 가죽, 그림책은 하트 자물쇠가 달린 분홍 다이어리다.
 enum BookKind {
   diary(
-    '일기책',
+    '일지',
     Color(0xFF6A4330),
     Color(0xFF4A2D20),
     'assets/books/diary_leather.webp',
     575 / 900,
   ),
   pictures(
-    '나의 그림책',
+    '그림',
     Color(0xFFCB3E86),
     Color(0xFF9C2A63),
     'assets/books/diary_heart_lock.webp',
@@ -42,6 +43,12 @@ enum BookKind {
   final double photoAspect;
 }
 
+/// 다이어리 설정에서 정한 이 보기의 이름. 내부 식별자는 [BookKind] 그대로다.
+String viewLabel(Library library, BookKind kind) => switch (kind) {
+  BookKind.diary => library.journalLabel,
+  BookKind.pictures => library.pictureLabel,
+};
+
 /// 기록이 담긴 기간. 예: 2026, 2026–2027
 String bookYears(List<DailyRecord> records) {
   if (records.isEmpty) return '첫 페이지를 기다리는 중';
@@ -55,12 +62,16 @@ class FloatingBook extends StatefulWidget {
   const FloatingBook({
     super.key,
     required this.kind,
+    required this.label,
     required this.records,
     required this.onOpen,
     this.phase = 0,
   });
 
   final BookKind kind;
+
+  /// 화면에 보이는 이름(설정에서 바꿀 수 있다).
+  final String label;
   final List<DailyRecord> records;
 
   /// 책을 펼친다. 돌려준 일이 끝날 때까지 다시 눌러도 또 펼치지 않는다.
@@ -116,7 +127,7 @@ class _FloatingBookState extends State<FloatingBook>
     final cover = _PhotoCover(kind: widget.kind);
     return Semantics(
       button: true,
-      label: '${widget.kind.title} 펼쳐보기',
+      label: '${widget.label} 펼쳐보기',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,
@@ -168,7 +179,7 @@ class _FloatingBookState extends State<FloatingBook>
               ),
               const SizedBox(height: 12),
               Text(
-                widget.kind.title,
+                widget.label,
                 style: NCBookText.title,
                 textAlign: TextAlign.center,
               ),
@@ -222,16 +233,20 @@ class _PhotoCover extends StatelessWidget {
 
 /// 책을 펼치는 장면: 표지가 넘어가고 종이가 촤르르 넘어간 뒤 그림이 나타난다.
 class BookOpeningRoute<T> extends PageRouteBuilder<T> {
-  BookOpeningRoute({required this.kind, required WidgetBuilder builder})
-    : super(
-        transitionDuration: duration,
-        reverseTransitionDuration: const Duration(milliseconds: 350),
-        pageBuilder: (context, animation, secondary) => builder(context),
-      );
+  BookOpeningRoute({
+    required this.kind,
+    required this.label,
+    required WidgetBuilder builder,
+  }) : super(
+         transitionDuration: duration,
+         reverseTransitionDuration: const Duration(milliseconds: 350),
+         pageBuilder: (context, animation, secondary) => builder(context),
+       );
 
   static const duration = Duration(milliseconds: 1400);
 
   final BookKind kind;
+  final String label;
 
   @override
   Widget buildTransitions(
@@ -272,7 +287,9 @@ class BookOpeningRoute<T> extends PageRouteBuilder<T> {
                         opacity: backdrop,
                         child: const ColoredBox(color: Color(0xFFDCE8E5)),
                       ),
-                      Center(child: _Riffle(kind: kind, progress: t)),
+                      Center(
+                        child: _Riffle(kind: kind, label: label, progress: t),
+                      ),
                     ],
                   ),
                 ),
@@ -285,11 +302,16 @@ class BookOpeningRoute<T> extends PageRouteBuilder<T> {
 }
 
 class _Riffle extends StatelessWidget {
-  const _Riffle({required this.kind, required this.progress});
+  const _Riffle({
+    required this.kind,
+    required this.label,
+    required this.progress,
+  });
 
   static const sheets = 14;
 
   final BookKind kind;
+  final String label;
   final double progress;
 
   /// [start] 부터 [length] 동안 0→1.
@@ -369,7 +391,7 @@ class _Riffle extends StatelessWidget {
               ),
               Center(
                 child: Text(
-                  kind.title,
+                  label,
                   style: const TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,

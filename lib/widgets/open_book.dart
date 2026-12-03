@@ -6,39 +6,6 @@ import '../features/stitch/stitch_animation.dart';
 import '../models/story.dart';
 import 'paper_page.dart';
 
-/// 책을 볼 때는 화면 틀을 넓힌다. 이 위젯이 화면에 있는 동안만이다.
-class WideFrame extends StatefulWidget {
-  const WideFrame({super.key, required this.child});
-
-  /// 넓은 틀을 원하는 화면의 수.
-  static final requests = ValueNotifier<int>(0);
-
-  final Widget child;
-
-  @override
-  State<WideFrame> createState() => _WideFrameState();
-}
-
-class _WideFrameState extends State<WideFrame> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => WideFrame.requests.value++,
-    );
-  }
-
-  @override
-  void dispose() {
-    final requests = WideFrame.requests;
-    WidgetsBinding.instance.addPostFrameCallback((_) => requests.value--);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
-}
-
 /// 펼친 책의 두 쪽. 가운데 접힌 곳에 그늘이 지고 바깥으로 쪽 가장자리가 겹쳐 보인다.
 class OpenBook extends StatelessWidget {
   const OpenBook({super.key, required this.child});
@@ -53,7 +20,8 @@ class OpenBook extends StatelessWidget {
       right: Radius.circular(6),
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(6, 2, 6, 10),
+      // 좌우 여백은 바깥 화면이 정한다. 그래야 책·글 카드·버튼이 같은 가장자리 선에 선다.
+      padding: const EdgeInsets.fromLTRB(0, 2, 0, 10),
       child: Stack(
         children: [
           // 겹겹이 쌓인 종이 가장자리
@@ -172,7 +140,7 @@ class PictureSpread extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final inside = showText && box.maxWidth >= textInsideWidth;
-        final scale = (box.maxWidth - 12) / sceneSize.width;
+        final scale = box.maxWidth / sceneSize.width;
         final painting = YarnPainting(
           scene: scene,
           seed: seed,
@@ -202,24 +170,21 @@ class PictureSpread extends StatelessWidget {
             ),
             if (showText && !inside) ...[
               const SizedBox(height: 10),
-              // 펼친 책(OpenBook)과 같은 좌우 여백으로 가장자리를 맞춘다.
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: PaperPage(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (date != null) Text(date!, style: NCBookText.small),
-                      if (title != null) ...[
-                        const SizedBox(height: 6),
-                        Text(title!, style: NCBookText.title),
-                      ],
-                      if (body != null) ...[
-                        const SizedBox(height: 8),
-                        Text(body!, style: NCBookText.body),
-                      ],
+              // 펼친 책과 같은 가장자리 선에 맞춘다(둘 다 화면 여백 안쪽 끝까지).
+              PaperPage(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (date != null) Text(date!, style: NCBookText.small),
+                    if (title != null) ...[
+                      const SizedBox(height: 6),
+                      Text(title!, style: NCBookText.title),
                     ],
-                  ),
+                    if (body != null) ...[
+                      const SizedBox(height: 8),
+                      Text(body!, style: NCBookText.body),
+                    ],
+                  ],
                 ),
               ),
             ],
@@ -359,144 +324,4 @@ class _TextPanel extends StatelessWidget {
       ),
     );
   }
-}
-
-/// 글 중심의 펼친 면: 왼쪽 쪽에 날짜와 제목, 오른쪽 쪽에 본문.
-/// 본문이 길면 책이 세로로 늘어난다.
-class DiarySpread extends StatelessWidget {
-  const DiarySpread({
-    super.key,
-    required this.month,
-    required this.date,
-    required this.title,
-    required this.body,
-    required this.number,
-  });
-
-  final String month;
-  final String date;
-  final String title;
-  final String body;
-  final int number;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, box) {
-        final pageWidth = (box.maxWidth - 12) / 2;
-        final roomy = pageWidth > 260;
-        final pad = EdgeInsets.all(roomy ? 30 : 16);
-        final bodySize = roomy ? 17.0 : 14.0;
-        final line = bodySize * NCBookText.body.height!;
-        Widget page(Widget child, {required bool left}) => Expanded(
-          child: Container(
-            decoration: const BoxDecoration(color: Color(0xFFF7F0E2)),
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: CustomPaint(
-                    painter: _RulePainter(top: pad.top, line: line),
-                  ),
-                ),
-                Padding(padding: pad, child: child),
-              ],
-            ),
-          ),
-        );
-
-        return OpenBook(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minHeight: (box.maxWidth - 12) / sceneSize.aspectRatio,
-            ),
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  page(
-                    left: true,
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 4,
-                          ),
-                          decoration: const BoxDecoration(
-                            color: NCColors.lilac,
-                            borderRadius: BorderRadius.vertical(
-                              top: Radius.circular(8),
-                            ),
-                          ),
-                          child: Text(
-                            month,
-                            style: NCBookText.small.copyWith(
-                              color: NCColors.inkBlack,
-                            ),
-                          ),
-                        ),
-                        SizedBox(height: roomy ? 40 : 18),
-                        Text(date, style: NCBookText.small),
-                        const SizedBox(height: 10),
-                        Text(
-                          title,
-                          style: NCBookText.title.copyWith(
-                            fontSize: roomy ? 26 : 19,
-                          ),
-                        ),
-                        const Spacer(),
-                        Text('— ${number * 2 - 1} —', style: NCBookText.small),
-                      ],
-                    ),
-                  ),
-                  page(
-                    left: false,
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          body,
-                          style: NCBookText.body.copyWith(fontSize: bodySize),
-                        ),
-                        const Spacer(),
-                        const SizedBox(height: 12),
-                        Text(
-                          '— ${number * 2} —',
-                          textAlign: TextAlign.right,
-                          style: NCBookText.small,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// 공책처럼 옅은 줄. 본문의 글줄 아래에 맞춘다.
-class _RulePainter extends CustomPainter {
-  const _RulePainter({required this.top, required this.line});
-
-  final double top;
-  final double line;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = const Color(0x14594B45)
-      ..strokeWidth = 1;
-    for (var v = top + line * 0.95; v < size.height - 20; v += line) {
-      canvas.drawLine(Offset(16, v), Offset(size.width - 16, v), paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _RulePainter oldDelegate) =>
-      oldDelegate.top != top || oldDelegate.line != line;
 }

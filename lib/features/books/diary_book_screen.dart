@@ -3,13 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/story.dart';
 import '../../services/ai_service.dart';
 import '../../services/library.dart';
-import '../../widgets/open_book.dart';
 import '../../widgets/paper_page.dart';
 import 'book_cover.dart';
 import 'book_viewer.dart';
+import 'journal_editor_screen.dart';
+import 'journal_sheet.dart';
 import 'page_actions.dart';
 
-/// 글 중심의 책. 펼치면 왼쪽에 날짜와 제목, 오른쪽에 본문이 있다.
+/// 일지: 날짜마다 한 쪽의 줄 노트. 글과 하루 한 장의 사진, 손글씨·형광펜이 함께 있다.
 class DiaryBookScreen extends StatelessWidget {
   const DiaryBookScreen({
     super.key,
@@ -18,6 +19,7 @@ class DiaryBookScreen extends StatelessWidget {
   });
 
   static const editLabel = '글 수정';
+  static const decorateLabel = JournalEditorScreen.title;
   static const deleteLabel = '페이지 삭제';
 
   final Library library;
@@ -26,7 +28,8 @@ class DiaryBookScreen extends StatelessWidget {
   Future<void> _delete(BuildContext context, DailyRecord record) async {
     final ok = await confirmAction(
       context,
-      message: '「${record.page.title}」 페이지를 지울까요? 글과 그림, 대화가 두 책에서 모두 사라져요.',
+      message:
+          '「${record.page.title}」 기록을 지울까요? 글과 그림, 대화, 사진이 일지와 그림에서 모두 사라져요.',
       action: '삭제',
     );
     if (!ok) return;
@@ -44,13 +47,18 @@ class DiaryBookScreen extends StatelessWidget {
       pageBuilder: (pageContext, record, number, total) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          DiarySpread(
-            month: '${record.date.year}년 ${record.date.month}월',
+          // 설정에 따라 사용자의 원문 또는 AI 정리글을 보여 준다. 글은 사진 둘레를 피해 흐른다.
+          JournalSheet(
             date: koreanDate(record.date),
-            title: record.page.title,
-            body: record.page.body,
+            title: library.journalShowsOriginal ? null : record.page.title,
+            text: library.journalShowsOriginal
+                ? record.originalText
+                : record.page.body,
+            layout: record.journal,
+            photo: library.photoFor(record.id),
             number: number,
           ),
+          const SizedBox(height: 6),
           const SizedBox(height: 4),
           // 조작 단추는 책과 같은 가운데선에 둔다.
           Row(
@@ -64,6 +72,16 @@ class DiaryBookScreen extends StatelessWidget {
                   recordId: record.id,
                 ),
                 child: const Text(editLabel),
+              ),
+              TextButton(
+                onPressed: () => Navigator.push<bool>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        JournalEditorScreen(library: library, record: record),
+                  ),
+                ),
+                child: const Text(decorateLabel),
               ),
               TextButton(
                 onPressed: () => _delete(context, record),

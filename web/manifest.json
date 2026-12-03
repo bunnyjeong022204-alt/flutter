@@ -1,11 +1,11 @@
 {
-    "name": "night_call",
-    "short_name": "night_call",
+    "name": "일필로",
+    "short_name": "일필로",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "한 획으로 남기고, 한 올씩 잇다.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

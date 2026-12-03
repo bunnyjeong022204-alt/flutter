@@ -26,13 +26,13 @@ class StoryPreviewScreen extends StatefulWidget {
   static const emptyText = '남긴 이야기가 없어 페이지를 만들지 않았어요.';
   static const doneText = '오늘도 수놓았어요';
   static const mockNote = '임시 페이지예요. 실제 AI가 아니라, 말한 문장을 그대로 잇고 낱말로 그림을 골랐어요.';
-  static const keptNote = '저장하기 전까지는 책에 들어가지 않아요. 나가면 “내 책”에서 이어서 만들 수 있어요.';
+  static const keptNote = '저장하기 전까지는 책에 들어가지 않아요. 나가면 “다이어리”에서 이어서 만들 수 있어요.';
   static const saveLabel = '저장하기';
-  static const dateLabel = '기록 날짜';
+  static const dateLabel = '날짜';
   static const redrawLabel = '그림 다시 만들기';
   static const discardLabel = '저장하지 않고 버리기';
   static const retryLabel = '다시 시도';
-  static const leaveLabel = '전화기 화면으로';
+  static const leaveLabel = '오프닝으로';
   static const saveFailed = '저장하지 못했어요. 이 화면을 닫지 말고 다시 시도해 주세요.';
 
   final AiService aiService;
@@ -219,7 +219,7 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
   Future<void> _discard() async {
     final ok = await confirmAction(
       context,
-      message: '이 통화와 만든 페이지를 지울까요? 되돌릴 수 없어요.',
+      message: '이 대화와 만든 페이지를 지울까요? 되돌릴 수 없어요.',
       action: '버리기',
     );
     if (!ok) return;
@@ -230,73 +230,76 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
   @override
   Widget build(BuildContext context) {
     final page = _draft.page;
-    return WideFrame(
-      child: BookScaffold(
-        title: '오늘의 페이지',
-        backLabel: StoryPreviewScreen.leaveLabel,
-        onBack: widget.onLeave,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  // 좁은 화면에서는 날짜가 줄어들어 단추와 겹치지 않는다.
-                  Flexible(
-                    child: Text(
-                      koreanDate(_draft.targetDate),
-                      overflow: TextOverflow.ellipsis,
-                      style: NCBookText.small,
-                    ),
+    return BookScaffold(
+      title: '오늘의 페이지',
+      backLabel: StoryPreviewScreen.leaveLabel,
+      onBack: widget.onLeave,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(
+          BookScaffold.edge,
+          8,
+          BookScaffold.edge,
+          24,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                // 좁은 화면에서는 날짜가 줄어들어 단추와 겹치지 않는다.
+                Flexible(
+                  child: Text(
+                    koreanDate(_draft.targetDate),
+                    overflow: TextOverflow.ellipsis,
+                    style: NCBookText.small,
                   ),
-                  TextButton.icon(
-                    onPressed: _saving ? null : _chooseDiaryDate,
-                    icon: const Icon(Icons.calendar_month_rounded, size: 18),
-                    label: const Text(StoryPreviewScreen.dateLabel),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              if (_draft.supportNotice case final notice?) ...[
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  color: NCColors.userPaper,
-                  child: Text(notice, style: NCBookText.body),
                 ),
-                const SizedBox(height: 10),
+                TextButton.icon(
+                  onPressed: _saving ? null : _chooseDiaryDate,
+                  icon: const Icon(Icons.calendar_month_rounded, size: 18),
+                  label: const Text(StoryPreviewScreen.dateLabel),
+                ),
               ],
-              // 빈 천이 펼쳐지고, 만들어지면 한 땀씩 수놓인다.
-              PictureSpread(
-                scene: page?.scene,
-                seed: page?.seed ?? 0,
-                style: page?.style ?? PictureStyle.yarn,
-                animate: true,
-                label: page == null ? '비어 있는 천' : '오늘의 실뜨기 그림',
-                onCompleted: () => setState(() => _stitched = true),
+            ),
+            const SizedBox(height: 8),
+            if (_draft.supportNotice case final notice?) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                color: NCColors.userPaper,
+                child: Text(notice, style: NCBookText.body),
               ),
-              const SizedBox(height: 14),
-              Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 640),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      PaperPage(child: _buildPage()),
-                      if (_draft.hasStory) ...[
-                        const SizedBox(height: 14),
-                        TextButton(
-                          onPressed: _saving ? null : _discard,
-                          child: const Text(StoryPreviewScreen.discardLabel),
-                        ),
-                      ],
+              const SizedBox(height: 10),
+            ],
+            // 빈 천이 펼쳐지고, 만들어지면 한 땀씩 수놓인다.
+            PictureSpread(
+              scene: page?.scene,
+              seed: page?.seed ?? 0,
+              style: page?.style ?? PictureStyle.yarn,
+              animate: true,
+              label: page == null ? '비어 있는 천' : '오늘의 실뜨기 그림',
+              onCompleted: () => setState(() => _stitched = true),
+            ),
+            const SizedBox(height: 14),
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    PaperPage(child: _buildPage()),
+                    if (_draft.hasStory) ...[
+                      const SizedBox(height: 14),
+                      TextButton(
+                        onPressed: _saving ? null : _discard,
+                        child: const Text(StoryPreviewScreen.discardLabel),
+                      ),
                     ],
-                  ),
+                  ],
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

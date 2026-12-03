@@ -252,7 +252,7 @@ class HttpAiService implements AiService {
       timeout: const Duration(seconds: 45),
     );
     if (data['session_id'] != sessionId) {
-      throw const AiException('다른 통화의 응답이 와서 버렸어요. 다시 시도해 주세요.');
+      throw const AiException('다른 대화의 응답이 와서 버렸어요. 다시 시도해 주세요.');
     }
     return data;
   }

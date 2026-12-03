@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/sound_service.dart';
 import '../../widgets/sound_toggle.dart';
-import '../call/rising_words.dart';
+import '../call/call_screen.dart';
 import 'garden_gate.dart';
 
 /// 첫 화면: 안개 속의 닫힌 정원 대문. 누르면 두 문짝이 열리며 정원 안으로 들어간다.
@@ -18,7 +18,7 @@ class GateScreen extends StatefulWidget {
   });
 
   static const gateLabel = '대문을 열고 정원으로 들어가기';
-  static const booksLabel = '내 책';
+  static const booksLabel = '다이어리';
 
   /// 문이 열리고 정원으로 들어가기까지.
   static const enterDuration = Duration(milliseconds: 1900);
@@ -83,15 +83,11 @@ class _GateScreenState extends State<GateScreen>
           fit: StackFit.expand,
           children: [
             const _Haze(),
-            // 문 너머로 정원이 보인다. 들어갈수록 또렷해진다.
+            // 문 너머로 대화창이 놓일 정원이 보인다. 들어갈수록 또렷해지고,
+            // 대문을 다 지나면 이 정원 그대로 대화창이 이어진다.
             Opacity(
               opacity: _span(t, 0.1, 0.6, Curves.easeOut),
-              child: const FogBackground(
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: StandingFigure(),
-                ),
-              ),
+              child: ConversationBackdrop(sound: widget.sound),
             ),
             Opacity(
               opacity: 1 - through,

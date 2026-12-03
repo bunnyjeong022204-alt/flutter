@@ -10,6 +10,8 @@ import '../models/story.dart';
 import '../services/ai_service.dart';
 import '../services/library.dart';
 import '../services/sound_service.dart';
+import '../services/voice_service.dart';
+import '../services/voice_stub.dart';
 import '../widgets/paper_page.dart';
 import 'theme/colors.dart';
 import 'theme/typography.dart';
@@ -21,6 +23,7 @@ class CallFlow extends StatefulWidget {
     required this.aiService,
     required this.sound,
     required this.library,
+    this.voice = const NoVoice(),
   });
 
   static const soundOnNotice = '효과음이 켜졌어요.';
@@ -28,6 +31,7 @@ class CallFlow extends StatefulWidget {
   final AiService aiService;
   final SoundController sound;
   final Library library;
+  final VoiceService voice;
 
   @override
   State<CallFlow> createState() => _CallFlowState();
@@ -106,6 +110,7 @@ class _CallFlowState extends State<CallFlow> {
         child: CallScreen(
           aiService: widget.aiService,
           sound: widget.sound,
+          voice: widget.voice,
           onProgress: _keep,
           onHangUp: (draft) {
             _keep(draft);

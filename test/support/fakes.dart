@@ -5,6 +5,7 @@ import 'package:night_call/models/chat_message.dart';
 import 'package:night_call/models/story.dart';
 import 'package:night_call/services/ai_service.dart';
 import 'package:night_call/services/sound_service.dart';
+import 'package:night_call/services/voice_service.dart';
 
 const cafeScene = SceneSpec(
   description: '카페에서 웃는 두 사람',
@@ -129,4 +130,59 @@ class FakeSound implements SoundPlayer {
 
   @override
   Future<void> dispose() async {}
+}
+
+/// 받아쓰기·읽어 주기를 흉내 낸다. 시험이 들은 글과 끝을 직접 넘긴다.
+class FakeVoice implements VoiceService {
+  FakeVoice({this.canListen = true});
+
+  @override
+  final bool canListen;
+
+  @override
+  bool get canSpeak => true;
+
+  void Function(String)? _onText;
+  void Function(String, VoiceError?)? _onDone;
+  final spoken = <String>[];
+  int stops = 0;
+
+  bool get listening => _onDone != null;
+
+  @override
+  void listen({
+    required void Function(String text) onText,
+    required void Function(String text, VoiceError? error) onDone,
+  }) {
+    _onText = onText;
+    _onDone = onDone;
+  }
+
+  String _heard = '';
+
+  void hear(String text) {
+    _heard = text;
+    _onText!(text);
+  }
+
+  void finish(String text, [VoiceError? error]) {
+    final done = _onDone!;
+    _onDone = null;
+    _onText = null;
+    _heard = '';
+    done(text, error);
+  }
+
+  @override
+  void stopListening() {
+    stops++;
+    // 실제 브라우저처럼 멈추면 들은 데까지 끝으로 넘긴다.
+    if (listening) finish(_heard);
+  }
+
+  @override
+  void speak(String text) => spoken.add(text);
+
+  @override
+  void stopSpeaking() {}
 }

@@ -318,6 +318,15 @@ class OpenAIProvider(Provider):
 
 
 def make_provider():
+    """비용 0원 원칙(AI_GUIDE/PROJECT_RULES.md): 유료 API(Claude/OpenAI)는 기본으로 쓰지 않는다.
+
+    `.env`에 키가 있어도 mock 으로 켠다. 사용자가 비용을 직접 허락해 `NIGHTCALL_ALLOW_PAID=1`을
+    넣었을 때만 유료 제공자를 고른다(스모크 테스트는 이 값으로 로컬 가짜 서버만 부른다).
+    """
+    if os.environ.get("NIGHTCALL_ALLOW_PAID") != "1":
+        if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("OPENAI_API_KEY"):
+            log.warning("비용 0원 원칙에 따라 유료 API 키를 쓰지 않고 mock 모드로 시작합니다.")
+        return MockProvider()
     choice = os.environ.get("NIGHTCALL_PROVIDER", "auto").lower()
     if choice == "auto":
         choice = ("anthropic" if os.environ.get("ANTHROPIC_API_KEY")

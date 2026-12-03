@@ -141,6 +141,8 @@ class DailyRecord {
     required this.conversation,
     required this.updatedAt,
     this.createdAt,
+    this.additions = const [],
+    this.journal = const JournalLayout(),
   });
 
   factory DailyRecord.fromJson(Map<String, dynamic> json) {
@@ -154,6 +156,14 @@ class DailyRecord {
       createdAt: json['createdAt'] == null
           ? updatedAt
           : DateTime.parse(json['createdAt'] as String),
+      additions: [
+        if (json['additions'] is List)
+          for (final a in json['additions'] as List)
+            if (a is String) a,
+      ],
+      journal: json['journal'] is Map<String, dynamic>
+          ? JournalLayout.fromJson(json['journal'] as Map<String, dynamic>)
+          : const JournalLayout(),
     );
   }
 
@@ -162,18 +172,44 @@ class DailyRecord {
   final StoryPage page;
   final List<ChatMessage> conversation;
   final DateTime updatedAt;
+
   /// 실제로 처음 기록을 만든 시각. 예전 데이터는 [updatedAt]을 대신 쓴다.
   final DateTime? createdAt;
 
+  /// 일지의 글 수정에서 사용자가 직접 덧붙인 글. AI 정리글 뒤에도 이어 붙지만,
+  /// 사용자의 원문으로 따로 남겨 둔다.
+  final List<String> additions;
+
+  /// 일지 한 쪽의 사진 자리와 손글씨·형광펜.
+  final JournalLayout journal;
+
   DateTime get firstSavedAt => createdAt ?? updatedAt;
 
-  DailyRecord withPage(StoryPage page, DateTime at) => DailyRecord(
+  /// 사용자의 원문: 대화에서 직접 쓴(또는 말해서 인식된) 말과 덧붙인 글. AI 답과 정리글은 없다.
+  String get originalText => [
+    for (final m in conversation)
+      if (m.role == ChatRole.user && m.text.trim().isNotEmpty) m.text.trim(),
+    for (final a in additions)
+      if (a.trim().isNotEmpty) a.trim(),
+  ].join('\n');
+
+  DailyRecord withPage(StoryPage page, DateTime at) =>
+      copyWith(page: page, updatedAt: at);
+
+  DailyRecord copyWith({
+    StoryPage? page,
+    DateTime? updatedAt,
+    List<String>? additions,
+    JournalLayout? journal,
+  }) => DailyRecord(
     id: id,
     date: date,
-    page: page,
+    page: page ?? this.page,
     conversation: conversation,
-    updatedAt: at,
-    createdAt: createdAt ?? updatedAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    createdAt: createdAt ?? this.updatedAt,
+    additions: additions ?? this.additions,
+    journal: journal ?? this.journal,
   );
 
   Map<String, dynamic> toJson() => {
@@ -183,6 +219,133 @@ class DailyRecord {
     'conversation': [for (final m in conversation) m.toJson()],
     'updatedAt': updatedAt.toIso8601String(),
     'createdAt': firstSavedAt.toIso8601String(),
+    if (additions.isNotEmpty) 'additions': additions,
+    if (!journal.isEmpty) 'journal': journal.toJson(),
+  };
+}
+
+/// 일지 한 쪽의 꾸밈. 좌표는 모두 종이 너비를 1로 잰 값이라 화면 크기가 달라도 같은 자리에 온다.
+/// 사진 자체는 이 기기의 저장소에 따로 두고([Library.photoFor]) 여기에는 자리만 둔다.
+class JournalLayout {
+  const JournalLayout({this.photo, this.strokes = const []});
+
+  factory JournalLayout.fromJson(Map<String, dynamic> json) => JournalLayout(
+    photo: json['photo'] is Map<String, dynamic>
+        ? PhotoPlacement.fromJson(json['photo'] as Map<String, dynamic>)
+        : null,
+    strokes: [
+      if (json['strokes'] is List)
+        for (final s in json['strokes'] as List)
+          if (s is Map<String, dynamic>) InkStroke.fromJson(s),
+    ],
+  );
+
+  final PhotoPlacement? photo;
+  final List<InkStroke> strokes;
+
+  bool get isEmpty => photo == null && strokes.isEmpty;
+
+  JournalLayout withPhoto(PhotoPlacement? photo) =>
+      JournalLayout(photo: photo, strokes: strokes);
+
+  JournalLayout withStrokes(List<InkStroke> strokes) =>
+      JournalLayout(photo: photo, strokes: strokes);
+
+  Map<String, dynamic> toJson() => {
+    if (photo != null) 'photo': photo!.toJson(),
+    if (strokes.isNotEmpty) 'strokes': [for (final s in strokes) s.toJson()],
+  };
+}
+
+/// 종이 위 사진의 자리. [x], [y], [width] 는 종이 너비 기준, [aspect] 는 사진의 가로/세로.
+class PhotoPlacement {
+  const PhotoPlacement({
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.aspect,
+    this.rotation = 0,
+  });
+
+  factory PhotoPlacement.fromJson(Map<String, dynamic> json) => PhotoPlacement(
+    x: (json['x'] as num).toDouble(),
+    y: (json['y'] as num).toDouble(),
+    width: (json['w'] as num).toDouble(),
+    aspect: (json['ar'] as num).toDouble(),
+    rotation: (json['rot'] as num?)?.toDouble() ?? 0,
+  );
+
+  final double x;
+  final double y;
+  final double width;
+  final double aspect;
+
+  /// 라디안.
+  final double rotation;
+
+  double get height => width / aspect;
+
+  PhotoPlacement copyWith({
+    double? x,
+    double? y,
+    double? width,
+    double? rotation,
+  }) => PhotoPlacement(
+    x: x ?? this.x,
+    y: y ?? this.y,
+    width: width ?? this.width,
+    aspect: aspect,
+    rotation: rotation ?? this.rotation,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'x': x,
+    'y': y,
+    'w': width,
+    'ar': aspect,
+    if (rotation != 0) 'rot': rotation,
+  };
+}
+
+/// 손글씨 펜 또는 형광펜 한 획. 점은 종이 너비 기준 좌표.
+class InkStroke {
+  const InkStroke({
+    required this.highlighter,
+    required this.color,
+    required this.size,
+    required this.points,
+  });
+
+  factory InkStroke.fromJson(Map<String, dynamic> json) => InkStroke(
+    highlighter: json['hl'] == true,
+    color: json['c'] as int,
+    size: (json['s'] as num).toDouble(),
+    points: [
+      for (final p in json['p'] as List)
+        (x: ((p as List)[0] as num).toDouble(), y: (p[1] as num).toDouble()),
+    ],
+  );
+
+  final bool highlighter;
+
+  /// ARGB.
+  final int color;
+
+  /// 종이 너비 기준 굵기.
+  final double size;
+  final List<({double x, double y})> points;
+
+  Map<String, dynamic> toJson() => {
+    if (highlighter) 'hl': true,
+    'c': color,
+    's': size,
+    'p': [
+      for (final p in points)
+        [
+          double.parse(p.x.toStringAsFixed(4)),
+          double.parse(p.y.toStringAsFixed(4)),
+        ],
+    ],
   };
 }
 

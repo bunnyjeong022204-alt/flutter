@@ -74,7 +74,7 @@ class _CallHeaderState extends State<CallHeader> {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          '통화 중',
+                          '대화 중',
                           style: NCText.callState.copyWith(
                             color: const Color(0xCCF4F0E8),
                           ),

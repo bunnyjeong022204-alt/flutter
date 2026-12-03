@@ -8,6 +8,7 @@ import '../../widgets/paper_page.dart';
 import '../preview/story_preview_screen.dart';
 import 'book_cover.dart';
 import 'diary_book_screen.dart';
+import 'diary_settings_screen.dart';
 import 'picture_book_screen.dart';
 
 /// 내 책: 두 권의 표지, 만들다 만 페이지, 데이터 지우기.
@@ -18,7 +19,7 @@ class MyBooksScreen extends StatelessWidget {
     required this.aiService,
   });
 
-  static const screenTitle = '내 책';
+  static const screenTitle = '다이어리';
   static const resumeLabel = '이어서 만들기';
   static const discardLabel = '버리기';
   static const deleteAllLabel = '모든 기록 삭제';
@@ -41,6 +42,7 @@ class MyBooksScreen extends StatelessWidget {
       context,
       BookOpeningRoute(
         kind: kind,
+        label: viewLabel(library, kind),
         builder: (_) => switch (kind) {
           BookKind.diary => DiaryBookScreen(
             library: library,
@@ -73,7 +75,7 @@ class MyBooksScreen extends StatelessWidget {
     );
   }
 
-  static const savedNotice = '저장했어요. 일기책과 그림책에 담겼어요.';
+  static const savedNotice = '저장했어요. 일지와 그림에 담겼어요.';
 
   Future<void> _deleteAll(BuildContext context) async {
     final ok = await confirmAction(
@@ -92,8 +94,16 @@ class MyBooksScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return BookScaffold(
       title: screenTitle,
-      backLabel: '전화기 화면으로',
+      backLabel: '오프닝으로',
       onBack: () => Navigator.pop(context),
+      // 설정은 다이어리 안에 있다.
+      action: IconButton(
+        tooltip: DiarySettingsScreen.title,
+        onPressed: () =>
+            Navigator.push(context, DiarySettingsScreen.route(library)),
+        icon: const Icon(Icons.settings_outlined),
+        color: NCColors.cocoaBrown,
+      ),
       child: ListenableBuilder(
         listenable: library,
         builder: (context, _) {
@@ -103,7 +113,12 @@ class MyBooksScreen extends StatelessWidget {
               if (draft.hasStory) draft,
           ];
           return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+            padding: const EdgeInsets.fromLTRB(
+              BookScaffold.edge,
+              12,
+              BookScaffold.edge,
+              24,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -122,6 +137,7 @@ class MyBooksScreen extends StatelessWidget {
                             Expanded(
                               child: FloatingBook(
                                 kind: kind,
+                                label: viewLabel(library, kind),
                                 records: records,
                                 phase: i * 0.43,
                                 onOpen: () => _open(context, kind),
@@ -190,7 +206,7 @@ class MyBooksScreen extends StatelessWidget {
                   onPressed: () async {
                     final ok = await confirmAction(
                       context,
-                      message: '이 통화 내용을 지울까요? 되돌릴 수 없어요.',
+                      message: '이 대화 내용을 지울까요? 되돌릴 수 없어요.',
                       action: discardLabel,
                     );
                     if (ok) await library.removeDraft(draft.sessionId);

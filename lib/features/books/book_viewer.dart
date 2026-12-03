@@ -6,7 +6,6 @@ import '../../app/theme/colors.dart';
 import '../../app/theme/textures.dart';
 import '../../models/story.dart';
 import '../../services/library.dart';
-import '../../widgets/open_book.dart';
 import '../../widgets/paper_page.dart';
 import 'book_cover.dart';
 
@@ -148,7 +147,12 @@ class _BookViewerState extends State<BookViewer>
         opacity: 0.35,
       ),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
+        padding: const EdgeInsets.fromLTRB(
+          BookScaffold.edge,
+          8,
+          BookScaffold.edge,
+          18,
+        ),
         child: KeyedSubtree(
           key: ValueKey(records[index].id),
           child: widget.pageBuilder(
@@ -232,60 +236,58 @@ class _BookViewerState extends State<BookViewer>
         }
         // 넘기는 중이면 도착할 쪽을 기준으로 단추와 쪽수를 보여준다.
         final shown = math.max(0, math.min(_current + _direction, count - 1));
-        return WideFrame(
-          child: BookScaffold(
-            title: widget.kind.title,
-            backLabel: '내 책으로',
-            onBack: () => Navigator.pop(context),
-            action: widget.action,
-            child: Column(
-              children: [
-                Expanded(
-                  child: records.isEmpty
-                      ? const Center(
-                          child: Padding(
-                            padding: EdgeInsets.all(32),
-                            child: Text(
-                              BookViewer.emptyText,
-                              textAlign: TextAlign.center,
-                              style: NCBookText.body,
-                            ),
+        return BookScaffold(
+          title: viewLabel(widget.library, widget.kind),
+          backLabel: '다이어리로',
+          onBack: () => Navigator.pop(context),
+          action: widget.action,
+          child: Column(
+            children: [
+              Expanded(
+                child: records.isEmpty
+                    ? const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(32),
+                          child: Text(
+                            BookViewer.emptyText,
+                            textAlign: TextAlign.center,
+                            style: NCBookText.body,
                           ),
-                        )
-                      : ClipRect(child: _pages(records)),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      IconButton(
-                        tooltip: BookViewer.previousLabel,
-                        onPressed: shown > 0 ? () => _turn(-1, count) : null,
-                        icon: const Icon(Icons.chevron_left_rounded),
-                        color: NCColors.cocoaBrown,
-                      ),
-                      SizedBox(
-                        width: 90,
-                        child: Text(
-                          count == 0 ? '' : '${shown + 1} / $count',
-                          textAlign: TextAlign.center,
-                          style: NCBookText.body,
                         ),
+                      )
+                    : ClipRect(child: _pages(records)),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    IconButton(
+                      tooltip: BookViewer.previousLabel,
+                      onPressed: shown > 0 ? () => _turn(-1, count) : null,
+                      icon: const Icon(Icons.chevron_left_rounded),
+                      color: NCColors.cocoaBrown,
+                    ),
+                    SizedBox(
+                      width: 90,
+                      child: Text(
+                        count == 0 ? '' : '${shown + 1} / $count',
+                        textAlign: TextAlign.center,
+                        style: NCBookText.body,
                       ),
-                      IconButton(
-                        tooltip: BookViewer.nextLabel,
-                        onPressed: shown < count - 1
-                            ? () => _turn(1, count)
-                            : null,
-                        icon: const Icon(Icons.chevron_right_rounded),
-                        color: NCColors.cocoaBrown,
-                      ),
-                    ],
-                  ),
+                    ),
+                    IconButton(
+                      tooltip: BookViewer.nextLabel,
+                      onPressed: shown < count - 1
+                          ? () => _turn(1, count)
+                          : null,
+                      icon: const Icon(Icons.chevron_right_rounded),
+                      color: NCColors.cocoaBrown,
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         );
       },

@@ -160,6 +160,14 @@ try:
 finally:
     p.terminate()
 
+# 1-0b) 비용 0원: 유료 API 키가 있어도 허락 없이는 mock 이다.
+p = start(18108, {"ANTHROPIC_API_KEY": "sk-real-looking", "OPENAI_API_KEY": "sk-also"})
+try:
+    st, j = call(18108, "/api/health")
+    check("paid keys are ignored without explicit opt-in", st == 200 and j["mode"] == "mock" and j["provider"] == "mock")
+finally:
+    p.terminate()
+
 # 1-1) 다시 그리기 꾸미기 선택 (요청 제한을 피해 서버를 따로 띄운다)
 p = start(18104, {})
 try:
@@ -225,7 +233,7 @@ finally:
 
 # 2) 가짜 LLM 서버
 srv = HTTPServer(("127.0.0.1", 18102), Fake); threading.Thread(target=srv.serve_forever, daemon=True).start()
-p = start(18103, {"ANTHROPIC_API_KEY": "sk-test", "ANTHROPIC_BASE_URL": "http://127.0.0.1:18102"})
+p = start(18103, {"NIGHTCALL_ALLOW_PAID": "1", "ANTHROPIC_API_KEY": "sk-test", "ANTHROPIC_BASE_URL": "http://127.0.0.1:18102"})
 try:
     st, j = call(18103, "/api/chat", {"messages": HIST}); check("anthropic reply", st == 200 and j["mode"] == "live" and "그러셨군요" in j["reply"])
     path, hdr, body = seen[-1]
@@ -258,7 +266,7 @@ try:
     st, j = call(18103, "/api/page", {"messages": [{"role": "user", "content": "제목 없음"}]}); check("empty title -> 502", st == 502)
 finally:
     p.terminate()
-p = start(18104, {"OPENAI_API_KEY": "sk-oa", "OPENAI_BASE_URL": "http://127.0.0.1:18102"})
+p = start(18104, {"NIGHTCALL_ALLOW_PAID": "1", "OPENAI_API_KEY": "sk-oa", "OPENAI_BASE_URL": "http://127.0.0.1:18102"})
 try:
     st, j = call(18104, "/api/chat", {"messages": HIST}); check("openai reply", st == 200 and j["reply"] == "네, 듣고 있어요.")
     path, hdr, body = seen[-1]
@@ -267,7 +275,7 @@ finally:
     p.terminate()
 
 # 3) 연결 실패 시 키가 노출되지 않는다
-p = start(18105, {"ANTHROPIC_API_KEY": "sk-secret-123", "ANTHROPIC_BASE_URL": "http://127.0.0.1:1"})
+p = start(18105, {"NIGHTCALL_ALLOW_PAID": "1", "ANTHROPIC_API_KEY": "sk-secret-123", "ANTHROPIC_BASE_URL": "http://127.0.0.1:1"})
 try:
     st, j = call(18105, "/api/chat", {"messages": HIST}); check("provider down -> 502, no key leak", st == 502 and "sk-secret" not in json.dumps(j))
 finally:

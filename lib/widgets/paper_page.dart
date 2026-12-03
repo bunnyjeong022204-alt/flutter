@@ -51,6 +51,8 @@ class PaperPage extends StatelessWidget {
 }
 
 /// 통화 화면 밖 화면의 바탕: 민트 종이, 위쪽 제목 줄.
+/// 오늘의 페이지와 다이어리 화면이 쓰는 머리줄과 바탕.
+/// 모든 화면의 내용은 좌우 [edge] 여백 안에 서고, 머리줄의 뒤로 가기 화살표도 같은 선에 맞춘다.
 class BookScaffold extends StatelessWidget {
   const BookScaffold({
     super.key,
@@ -60,6 +62,9 @@ class BookScaffold extends StatelessWidget {
     required this.onBack,
     this.action,
   });
+
+  /// 화면 가장자리에서 내용까지의 여백.
+  static const edge = 20.0;
 
   final String title;
   final Widget child;
@@ -75,7 +80,8 @@ class BookScaffold extends StatelessWidget {
           child: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(6, 10, 14, 6),
+                // 아이콘 단추는 그림 둘레에 12px 여백이 있어, 화살표가 [edge] 선에 오도록 그만큼 덜 띄운다.
+                padding: const EdgeInsets.fromLTRB(edge - 12, 10, edge - 12, 6),
                 child: Row(
                   children: [
                     IconButton(

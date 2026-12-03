@@ -40,7 +40,9 @@ class Composer extends StatelessWidget {
     required this.error,
     required this.isMock,
     this.listening = false,
+    this.heard = '',
     this.onMic,
+    this.preview = false,
   });
 
   /// 서버가 받는 메시지 길이 제한(app.py 의 MAX_CHARS).
@@ -48,13 +50,20 @@ class Composer extends StatelessWidget {
 
   static const defaultNote = '오늘의 이야기를 한 조각 남겨주세요.';
   static const mockNote = '개발용 임시 응답 모드예요. 실제 AI가 아니에요.';
-  static const listeningTitle = '음성 입력';
+  static const listeningTitle = '듣고 있어요…';
   static const listeningNote =
-      '음성 인식은 아직 연결되지 않아 소리를 듣거나 보내지 않아요. 마이크를 다시 누르면 글로 쓸 수 있어요.';
-  static const backToTextLabel = '글로 쓰기';
+      '다 말하면 마이크나 ‘멈추기’를 눌러 주세요. 들은 글은 입력창에서 확인한 뒤 보내요. '
+      'Chrome 은 소리를 Google 서버로 보내 글자로 바꿔요.';
+  static const stopLabel = '멈추기';
 
   final TextEditingController controller;
   final FocusNode focusNode;
+
+  /// 오프닝의 대문 너머에 깔아 두는 모양만의 입력줄. 입력창 대신 같은 글꼴의 안내 글을 놓아
+  /// 같은 높이를 차지하고, 글을 쓸 수는 없다.
+  final bool preview;
+
+  static const hint = '오늘 있었던 일을 적어주세요…';
   final bool sending;
   final VoidCallback onSubmit;
   final String? error;
@@ -62,7 +71,14 @@ class Composer extends StatelessWidget {
 
   /// 마이크를 눌러 음성 입력 상태인지. 쓰던 글과 대화는 그대로 남는다.
   final bool listening;
+
+  /// 받아쓰는 동안 지금까지 들은 글.
+  final String heard;
   final VoidCallback? onMic;
+
+  static final _hintStyle = NCText.input.copyWith(
+    color: NCColors.mutedInk.withValues(alpha: 0.7),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -78,7 +94,8 @@ class Composer extends StatelessWidget {
           Transform.rotate(
             angle: -0.0035,
             child: Container(
-              padding: const EdgeInsets.fromLTRB(14, 7, 7, 7),
+              // 마이크 · 입력창 · 풍선이 한 줄 가운데에 놓이고 양 끝 여백이 같다.
+              padding: const EdgeInsets.all(6),
               decoration: NCTextures.paper(
                 color: NCColors.cream,
                 border: Border.all(color: NCColors.botEdge),
@@ -92,9 +109,13 @@ class Composer extends StatelessWidget {
               ),
               child: Row(
                 children: [
+                  MicButton(listening: listening, onPressed: onMic),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: listening
-                        ? _ListeningStrip(onBackToText: onMic)
+                        ? _ListeningStrip(heard: heard, onStop: onMic)
+                        : preview
+                        ? Text(hint, maxLines: 1, style: _hintStyle)
                         : TextField(
                             controller: controller,
                             focusNode: focusNode,
@@ -109,16 +130,12 @@ class Composer extends StatelessWidget {
                             // Enter 를 누르면 웹은 입력 연결을 닫는다. 초점은 받는 쪽에서 다시 잡는다.
                             onSubmitted: (_) => onSubmit(),
                             decoration: InputDecoration.collapsed(
-                              hintText: '오늘 있었던 일을 적어주세요…',
-                              hintStyle: NCText.input.copyWith(
-                                color: NCColors.mutedInk.withValues(alpha: 0.7),
-                              ),
+                              hintText: hint,
+                              hintStyle: _hintStyle,
                             ),
                           ),
                   ),
-                  const SizedBox(width: 6),
-                  MicButton(listening: listening, onPressed: onMic),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 8),
                   // 음성 입력 중에는 보낼 글이 없다.
                   DialSendButton(
                     onPressed: sending || listening ? null : onSubmit,
@@ -142,11 +159,12 @@ class Composer extends StatelessWidget {
   }
 }
 
-/// 음성 입력 상태에서 입력창 자리에 놓인다. 소리를 듣는 척하지 않는다.
+/// 받아쓰는 동안 입력창 자리에 놓여, 들은 글을 바로바로 보여 준다.
 class _ListeningStrip extends StatelessWidget {
-  const _ListeningStrip({required this.onBackToText});
+  const _ListeningStrip({required this.heard, required this.onStop});
 
-  final VoidCallback? onBackToText;
+  final String heard;
+  final VoidCallback? onStop;
 
   @override
   Widget build(BuildContext context) {
@@ -163,20 +181,24 @@ class _ListeningStrip extends StatelessWidget {
           const SizedBox(width: 6),
           Expanded(
             child: Text(
-              Composer.listeningTitle,
-              maxLines: 1,
+              heard.isEmpty ? Composer.listeningTitle : heard,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: NCText.input.copyWith(color: const Color(0xFF7B273D)),
+              style: NCText.input.copyWith(
+                color: heard.isEmpty
+                    ? const Color(0xFF7B273D)
+                    : NCColors.botInk,
+              ),
             ),
           ),
           TextButton(
-            onPressed: onBackToText,
+            onPressed: onStop,
             style: TextButton.styleFrom(
               visualDensity: VisualDensity.compact,
               padding: const EdgeInsets.symmetric(horizontal: 6),
               foregroundColor: const Color(0xFF5B4F4A),
             ),
-            child: const Text(Composer.backToTextLabel),
+            child: const Text(Composer.stopLabel),
           ),
         ],
       ),

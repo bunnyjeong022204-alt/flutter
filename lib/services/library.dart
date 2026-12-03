@@ -58,11 +58,18 @@ class Library extends ChangeNotifier {
     _records = _load(_recordsKey, DailyRecord.fromJson);
     _drafts = _load(_draftsKey, CallDraft.fromJson);
     _textHidden = _readHidden();
+    _settings = _readSettings();
   }
 
   static const _recordsKey = 'records.v1';
   static const _draftsKey = 'drafts.v1';
   static const _textHiddenKey = 'pictureBook.textHidden.v1';
+  static const _settingsKey = 'diary.settings.v1';
+  static const _photoPrefix = 'journal.photo.v1.';
+
+  /// 다이어리 안 두 보기의 기본 이름.
+  static const defaultJournalLabel = '일지';
+  static const defaultPictureLabel = '그림';
   static const maxDrafts = 10;
 
   final KeyValueStore _store;
@@ -73,6 +80,72 @@ class Library extends ChangeNotifier {
   late List<DailyRecord> _records;
   late List<CallDraft> _drafts;
   late Set<String> _textHidden;
+  late Map<String, Object?> _settings;
+
+  /// 설정에서 바꾼 일지 보기의 이름. 내부 식별자는 바뀌지 않는다.
+  String get journalLabel => _label('journal', defaultJournalLabel);
+
+  /// 설정에서 바꾼 그림 보기의 이름.
+  String get pictureLabel => _label('picture', defaultPictureLabel);
+
+  /// 일지에 사용자의 원문만 보여 줄지(기본), AI 정리글을 보여 줄지. 보기 설정일 뿐 글은 그대로다.
+  bool get journalShowsOriginal => _settings['journalSource'] != 'ai';
+
+  String _label(String key, String fallback) {
+    final value = _settings[key];
+    return value is String && value.trim().isNotEmpty ? value.trim() : fallback;
+  }
+
+  /// 다이어리 설정을 저장한다. 이름을 비우면 기본 이름으로 돌아간다.
+  Future<bool> saveSettings({
+    required String journalLabel,
+    required String pictureLabel,
+    required bool journalShowsOriginal,
+  }) async {
+    final next = {
+      'journal': journalLabel.trim(),
+      'picture': pictureLabel.trim(),
+      'journalSource': journalShowsOriginal ? 'original' : 'ai',
+    };
+    final ok = await _store.write(_settingsKey, jsonEncode(next));
+    if (ok) {
+      _settings = next;
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  Map<String, Object?> _readSettings() {
+    try {
+      final raw = _store.read(_settingsKey);
+      if (raw == null || raw.isEmpty) return {};
+      return (jsonDecode(raw) as Map).cast<String, Object?>();
+    } catch (e) {
+      debugPrint('다이어리 설정을 읽지 못했어요: $e');
+      return {};
+    }
+  }
+
+  /// 날짜(기록)마다 하나인 일지 사진. 이 기기에만 있고 서버로 보내지 않는다.
+  Uint8List? photoFor(String recordId) {
+    final raw = _store.read('$_photoPrefix$recordId');
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      return base64Decode(raw);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// 사진을 바꾸거나(bytes) 뺀다(null). 하루 한 장이라 새 사진은 이전 사진을 대신한다.
+  Future<bool> setPhoto(String recordId, Uint8List? bytes) async {
+    final ok = await _store.write(
+      '$_photoPrefix$recordId',
+      bytes == null ? '' : base64Encode(bytes),
+    );
+    if (ok) notifyListeners();
+    return ok;
+  }
 
   /// 날짜가 빠른 것부터. 기록하지 않은 날은 페이지가 없다.
   List<DailyRecord> get records => List.unmodifiable(
@@ -105,7 +178,8 @@ class Library extends ChangeNotifier {
   Future<bool> save(DailyRecord record) {
     final duplicateDate = _records.any(
       (current) =>
-          current.id != record.id && dateKey(current.date) == dateKey(record.date),
+          current.id != record.id &&
+          dateKey(current.date) == dateKey(record.date),
     );
     if (duplicateDate) return Future.value(false);
 
@@ -116,8 +190,10 @@ class Library extends ChangeNotifier {
     ]);
   }
 
+  /// 기록을 지운다. 그 기록에만 붙어 있던 사진도 함께 지운다.
   Future<bool> delete(String id) async {
     _textHidden.remove(id);
+    if (photoFor(id) != null) await _store.write('$_photoPrefix$id', '');
     return _replaceRecords([
       for (final r in _records)
         if (r.id != id) r,
@@ -140,6 +216,11 @@ class Library extends ChangeNotifier {
 
   /// 저장한 페이지와 보관 중인 대화를 모두 지운다.
   Future<bool> deleteEverything() async {
+    for (final record in _records) {
+      if (photoFor(record.id) != null) {
+        await _store.write('$_photoPrefix${record.id}', '');
+      }
+    }
     final drafts = await _replaceDrafts([]);
     final records = await _replaceRecords([]);
     _textHidden = {};
