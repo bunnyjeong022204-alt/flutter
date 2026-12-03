@@ -270,3 +270,10 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
   - Backend smoke: 61 PASS, with new checks for café, school and restaurant.
   - Sample renders were checked by eye; the temporary render test was deleted.
 - Not committed or pushed.
+
+## 2026-12-03 17:08 KST — Claude Code
+
+- Files: backend/mock_story.py, backend/tests/smoke_test.py, docs/FEATURE_CATALOG.md.
+- User request: "가족" now counts as several people. `people_count` returns at least 3 including the speaker, or more if more companions are named (capped at 4). Example: "가족이랑 식당에 갔어" → 3 people. Previously it counted as 1.
+- Validation: backend smoke test 63 PASS (new: 가족 → 3; 가족 + 엄마·아빠·동생 → 4).
+- Not committed or pushed.

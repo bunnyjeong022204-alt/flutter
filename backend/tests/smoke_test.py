@@ -115,6 +115,8 @@ try:
         ("친구랑 카페에서 이야기했어", "cafe", "stand", ["person", "person"]),
         ("학교 교실에서 수업을 들었어", "school", "stand", ["person"]),
         ("엄마랑 식당에 갔어", "restaurant", "stand", ["person", "person"]),
+        ("가족이랑 식당에 갔어", "restaurant", "stand", ["person", "person", "person"]),
+        ("가족과 엄마 아빠 동생이랑 바다에 갔어", "sea", "stand", ["person"] * 4),
     ]:
         import providers
         sc = providers.MockProvider().scene([{"role": "user", "content": said}])["scene"]

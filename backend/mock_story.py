@@ -203,6 +203,9 @@ def people_count(text):
         # "친구 두 명"은 나를 더하고, "둘이서"는 나를 포함한 수다.
         return min(n if explicit.group(1) else n + 1, MAX_PEOPLE)
     companions = {m.group(0) for m in re.finditer(COMPANION, text)} - {"사람", "가족"}
+    # "가족"은 여러 명이다. 나를 포함해 적어도 셋으로 그린다(함께 말한 사람이 더 많으면 그 수).
+    if re.search(r"가족", text):
+        return min(max(3, 1 + len(companions)), MAX_PEOPLE)
     if re.search(r"(친구|동료|선배|후배)들", text):
         return min(1 + max(2, len(companions)), MAX_PEOPLE)
     return min(1 + len(companions), MAX_PEOPLE) if companions or re.search(COMPANION, text) else 1
