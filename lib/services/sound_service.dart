@@ -23,12 +23,13 @@ class AssetSoundPlayer implements SoundPlayer {
   Future<void> dispose() async => _player?.dispose();
 }
 
-/// 소리는 기본으로 꺼져 있고, 사용자가 켠 뒤에만 난다.
+/// 효과음은 기본으로 켜져 있다(사용자 결정, 2026-12-03). 켜고 끄는 아이콘은 화면에서 숨겼지만
+/// [toggle]은 남겨 둔다.
 class SoundController extends ChangeNotifier {
-  SoundController(this._player);
+  SoundController(this._player, [this._enabled = true]);
 
   final SoundPlayer _player;
-  bool _enabled = false;
+  bool _enabled;
 
   bool get enabled => _enabled;
 

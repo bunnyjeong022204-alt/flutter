@@ -26,8 +26,8 @@ class DiarySettingsScreen extends StatefulWidget {
       '브라우저의 사이트 데이터를 지우면 함께 사라질 수 있어요.';
   static const sendingNote =
       '사진은 밖으로 보내지 않아요(그림 참고 사진도 이 기기에서만 읽어요). '
-      '대화 글은 답장과 페이지를 만들 때 이 앱의 서버로 보내지만, 서버에서 유료 AI를 '
-      '따로 켜지 않는 한 외부 AI로는 보내지 않아요. '
+      '대화 글은 답장과 페이지를 만들 때 이 앱의 서버로 보내요. 서버는 무료 임시 응답만 쓰고 '
+      '외부 AI로는 보내지 않아요. '
       '음성 입력을 쓰면 Chrome이 목소리를 Google로 보내 글로 바꿔요.';
 
   final Library library;

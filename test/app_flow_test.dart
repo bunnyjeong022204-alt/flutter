@@ -209,17 +209,18 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('효과음')), findsNothing);
     expect(find.bySemanticsLabel(GateScreen.booksLabel), findsOneWidget);
 
+    // 효과음 단추는 숨겼지만 효과음은 기본으로 켜져 있다.
     await answer(tester);
-    expect(sound.plays, 0);
+    expect(sound.plays, greaterThan(0));
   });
 
-  testWidgets('대화창에도 효과음 단추가 없고 효과음은 나지 않는다', (tester) async {
+  testWidgets('대화창에도 효과음 단추가 없고, 효과음은 기본으로 난다', (tester) async {
     await launch(tester);
     await answer(tester);
     expect(find.bySemanticsLabel(RegExp('효과음')), findsNothing);
 
+    expect(sound.plays, greaterThan(0));
     await hangUp(tester);
-    expect(sound.plays, 0);
   });
 
   testWidgets('대문을 여러 번 눌러도 한 번만 들어간다', (tester) async {
@@ -632,10 +633,7 @@ void main() {
     await settle(tester);
 
     await press(tester, StoryPreviewScreen.saveLabel);
-    expect(
-      find.text(StoryPreviewScreen.appendQuestion(today)),
-      findsOneWidget,
-    );
+    expect(find.text(StoryPreviewScreen.appendQuestion(today)), findsOneWidget);
     expect(
       StoryPreviewScreen.appendQuestion(DateTime(2026, 12, 3)),
       '이 날짜에는 이미 기록이 있어요. 2026년 12월 3일 기록에 이어서 추가할까요?',
@@ -669,10 +667,7 @@ void main() {
     expect(after.page.title, '아침 이야기');
     expect(after.page.scene.toJson(), before.page.scene.toJson());
     expect(library.photoFor(after.id), [1, 2, 3]);
-    expect(
-      after.page.body,
-      '${before.page.body}$appendSeparator저녁에는 산책을 했다.',
-    );
+    expect(after.page.body, '${before.page.body}$appendSeparator저녁에는 산책을 했다.');
     expect(after.originalText, endsWith('저녁 이야기예요'));
     expect(library.drafts, isEmpty);
     expect(find.text(StoryPreviewScreen.appendedNotice), findsOneWidget);

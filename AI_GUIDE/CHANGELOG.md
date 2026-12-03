@@ -241,3 +241,14 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
   - The sound toggle widget was deleted, so sound cannot be turned on from the UI. The capability is kept and is off by default.
   - The 설정 sending note still mentions "유료 AI를 따로 켜지 않는 한" although the runtime has no paid path.
 - Validation: `git diff --check` passed. Every feature row has exactly one status.
+
+## 2026-12-03 16:13 KST — Claude Code
+
+- Files: lib/services/sound_service.dart, lib/features/books/diary_settings_screen.dart, test/app_flow_test.dart, AI_GUIDE/PROJECT_RULES.md, diary_and_picture_book_prd.md, docs/HANDOFF_FOR_NEXT_AI.md, docs/FEATURE_CATALOG.md.
+- User decisions applied:
+  - Sound effects are ON by default; this was off before. The icon stays hidden and `toggle()` is kept. The connection sound plays when the gate opens and when the call connects.
+  - Read-aloud stays as it is: only the reply to a message sent by voice is read. PRD 5.1 and the rules now say so.
+  - There is no paid-AI path. The 설정 sending note no longer says "유료 AI를 따로 켜지 않는 한". It now says the server uses only the free mock and does not send to external AI.
+- FEATURE_CATALOG updated: 효과음 and 답장 읽어 주기 are 구현됨; the 저장 안내 gap is closed; turning sound off from the UI is 미정.
+- Validation: `flutter analyze` clean; `flutter test` 111 passed (the sound tests now expect sound to play).
+- Not committed or pushed.
