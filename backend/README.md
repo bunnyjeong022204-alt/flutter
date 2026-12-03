@@ -21,17 +21,16 @@
    ```
    python app.py
    ```
-6. 브라우저에서 **http://127.0.0.1:8000/app/** (Flutter 앱, 먼저 빌드해야 해요)을 열어요. `/`는 처음 만든 HTML 시안이에요.
+6. 브라우저에서 **http://127.0.0.1:8000/** 을 열어요. 정원 대문으로 시작하는 Flutter 앱(`/app/`)으로 열려요(먼저 빌드해야 해요).
 
 ## 구조
 
 | 파일 | 역할 |
 |---|---|
-| `app.py` | 서버. `GET /`(HTML 시안), `GET /app/`(Flutter 빌드), `GET /api/health`, `POST /api/chat`, `/api/page`, `/api/scene` |
+| `app.py` | 서버. `GET /`(앱으로 이동), `GET /app/`(Flutter 빌드), `GET /api/health`, `POST /api/chat`, `/api/page`, `/api/scene` |
 | `providers.py` | Mock / Claude / OpenAI 연결과 결과 형식 확인. 새 AI를 붙이려면 여기에 클래스를 추가해요 |
 | `prompts.py` | 대화·글·장면 프롬프트, 장면 도안 목록, 위기 신호 처리 |
 | `mock_story.py` | 키가 없을 때의 임시 글·장면 |
-| `web/index.html` | 처음 만든 HTML 시안. 전화기 인트로의 기준 구현이에요 |
 | `tests/smoke_test.py` | `python tests/smoke_test.py` 로 서버를 자동 점검해요 (키 없이 실행 가능) |
 
 ## API

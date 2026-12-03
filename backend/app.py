@@ -27,7 +27,7 @@ from starlette.applications import Starlette  # noqa: E402
 from starlette.concurrency import run_in_threadpool  # noqa: E402
 from starlette.middleware import Middleware  # noqa: E402
 from starlette.middleware.cors import CORSMiddleware  # noqa: E402
-from starlette.responses import FileResponse, JSONResponse  # noqa: E402
+from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse  # noqa: E402
 from starlette.routing import Mount, Route  # noqa: E402
 from starlette.staticfiles import StaticFiles  # noqa: E402
 
@@ -83,8 +83,18 @@ def validate(payload, last_must_be_user=True, limit=MAX_MESSAGES):
     return clean, None
 
 
+_NOT_BUILT = """<!doctype html><meta charset="utf-8"><title>Night Call</title>
+<body style="font-family:sans-serif;max-width:32rem;margin:4rem auto;line-height:1.6">
+<p>앱이 아직 빌드되지 않았어요. 프로젝트 폴더에서 아래 명령을 실행한 뒤 다시 열어 주세요.</p>
+<pre>flutter build web --base-href /app/</pre></body>"""
+
+
 async def index(request):
-    return FileResponse(HERE / "web" / "index.html")
+    """첫 화면은 정원 대문으로 시작하는 Flutter 앱이다."""
+    if (FLUTTER_WEB / "index.html").is_file():
+        return RedirectResponse("/app/", status_code=307)
+    return HTMLResponse(_NOT_BUILT, status_code=503)
+
 
 
 # `flutter build web --base-href /app/` 결과물. 있으면 /app/ 에서 함께 내려준다.

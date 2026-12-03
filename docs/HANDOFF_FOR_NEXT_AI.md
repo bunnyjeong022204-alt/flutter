@@ -4,22 +4,20 @@ The product spec is `../diary_and_picture_book_prd.md`. Run and folder notes are
 
 ## Rules from the user
 - Never decide product choices alone. Show options and let the user pick.
-- The phone intro is final. Do not change its images, motion or timing (`lib/features/intro/`).
-- Call screen text uses 에이투지체 only. Everything outside the call uses 느좋체.
-- The picture book has two picture styles (yarn art and cross-stitch). Both stay.
+- The phone intro was dropped. The app starts on a closed garden gate. Do not bring the phone back.
+- Conversation screen text uses 에이투지체 only. Everything outside it uses 느좋체.
+- The picture book has two picture styles (yarn art and cross-stitch). Both stay. Do not edit `lib/features/stitch/cross_stitch.dart` without asking.
+- Pictures follow the diary: event first, then the named place, then the people (front-facing, with the feeling the user named). Default is a realistic everyday scene; the fairy-tale look is only for 몽환적.
+- Keep the README section `임시 결정` as is.
 
 ## Current flow (Flutter, `lib/`)
-1. Intro: ringing rotary phone, tap to answer. "내 책" button bottom left.
-2. Voice screen: earpiece icon, 통화 중 + timer, 끊기. After 2 s a "채팅으로 할래요" button appears. No real voice yet.
-3. Chat: a figure on a misty hill; words rise above the head like smoke. User text in color, AI text in translucent grey.
-4. Hang up → today's page: AI title, body and scene, picture stitched in on a two-page spread; edit, redraw, save.
-5. My Books: two thick floating books; tap to riffle open. Diary spread and picture book spread (text on/off, edits shared by both books).
+1. Gate: a photographed wrought-iron garden gate. Tap to swing it open into the garden. "내 책" button bottom left.
+2. Garden conversation: one screen. A figure on a misty hill, words rising above the head. Text input with a crocheted mic toggle (UI state only, no speech yet) and a crocheted balloon send button.
+3. Hang up → today's page: title, body and scene stitched on a two-page spread; edit, redraw (A2UI decorate panel), save.
+4. My Books: two real diary photos (brown leather = diary book, pink heart-lock = picture book). Tap to open; pages turn like a real book (button or swipe).
 
 ## Backend (`backend/`)
-Python server: `/api/chat`, `/api/page`, `/api/scene`. Without an API key it runs in labelled mock mode. Every request carries a `session_id`; replies for an old call are discarded.
-
-## HTML prototype (`backend/web/index.html`)
-The intro there is the original reference. The screens after answering are being refreshed to match the app.
+Python server: `/` redirects to the app at `/app/`; `/api/chat`, `/api/page`, `/api/scene`. Without an API key it runs in labelled mock mode. Every request carries a `session_id`; replies for an old call are discarded. Chat keeps the call's first exchanges plus recent turns. Final scenes are logged without the diary text.
 
 ## References
 `docs/reference/` holds the user's visual references.

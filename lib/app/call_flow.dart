@@ -15,7 +15,6 @@ import 'theme/colors.dart';
 import 'theme/typography.dart';
 
 /// 정원 대문 → 정원 안의 대화 → 오늘의 페이지 → 내 책. 화면 전환과 함께 쓰는 알림.
-/// (전화기 인트로 `features/intro/` 는 지우지 않고 남겨 두었다.)
 class CallFlow extends StatefulWidget {
   const CallFlow({
     super.key,

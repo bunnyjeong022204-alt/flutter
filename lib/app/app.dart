@@ -40,7 +40,7 @@ class _NightCallAppState extends State<NightCallApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: '전화 받기',
+      title: '하루를 수놓아 완성하는 두 권의 책',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,

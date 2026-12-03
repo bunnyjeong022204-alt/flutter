@@ -143,6 +143,23 @@ try:
 finally:
     p.terminate()
 
+# 1-0) 첫 화면은 정원 대문 앱이다. 예전 전화기 시안은 지웠다.
+import http.client
+p = start(18107, {})
+try:
+    con = http.client.HTTPConnection("127.0.0.1", 18107, timeout=5)
+    con.request("GET", "/"); r = con.getresponse(); r.read()
+    built = (ROOT.parent / "build" / "web" / "index.html").is_file()
+    if built:
+        check("root opens the garden app", r.status == 307 and r.getheader("location") == "/app/")
+    else:
+        check("root explains the app is not built", r.status == 503)
+    con.request("GET", "/prototype"); r = con.getresponse(); r.read()
+    check("old phone prototype is gone", r.status == 404)
+    con.close()
+finally:
+    p.terminate()
+
 # 1-1) 다시 그리기 꾸미기 선택 (요청 제한을 피해 서버를 따로 띄운다)
 p = start(18104, {})
 try:

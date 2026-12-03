@@ -27,9 +27,6 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/phone/telephone_body.webp
-    - assets/phone/telephone_handset.webp
-    - assets/phone/telephone_cord.webp
     - assets/textures/
     - assets/sounds/
     - assets/icons/
