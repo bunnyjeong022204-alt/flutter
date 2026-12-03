@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:night_call/features/decorate/decor_choices.dart';
 import 'package:night_call/features/decorate/decor_panel.dart';
 import 'package:night_call/app/app.dart';
-import 'package:night_call/app/call_flow.dart';
 import 'package:night_call/app/theme/typography.dart';
 import 'package:night_call/features/books/my_books_screen.dart';
 import 'package:night_call/features/call/call_controller.dart';
@@ -14,11 +13,11 @@ import 'package:night_call/features/call/rising_words.dart';
 import 'package:night_call/features/garden/garden_gate.dart';
 import 'package:night_call/features/garden/gate_screen.dart';
 import 'package:night_call/features/preview/story_preview_screen.dart';
+import 'package:night_call/models/story.dart';
 import 'package:night_call/services/library.dart';
 import 'package:night_call/services/voice_service.dart';
 import 'package:night_call/widgets/dial_send_button.dart';
 import 'package:night_call/widgets/mic_button.dart';
-import 'package:night_call/widgets/sound_toggle.dart';
 
 import 'support/fakes.dart';
 
@@ -202,37 +201,29 @@ void main() {
     expect(mic.center.dy, closeTo(field.center.dy, 1));
   });
 
-  testWidgets('첫 화면은 닫힌 정원 대문이고 소리는 꺼져 있다', (tester) async {
+  testWidgets('첫 화면은 닫힌 정원 대문이고 효과음 단추가 없다', (tester) async {
     await launch(tester);
 
     expect(find.byType(GardenGate), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
-    expect(find.bySemanticsLabel(SoundToggle.onLabel), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('효과음')), findsNothing);
     expect(find.bySemanticsLabel(GateScreen.booksLabel), findsOneWidget);
 
     await answer(tester);
     expect(sound.plays, 0);
   });
 
-  testWidgets('소리를 켠 뒤에는 켤 때, 받을 때, 끊을 때 난다', (tester) async {
+  testWidgets('대화창에도 효과음 단추가 없고 효과음은 나지 않는다', (tester) async {
     await launch(tester);
-    await tester.tap(find.bySemanticsLabel(SoundToggle.onLabel));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(sound.plays, 1);
-    expect(find.text(CallFlow.soundOnNotice), findsOneWidget);
-    expect(find.byType(TextField), findsNothing);
-
     await answer(tester);
-    expect(sound.plays, 2);
+    expect(find.bySemanticsLabel(RegExp('효과음')), findsNothing);
 
     await hangUp(tester);
-    expect(sound.plays, 3);
+    expect(sound.plays, 0);
   });
 
   testWidgets('대문을 여러 번 눌러도 한 번만 들어간다', (tester) async {
     await launch(tester);
-    await tester.tap(find.bySemanticsLabel(SoundToggle.onLabel));
     final gate = find.bySemanticsLabel(GateScreen.gateLabel);
     await tester.tap(gate);
     await tester.pump(const Duration(milliseconds: 100));
@@ -240,7 +231,6 @@ void main() {
     await tester.pump(GateScreen.enterDuration);
     await tester.pump(const Duration(milliseconds: 700));
 
-    expect(sound.plays, 2);
     expect(find.byType(CallScreen), findsOneWidget);
   });
 
@@ -358,7 +348,6 @@ void main() {
   testWidgets('통화 화면의 글자는 모두 에이투지체다', (tester) async {
     ai.mock = true;
     await launch(tester);
-    await tester.tap(find.bySemanticsLabel(SoundToggle.onLabel));
     await answer(tester);
     await send(tester, '발표를 했어요');
 
@@ -634,18 +623,93 @@ void main() {
     expect(library.drafts.single.page!.body, '비가 오는 길이었다.');
   });
 
-  testWidgets('같은 날짜에는 기록을 하나만 두고, 이어 적는 곳을 알려 준다', (tester) async {
+  testWidgets('같은 날짜에 저장하면 먼저 묻고, 취소하면 아무것도 바꾸지 않는다', (tester) async {
     final today = DateUtils.dateOnly(DateTime.now());
     await library.save(record(date: today, title: '아침 이야기'));
+    final before = library.records.single;
     await talkAndHangUp(tester, '저녁 이야기예요');
     ai.page(title: '저녁 이야기');
     await settle(tester);
 
     await press(tester, StoryPreviewScreen.saveLabel);
-    expect(find.textContaining('이미 기록이 있어요'), findsOneWidget);
-    expect(library.records.single.page.title, '아침 이야기');
-    // 초안은 지우지 않아 다른 날짜로 옮겨 저장할 수 있다.
+    expect(
+      find.text(StoryPreviewScreen.appendQuestion(today)),
+      findsOneWidget,
+    );
+    expect(
+      StoryPreviewScreen.appendQuestion(DateTime(2026, 12, 3)),
+      '이 날짜에는 이미 기록이 있어요. 2026년 12월 3일 기록에 이어서 추가할까요?',
+    );
+    await press(tester, '취소');
+
+    final after = library.records.single;
+    expect(after.toJson(), before.toJson());
+    // 초안은 지우지 않아 다른 날짜로 옮기거나 다시 추가할 수 있다.
     expect(library.drafts, isNotEmpty);
+    expect(find.text(StoryPreviewScreen.saveLabel), findsOneWidget);
+  });
+
+  testWidgets('추가하기를 누르면 같은 날짜의 기존 기록 뒤에 잇는다', (tester) async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    await library.save(record(date: today, title: '아침 이야기'));
+    final before = library.records.single;
+    await library.setPhoto(before.id, Uint8List.fromList([1, 2, 3]));
+    await talkAndHangUp(tester, '저녁 이야기예요');
+    ai.page(title: '저녁 이야기', body: '저녁에는 산책을 했다.');
+    await settle(tester);
+
+    await press(tester, StoryPreviewScreen.saveLabel);
+    await press(tester, StoryPreviewScreen.appendLabel);
+
+    final after = library.records.single;
+    expect(after.id, before.id);
+    expect(after.date, before.date);
+    expect(after.firstSavedAt, before.firstSavedAt);
+    // 사용자가 정한 제목과 그림, 사진은 그대로다.
+    expect(after.page.title, '아침 이야기');
+    expect(after.page.scene.toJson(), before.page.scene.toJson());
+    expect(library.photoFor(after.id), [1, 2, 3]);
+    expect(
+      after.page.body,
+      '${before.page.body}$appendSeparator저녁에는 산책을 했다.',
+    );
+    expect(after.originalText, endsWith('저녁 이야기예요'));
+    expect(library.drafts, isEmpty);
+    expect(find.text(StoryPreviewScreen.appendedNotice), findsOneWidget);
+  });
+
+  testWidgets('이어 붙인 본문이 너무 길면 저장하지 않고 알려 준다', (tester) async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    await library.save(
+      record(date: today, title: '아침 이야기', body: '가' * (maxBodyLength - 5)),
+    );
+    final before = library.records.single.toJson();
+    await talkAndHangUp(tester, '저녁 이야기예요');
+    ai.page(body: '저녁에는 산책을 했다.');
+    await settle(tester);
+
+    await press(tester, StoryPreviewScreen.saveLabel);
+    await press(tester, StoryPreviewScreen.appendLabel);
+
+    expect(find.text(StoryPreviewScreen.appendTooLong), findsOneWidget);
+    expect(library.records.single.toJson(), before);
+    expect(library.drafts, isNotEmpty);
+  });
+
+  testWidgets('제목을 비워 저장하면 글을 잃지 않고 기본 제목을 쓴다', (tester) async {
+    await talkAndHangUp(tester, '카페에 갔어요');
+    ai.page(title: '');
+    await settle(tester);
+    expect(
+      tester.widget<TextField>(find.byType(TextField).first).controller!.text,
+      defaultTitle,
+    );
+
+    await tester.enterText(find.byType(TextField).first, '  ');
+    await press(tester, StoryPreviewScreen.saveLabel);
+
+    expect(library.records.single.page.title, defaultTitle);
+    expect(library.records.single.page.body, '친구와 카페에서 한참 웃었다.');
   });
 
   testWidgets('저장에 실패하면 글을 남기고 알려 준다', (tester) async {
@@ -708,6 +772,19 @@ void main() {
     expect(library.records.single.page.title, '산책');
     expect(library.drafts, isEmpty);
     expect(find.byType(MyBooksScreen), findsOneWidget);
+  });
+
+  testWidgets('다이어리에서 새 기록을 시작하면 바로 대화창으로 간다', (tester) async {
+    await launch(tester);
+    await tester.tap(find.bySemanticsLabel(GateScreen.booksLabel));
+    await settle(tester);
+
+    await press(tester, MyBooksScreen.startLabel);
+
+    expect(find.byType(MyBooksScreen), findsNothing);
+    expect(find.byType(CallScreen), findsOneWidget);
+    expect(find.byType(Composer), findsWidgets);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('버리면 통화 내용도 지운다', (tester) async {

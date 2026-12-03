@@ -5,6 +5,8 @@ import 'dart:ui' as ui;
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/theme/typography.dart';
+
 import '../../app/theme/colors.dart';
 import '../../models/story.dart';
 import '../../services/library.dart';
@@ -585,106 +587,109 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
   @override
   Widget build(BuildContext context) {
     final drawing = _tool != _Tool.photo;
-    return BookScaffold(
-      title: JournalEditorScreen.title,
-      backLabel: '취소',
-      onBack: _cancel,
-      action: IconButton(
-        tooltip: JournalEditorScreen.undoLabel,
-        onPressed: _undo.isEmpty ? null : _undoLast,
-        icon: const Icon(Icons.undo_rounded),
-        color: NCColors.cocoaBrown,
-      ),
-      child: Column(
-        children: [
-          Expanded(
-            child: SingleChildScrollView(
-              physics: drawing ? const NeverScrollableScrollPhysics() : null,
-              padding: const EdgeInsets.fromLTRB(
-                BookScaffold.edge,
-                8,
-                BookScaffold.edge,
-                16,
-              ),
-              child: LayoutBuilder(
-                builder: (context, box) {
-                  final width = box.maxWidth;
-                  final sheet = JournalSheet(
-                    date: koreanDate(widget.record.date),
-                    title: _title,
-                    text: _text,
-                    layout: _layout,
-                    photo: _photo,
-                    liveStroke: _live,
-                    photoOverlay: _photo == null ? null : _photoHandles,
-                  );
-                  if (!drawing) return sheet;
-                  return GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onPanStart: (d) => _startStroke(d.localPosition, width),
-                    onPanUpdate: (d) => _extendStroke(d.localPosition, width),
-                    onPanEnd: (_) => _endStroke(),
-                    onPanCancel: _endStroke,
-                    child: MouseRegion(
-                      cursor: SystemMouseCursors.precise,
-                      child: sheet,
-                    ),
-                  );
-                },
+    // 다이어리의 일지·그림과 같이 에이투지체로 쓴다.
+    return A2zScope(
+      child: BookScaffold(
+        title: JournalEditorScreen.title,
+        backLabel: '취소',
+        onBack: _cancel,
+        action: IconButton(
+          tooltip: JournalEditorScreen.undoLabel,
+          onPressed: _undo.isEmpty ? null : _undoLast,
+          icon: const Icon(Icons.undo_rounded),
+          color: NCColors.cocoaBrown,
+        ),
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                physics: drawing ? const NeverScrollableScrollPhysics() : null,
+                padding: const EdgeInsets.fromLTRB(
+                  BookScaffold.edge,
+                  8,
+                  BookScaffold.edge,
+                  16,
+                ),
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final width = box.maxWidth;
+                    final sheet = JournalSheet(
+                      date: koreanDate(widget.record.date),
+                      title: _title,
+                      text: _text,
+                      layout: _layout,
+                      photo: _photo,
+                      liveStroke: _live,
+                      photoOverlay: _photo == null ? null : _photoHandles,
+                    );
+                    if (!drawing) return sheet;
+                    return GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onPanStart: (d) => _startStroke(d.localPosition, width),
+                      onPanUpdate: (d) => _extendStroke(d.localPosition, width),
+                      onPanEnd: (_) => _endStroke(),
+                      onPanCancel: _endStroke,
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.precise,
+                        child: sheet,
+                      ),
+                    );
+                  },
+                ),
               ),
             ),
-          ),
-          SafeArea(
-            top: false,
-            child: Container(
-              margin: const EdgeInsets.fromLTRB(
-                BookScaffold.edge,
-                0,
-                BookScaffold.edge,
-                10,
-              ),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: NCColors.cream,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: NCColors.botEdge),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(height: 44, child: Center(child: _options())),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      _toolButton(_Tool.photo, Icons.photo_outlined, '사진'),
-                      _toolButton(_Tool.pen, Icons.edit_outlined, '글씨'),
-                      _toolButton(
-                        _Tool.highlighter,
-                        Icons.border_color_outlined,
-                        '형광펜',
-                      ),
-                      _toolButton(
-                        _Tool.eraser,
-                        Icons.cleaning_services_outlined,
-                        '지우개',
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      onPressed: _saving ? null : _save,
-                      child: Text(
-                        _saving ? '저장 중…' : JournalEditorScreen.saveLabel,
+            SafeArea(
+              top: false,
+              child: Container(
+                margin: const EdgeInsets.fromLTRB(
+                  BookScaffold.edge,
+                  0,
+                  BookScaffold.edge,
+                  10,
+                ),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: NCColors.cream,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: NCColors.botEdge),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(height: 44, child: Center(child: _options())),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        _toolButton(_Tool.photo, Icons.photo_outlined, '사진'),
+                        _toolButton(_Tool.pen, Icons.edit_outlined, '글씨'),
+                        _toolButton(
+                          _Tool.highlighter,
+                          Icons.border_color_outlined,
+                          '형광펜',
+                        ),
+                        _toolButton(
+                          _Tool.eraser,
+                          Icons.cleaning_services_outlined,
+                          '지우개',
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: _saving ? null : _save,
+                        child: Text(
+                          _saving ? '저장 중…' : JournalEditorScreen.saveLabel,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

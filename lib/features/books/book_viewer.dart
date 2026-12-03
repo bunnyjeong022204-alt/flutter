@@ -24,7 +24,7 @@ class BookViewer extends StatefulWidget {
 
   static const previousLabel = '이전 페이지';
   static const nextLabel = '다음 페이지';
-  static const emptyText = '아직 빈 책이에요. 전화를 받고 이야기를 저장하면 첫 장면이 수놓여요.';
+  static const emptyText = '아직 기록이 없어요. 대화를 마치고 오늘의 페이지를 저장하면 첫 기록이 담겨요.';
 
   /// 한 장이 넘어가는 시간.
   static const turnDuration = Duration(milliseconds: 520);

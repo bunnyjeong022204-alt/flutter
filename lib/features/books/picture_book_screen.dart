@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/theme/typography.dart';
 import '../../models/story.dart';
 import '../../services/ai_service.dart';
 import '../../services/library.dart';
@@ -27,85 +28,91 @@ class PictureBookScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BookViewer(
-      library: library,
-      kind: BookKind.pictures,
-      pageBuilder: (pageContext, record, number, total) {
-        final showText = library.showTextFor(record.id);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(koreanDate(record.date), style: NCBookText.small),
-                ),
-                // 쪽수는 아래 넘김 단추 사이에 한 번만 보인다.
-                // 글은 숨길 뿐 지우지 않는다. 이 페이지만 바뀐다.
-                MergeSemantics(
-                  child: Row(
-                    children: [
-                      const Text(textToggleLabel, style: NCBookText.small),
-                      Switch(
-                        value: showText,
-                        onChanged: (value) =>
-                            library.setShowText(record.id, value),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            PictureSpread(
-              scene: record.page.scene,
-              seed: record.page.seed,
-              style: record.page.style,
-              showText: showText,
-              title: record.page.title,
-              body: record.page.body,
-              label: showText
-                  ? '${record.page.title} ${record.page.style.label} 그림'
-                  : '${record.page.style.label} 그림',
-            ),
-            const SizedBox(height: 6),
-            Center(
-              child: StyleSwitch(
-                value: record.page.style,
-                onChanged: (style) => setPageStyle(
-                  context,
-                  library: library,
-                  recordId: record.id,
-                  style: style,
-                ),
-              ),
-            ),
-            if (showText)
-              Wrap(
-                alignment: WrapAlignment.center,
+    // 일지·그림 화면의 글자는 에이투지체로 쓴다.
+    return A2zScope(
+      child: BookViewer(
+        library: library,
+        kind: BookKind.pictures,
+        pageBuilder: (pageContext, record, number, total) {
+          final showText = library.showTextFor(record.id);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
                 children: [
-                  TextButton(
-                    onPressed: () => editRecord(
-                      context,
-                      library: library,
-                      aiService: aiService,
-                      recordId: record.id,
+                  Expanded(
+                    child: Text(
+                      koreanDate(record.date),
+                      style: NCBookText.small,
                     ),
-                    child: const Text(editLabel),
                   ),
-                  TextButton(
-                    onPressed: () => redrawRecord(
-                      context,
-                      library: library,
-                      aiService: aiService,
-                      recordId: record.id,
+                  // 쪽수는 아래 넘김 단추 사이에 한 번만 보인다.
+                  // 글은 숨길 뿐 지우지 않는다. 이 페이지만 바뀐다.
+                  MergeSemantics(
+                    child: Row(
+                      children: [
+                        const Text(textToggleLabel, style: NCBookText.small),
+                        Switch(
+                          value: showText,
+                          onChanged: (value) =>
+                              library.setShowText(record.id, value),
+                        ),
+                      ],
                     ),
-                    child: const Text(redrawLabel),
                   ),
                 ],
               ),
-          ],
-        );
-      },
+              PictureSpread(
+                scene: record.page.scene,
+                seed: record.page.seed,
+                style: record.page.style,
+                showText: showText,
+                title: record.page.title,
+                body: record.page.body,
+                label: showText
+                    ? '${record.page.title} ${record.page.style.label} 그림'
+                    : '${record.page.style.label} 그림',
+              ),
+              const SizedBox(height: 6),
+              Center(
+                child: StyleSwitch(
+                  value: record.page.style,
+                  onChanged: (style) => setPageStyle(
+                    context,
+                    library: library,
+                    recordId: record.id,
+                    style: style,
+                  ),
+                ),
+              ),
+              if (showText)
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  children: [
+                    TextButton(
+                      onPressed: () => editRecord(
+                        context,
+                        library: library,
+                        aiService: aiService,
+                        recordId: record.id,
+                      ),
+                      child: const Text(editLabel),
+                    ),
+                    TextButton(
+                      onPressed: () => redrawRecord(
+                        context,
+                        library: library,
+                        aiService: aiService,
+                        recordId: record.id,
+                      ),
+                      child: const Text(redrawLabel),
+                    ),
+                  ],
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
 }

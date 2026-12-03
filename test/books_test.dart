@@ -2,8 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:night_call/features/decorate/decor_panel.dart';
 import 'package:night_call/app/app.dart';
+import 'package:night_call/app/theme/typography.dart';
 import 'package:night_call/features/books/book_viewer.dart';
 import 'package:night_call/features/books/diary_book_screen.dart';
+import 'package:night_call/features/books/diary_settings_screen.dart';
 import 'package:night_call/features/books/edit_page_screen.dart';
 import 'package:night_call/features/books/my_books_screen.dart';
 import 'package:night_call/features/books/page_actions.dart';
@@ -344,13 +346,44 @@ void main() {
     expect(find.textContaining('1쪽'), findsNWidgets(2));
   });
 
-  testWidgets('모든 기록을 지울 수 있다', (tester) async {
+  testWidgets('일지와 그림의 글자는 에이투지체다', (tester) async {
+    Set<String?> fonts(Type screen) => {
+      for (final text in tester.widgetList<RichText>(
+        find.descendant(of: find.byType(screen), matching: find.byType(RichText)),
+      ))
+        text.text.style?.fontFamily,
+    }..remove('MaterialIcons');
+
     await openBooks(tester);
-    await press(tester, MyBooksScreen.deleteAllLabel);
-    await tester.tap(find.text('모두 삭제'));
+    await openBook(tester, '일지');
+    expect(fonts(DiaryBookScreen), {NCFonts.chat});
+    await tester.tap(find.byTooltip('다이어리로'));
     await settle(tester);
 
+    await openBook(tester, '그림');
+    expect(fonts(PictureBookScreen), {NCFonts.chat});
+  });
+
+  testWidgets('모든 기록을 지울 수 있다', (tester) async {
+    await openBooks(tester);
+    await tester.tap(find.byTooltip(DiarySettingsScreen.title));
+    await settle(tester);
+    expect(find.text(DiarySettingsScreen.storageNote), findsOneWidget);
+
+    // 확인 창에서 취소하면 아무것도 지우지 않는다.
+    await press(tester, DiarySettingsScreen.deleteAllLabel);
+    await tester.tap(find.text('취소'));
+    await settle(tester);
+    expect(Library(store).records, isNotEmpty);
+
+    await press(tester, DiarySettingsScreen.deleteAllLabel);
+    expect(find.text(DiarySettingsScreen.deleteAllQuestion), findsOneWidget);
+    await tester.tap(find.text(DiarySettingsScreen.deleteAllAction));
+    await settle(tester);
     expect(Library(store).records, isEmpty);
+
+    await tester.tap(find.byTooltip('다이어리로'));
+    await settle(tester);
     expect(find.textContaining('0쪽'), findsNWidgets(2));
   });
 

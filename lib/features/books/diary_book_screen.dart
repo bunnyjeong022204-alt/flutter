@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/theme/typography.dart';
 import '../../models/story.dart';
 import '../../services/ai_service.dart';
 import '../../services/library.dart';
@@ -29,7 +30,7 @@ class DiaryBookScreen extends StatelessWidget {
     final ok = await confirmAction(
       context,
       message:
-          '「${record.page.title}」 기록을 지울까요? 글과 그림, 대화, 사진이 일지와 그림에서 모두 사라져요.',
+          '「${record.page.title}」 기록을 지울까요? 글과 그림, 대화, 사진이 일지와 그림에서 모두 사라지고 되돌릴 수 없어요.',
       action: '삭제',
     );
     if (!ok) return;
@@ -41,55 +42,58 @@ class DiaryBookScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BookViewer(
-      library: library,
-      kind: BookKind.diary,
-      pageBuilder: (pageContext, record, number, total) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // 설정에 따라 사용자의 원문 또는 AI 정리글을 보여 준다. 글은 사진 둘레를 피해 흐른다.
-          JournalSheet(
-            date: koreanDate(record.date),
-            title: library.journalShowsOriginal ? null : record.page.title,
-            text: library.journalShowsOriginal
-                ? record.originalText
-                : record.page.body,
-            layout: record.journal,
-            photo: library.photoFor(record.id),
-            number: number,
-          ),
-          const SizedBox(height: 6),
-          const SizedBox(height: 4),
-          // 조작 단추는 책과 같은 가운데선에 둔다.
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              TextButton(
-                onPressed: () => editRecord(
-                  context,
-                  library: library,
-                  aiService: aiService,
-                  recordId: record.id,
-                ),
-                child: const Text(editLabel),
-              ),
-              TextButton(
-                onPressed: () => Navigator.push<bool>(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        JournalEditorScreen(library: library, record: record),
+    // 일지·그림 화면의 글자는 에이투지체로 쓴다.
+    return A2zScope(
+      child: BookViewer(
+        library: library,
+        kind: BookKind.diary,
+        pageBuilder: (pageContext, record, number, total) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // 설정에 따라 사용자의 원문 또는 AI 정리글을 보여 준다. 글은 사진 둘레를 피해 흐른다.
+            JournalSheet(
+              date: koreanDate(record.date),
+              title: library.journalShowsOriginal ? null : record.page.title,
+              text: library.journalShowsOriginal
+                  ? record.originalText
+                  : record.page.body,
+              layout: record.journal,
+              photo: library.photoFor(record.id),
+              number: number,
+            ),
+            const SizedBox(height: 6),
+            const SizedBox(height: 4),
+            // 조작 단추는 책과 같은 가운데선에 둔다.
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                TextButton(
+                  onPressed: () => editRecord(
+                    context,
+                    library: library,
+                    aiService: aiService,
+                    recordId: record.id,
                   ),
+                  child: const Text(editLabel),
                 ),
-                child: const Text(decorateLabel),
-              ),
-              TextButton(
-                onPressed: () => _delete(context, record),
-                child: const Text(deleteLabel),
-              ),
-            ],
-          ),
-        ],
+                TextButton(
+                  onPressed: () => Navigator.push<bool>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          JournalEditorScreen(library: library, record: record),
+                    ),
+                  ),
+                  child: const Text(decorateLabel),
+                ),
+                TextButton(
+                  onPressed: () => _delete(context, record),
+                  child: const Text(deleteLabel),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

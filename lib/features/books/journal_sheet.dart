@@ -127,7 +127,7 @@ class JournalSheet extends StatelessWidget {
                     child: Text(
                       date,
                       style: TextStyle(
-                        fontFamily: NCFonts.ui,
+                        fontFamily: NCFonts.chat,
                         fontSize: 0.032 * w,
                         color: NCColors.mutedInk,
                       ),
@@ -161,7 +161,7 @@ class JournalSheet extends StatelessWidget {
                       child: Text(
                         '— $number —',
                         style: TextStyle(
-                          fontFamily: NCFonts.ui,
+                          fontFamily: NCFonts.chat,
                           fontSize: 0.028 * w,
                           color: NCColors.mutedInk,
                         ),
@@ -261,7 +261,7 @@ class _Flow {
   ) {
     final size = JournalSheet.fontSize * width;
     final body = TextStyle(
-      fontFamily: NCFonts.ui,
+      fontFamily: NCFonts.chat,
       fontSize: size,
       height: 1.2,
       color: const Color(0xFF2A2522),

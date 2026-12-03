@@ -42,11 +42,14 @@ class _EditPageScreenState extends State<EditPageScreen> {
   }
 
   Future<void> _save() async {
-    final title = _title.text.trim();
+    // 사용자가 쓴 제목은 그대로 둔다. 비워 두었을 때만 기본 제목을 쓴다.
+    final title = _title.text.trim().isEmpty
+        ? defaultTitle
+        : _title.text.trim();
     final body = _body.text.trim();
     final addition = _addition.text.trim();
-    if (title.isEmpty || body.isEmpty) {
-      showNotice(context, '제목과 본문을 모두 적어 주세요.');
+    if (body.isEmpty) {
+      showNotice(context, '본문을 적어 주세요.');
       return;
     }
     final updatedBody = addition.isEmpty ? body : '$body\n\n$addition';

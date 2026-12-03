@@ -28,7 +28,7 @@ List<Stitch> composeScene(
 class _Scene {
   _Scene(this.scene, this.y, this.silhouette)
     : objects = scene.objects,
-      people = math.min(3, scene.objects.where((o) => o == 'person').length);
+      people = math.min(4, scene.objects.where((o) => o == 'person').length);
 
   final SceneSpec scene;
   final Yarn y;
@@ -68,30 +68,48 @@ class _Scene {
   /// 풀밭과 나무가 있는 곳(공원). 그 밖의 현실 장면은 도시의 포장된 바닥이다.
   bool get green => scene.background == 'park';
 
+  /// 방·연습실 안. 하늘과 거리 대신 벽과 바닥을 그린다.
+  bool get interior => const {'room', 'studio'}.contains(scene.background);
+
+  /// 장소를 말하지 않은 장면. 지어낸 건물 없이 하늘과 땅만 둔다.
+  bool get plain => scene.background == 'plain' && !dreamy;
+
+  String get pose => scene.pose;
+
+  /// 참고 사진의 대표 색. 주인공의 옷과 실내 벽에 입힌다.
+  Color? get tint => scene.tint == null ? null : Color(scene.tint!);
+
+  /// 인물 발끝의 높이. 인물이 그림의 주인공으로 크게 서도록 아래쪽에 둔다.
+  static const _feet = 748.0;
+
   List<Stitch> compose() {
     if (vehicle) {
       _vehicle();
       return y.stitches;
     }
-    _sky();
-    _clouds();
-    if (sea) {
-      _sea();
-    } else if (!silhouette && (dreamy || green)) {
-      _farHills();
-    }
-    _landmark();
-    if (!silhouette) _nearGround();
-    if (!sea && (dreamy || green)) _path();
-    if (dreamy || green) {
-      _leftTrees();
-      _bigTree();
+    if (interior) {
+      _interior();
+    } else {
+      _sky();
+      _clouds();
+      if (sea) {
+        _sea();
+      } else if (!silhouette && (dreamy || green)) {
+        _farHills();
+      }
+      _landmark();
+      if (!silhouette) _nearGround();
+      if (!sea && (dreamy || green)) _path();
+      if (dreamy || green) {
+        _leftTrees();
+        _bigTree();
+      }
     }
     _middle();
     _figures();
     _foreground();
     _floating();
-    _weatherFx();
+    if (!interior) _weatherFx();
     return y.stitches;
   }
 
@@ -274,12 +292,20 @@ class _Scene {
       y.contour(_below(top), top, Wool.sand, width: 9);
       return;
     }
+    if (plain) {
+      // 장소를 모를 때: 건물 없이 완만한 풀밭 하나.
+      double ground(double x) => 560 + math.sin(x / 260 + phase) * 10;
+      y.contour(_below(ground), ground, Wool.meadow, width: 9, ripple: 2);
+      return;
+    }
     if (!dreamy && !green) {
       // 도시의 포장된 바닥과 연석
       double floor(double x) => 548 + math.sin(x / 300 + phase) * 4;
       y.contour(_below(floor), floor, _pavement, width: 9, ripple: 1);
       y.cord(
-        smooth([for (var x = 0.0; x <= 1200; x += 100) Offset(x, floor(x) + 3)]),
+        smooth([
+          for (var x = 0.0; x <= 1200; x += 100) Offset(x, floor(x) + 3),
+        ]),
         _pavement[2],
         6,
       );
@@ -329,23 +355,17 @@ class _Scene {
         dreamy ? _village() : _city();
       case 'cafe':
         y.place(const Offset(330, 470), 1.1, _cafe);
-      case 'room':
-        y.place(
-          const Offset(320, 470),
-          1.25,
-          () => house(y, 190, 120, Wool.roofGold, lit: true),
-        );
       case 'office':
         y.place(const Offset(320, 460), 1, _offices);
       case 'school':
         y.place(const Offset(320, 470), 1, _school);
       case 'park':
+      case 'room':
+      case 'studio':
         break;
       default:
-        if (!dreamy) {
-          _city();
-          return;
-        }
+        // 장소를 말하지 않았으면 빌딩 거리를 지어내지 않는다.
+        if (!dreamy) return;
         _cliff(const Offset(300, 410), 230);
         y.place(const Offset(300, 418), 0.92, _castle);
     }
@@ -413,10 +433,26 @@ class _Scene {
   // ── 버스·지하철 안 ──
 
   static const _ceiling = [Color(0xFFF1EEE6), Color(0xFFE7E3D9)];
-  static const _wall = [Color(0xFFE4E0D3), Color(0xFFDAD5C7), Color(0xFFEDE9DF)];
-  static const _floor = [Color(0xFF9C948A), Color(0xFF8E867C), Color(0xFFA9A196)];
-  static const _metal = [Color(0xFFC9CCD0), Color(0xFFB4B8BD), Color(0xFFE0E2E5)];
-  static const _busSeat = [Color(0xFF5F7FA8), Color(0xFF4F6E96), Color(0xFF7090B8)];
+  static const _wall = [
+    Color(0xFFE4E0D3),
+    Color(0xFFDAD5C7),
+    Color(0xFFEDE9DF),
+  ];
+  static const _floor = [
+    Color(0xFF9C948A),
+    Color(0xFF8E867C),
+    Color(0xFFA9A196),
+  ];
+  static const _metal = [
+    Color(0xFFC9CCD0),
+    Color(0xFFB4B8BD),
+    Color(0xFFE0E2E5),
+  ];
+  static const _busSeat = [
+    Color(0xFF5F7FA8),
+    Color(0xFF4F6E96),
+    Color(0xFF7090B8),
+  ];
   static const _subwaySeat = [
     Color(0xFF7FA37A),
     Color(0xFF6C9069),
@@ -450,14 +486,23 @@ class _Scene {
       );
     }
     // 창문과 바깥 풍경
-    const panes = [(40.0, 290.0), (320.0, 570.0), (630.0, 880.0), (910.0, 1160.0)];
+    const panes = [
+      (40.0, 290.0),
+      (320.0, 570.0),
+      (630.0, 880.0),
+      (910.0, 1160.0),
+    ];
     for (final (left, right) in panes) {
       _window(Rect.fromLTRB(left, _windowTop, right, _windowBottom));
     }
     if (!bus) {
       // 지하철 노선도 띠
       y.fill(box(330, 128, 870, 152, 4), const [Wool.cream], width: 5);
-      y.cord(smooth(const [Offset(350, 140), Offset(850, 140)]), Wool.youngLeaf[0], 5);
+      y.cord(
+        smooth(const [Offset(350, 140), Offset(850, 140)]),
+        Wool.youngLeaf[0],
+        5,
+      );
       for (var x = 360.0; x <= 840; x += 60) {
         y.knot(Offset(x, 140), 5, Wool.white);
       }
@@ -465,20 +510,27 @@ class _Scene {
     // 좌석
     final seat = bus ? _busSeat : _subwaySeat;
     // 자수 도안에서는 좌석을 윤곽으로만 놓는다.
-    void part(Path shape, List<Color> colors, {bool shadow = false}) => silhouette
+    void part(Path shape, List<Color> colors, {bool shadow = false}) =>
+        silhouette
         ? y.cord(shape, colors[1], 6)
         : y.fill(shape, colors, width: 6, shadow: shadow, edge: colors[1]);
     if (bus) {
       for (final x in const [40.0, 210.0, 380.0, 640.0, 810.0, 980.0]) {
         part(box(x, 405, x + 150, 505, 16), seat, shadow: true);
         part(box(x - 6, 495, x + 156, 532, 10), seat);
-        part(box(x + 10, 532, x + 140, 598, 4), const [Color(0xFF6E6A70), Color(0xFF5E5A60)]);
+        part(box(x + 10, 532, x + 140, 598, 4), const [
+          Color(0xFF6E6A70),
+          Color(0xFF5E5A60),
+        ]);
       }
     } else {
       for (final (l, r) in const [(30.0, 570.0), (630.0, 1170.0)]) {
         part(box(l, 410, r, 500, 12), seat, shadow: true);
         part(box(l - 6, 495, r + 6, 532, 10), seat);
-        part(box(l + 10, 532, r - 10, 598, 4), const [Color(0xFF8A8C90), Color(0xFF7A7C80)]);
+        part(box(l + 10, 532, r - 10, 598, 4), const [
+          Color(0xFF8A8C90),
+          Color(0xFF7A7C80),
+        ]);
       }
     }
     // 손잡이 봉과 손잡이
@@ -1044,19 +1096,25 @@ class _Scene {
   }
 
   void _middle() {
-    if (has('house')) {
+    // 주인공이 오른쪽 가운데에 크게 서므로 집·나무는 왼쪽 쪽에 둔다.
+    if (has('house') && !interior) {
       y.place(
-        const Offset(700, 560),
-        0.6,
+        const Offset(300, 560),
+        0.75,
         () => house(y, 150, 110, Wool.roofRose),
       );
     }
-    if (has('tree')) y.place(const Offset(640, 600), 0.85, () => roundTree(y));
-    if (has('bed')) y.place(const Offset(1040, 615), 0.9, () => bed(y));
+    if (has('tree') && !interior) {
+      y.place(const Offset(470, 600), 1.1, () => roundTree(y));
+    }
+    // 누워 있으면 침대는 인물과 함께 크게 그린다.
+    if (has('bed') && pose != 'lie') {
+      y.place(const Offset(330, 700), 1.6, () => bed(y));
+    }
     for (final (name, at) in [
-      ('bus', const Offset(420, 700)),
-      ('car', const Offset(430, 706)),
-      ('bicycle', const Offset(470, 710)),
+      ('bus', const Offset(330, 720)),
+      ('car', const Offset(340, 726)),
+      ('bicycle', const Offset(420, 740)),
     ]) {
       if (has(name)) {
         y.place(at, 1, switch (name) {
@@ -1068,17 +1126,34 @@ class _Scene {
     }
   }
 
+  /// 인물이 그림의 주인공이다. 크게, 오른쪽 쪽 가운데에 세우고, 말한 수만큼 그린다.
   void _figures() {
-    final xs = switch (people) {
-      1 => [880.0],
-      2 => [820.0, 940.0],
-      3 => [770.0, 880.0, 990.0],
-      _ => <double>[],
+    final n = people;
+    final scale = switch (n) {
+      <= 2 => 2.3,
+      3 => 1.95,
+      _ => 1.5,
     };
-    // 얼굴과 표정이 보이게 앞모습으로 서고, 둘 이상이면 서로를 바라본다.
-    const scale = 1.08;
-    for (var i = 0; i < xs.length; i++) {
+    final k = scale / 1.08;
+    final dance = pose == 'dance';
+    final lying = pose == 'lie';
+    var spacing = (dance ? 140.0 : 100.0) * scale;
+    if (n > 1) spacing = math.min(spacing, 540 / (n - 1));
+    const center = 880.0;
+    final xs = [
+      for (var i = 0; i < n; i++) center + (i - (n - 1) / 2) * spacing,
+    ];
+    final coat = tint == null
+        ? null
+        : [tint!, darken(tint!, 0.14), lighten(tint!, 0.14)];
+
+    if (lying && n > 0) {
+      _lyingInBed(scale, coat);
+    }
+    for (var i = lying ? 1 : 0; i < xs.length; i++) {
       final variant = y.random.nextInt(80);
+      // 누운 사람 곁의 다른 사람은 침대 왼쪽에 선다.
+      final x = lying ? 600 - i * spacing * 0.8 : xs[i];
       final turn = xs.length == 1
           ? 0.0
           : i == 0
@@ -1087,38 +1162,54 @@ class _Scene {
           ? -1.0
           : 0.0;
       y.place(
-        Offset(xs[i], _ground + 20),
+        Offset(x, _feet),
         scale,
-        () => personFront(y, variant, expression: scene.expression, turn: turn),
+        rotate: dance ? (i.isEven ? -0.07 : 0.07) : 0,
+        () => personFront(
+          y,
+          variant,
+          expression: scene.expression,
+          sitting: pose == 'sit',
+          dance: dance,
+          turn: turn,
+          coatColors: i == 0 ? coat : null,
+        ),
       );
     }
-    if (has('umbrella')) {
-      final center = xs.isEmpty ? 880.0 : (xs.first + xs.last) / 2;
-      final width = xs.isEmpty ? 200.0 : (xs.last - xs.first) + 230;
-      y.place(Offset(center, _ground - 60), 1, () => umbrella(y, width, 260));
+    if (has('umbrella') && !interior) {
+      final mid = xs.isEmpty ? center : (xs.first + xs.last) / 2;
+      final width = xs.isEmpty ? 200.0 : (xs.last - xs.first) / k + 230;
+      y.place(Offset(mid, _feet - 80 * k), k, () => umbrella(y, width, 260));
     }
 
-    // 동물은 사람 곁 풀밭에
-    final spots = [
-      const Offset(690, 604),
-      const Offset(1070, 606),
-      const Offset(615, 612),
-      const Offset(1130, 616),
-    ];
+    // 동물은 말한 수만큼 인물 양옆 바닥에. 사람과 비슷한 비율로 크게.
+    final left = lying ? 600.0 : (xs.isEmpty ? center : xs.first) - 70 * scale;
+    final right = lying ? 1200.0 : (xs.isEmpty ? center : xs.last) + 70 * scale;
+    final spots = <Offset>[
+      for (var j = 0; j < 4; j++) ...[
+        Offset(left - 60 - j * 150, _feet + 8),
+        if (!lying) Offset(right + 60 + j * 150, _feet + 8),
+      ],
+    ].where((at) => at.dx > 90 && at.dx < 1110).toList();
     var spot = 0;
     for (final name in objects) {
       if (!_animals.contains(name) || spot >= spots.length) continue;
       final at = spots[spot++];
-      final flip = at.dx > 880;
+      final flip = at.dx > center;
       final variant = y.random.nextInt(6);
-      y.place(at, name == 'deer' ? 0.9 : 1, flip: flip, switch (name) {
-        'cat' => () => cat(y, variant),
-        'dog' => () => dog(y, variant),
-        'rabbit' => () => rabbit(y, variant),
-        _ => () => deer(y, variant),
-      });
+      y.place(
+        at,
+        (name == 'deer' ? 0.9 : 1) * k * 0.95,
+        flip: flip,
+        switch (name) {
+          'cat' => () => cat(y, variant),
+          'dog' => () => dog(y, variant),
+          'rabbit' => () => rabbit(y, variant),
+          _ => () => deer(y, variant),
+        },
+      );
     }
-    if (has('bird')) y.place(const Offset(700, 150), 1.3, () => bluebird(y, 1));
+    if (has('bird')) y.place(const Offset(690, 150), 1.3, () => bluebird(y, 1));
 
     // 소풍 담요 위의 물건들
     final items = [
@@ -1127,11 +1218,15 @@ class _Scene {
     ].take(4).toList();
     if (items.isEmpty) return;
     // 몽환적이거나 공원이면 소풍 담요 위에, 아니면 사람들 손 높이에 든다.
-    final picnic = dreamy || green;
+    final picnic = (dreamy || green) && !lying;
     if (picnic) {
       final blanket = Path()
         ..addOval(
-          Rect.fromCenter(center: const Offset(880, 622), width: 330, height: 60),
+          Rect.fromCenter(
+            center: const Offset(880, 772),
+            width: 430,
+            height: 52,
+          ),
         );
       y.fill(
         blanket,
@@ -1142,17 +1237,21 @@ class _Scene {
         edge: Wool.rose,
       );
     }
+    final standing = [
+      for (var i = lying ? 1 : 0; i < xs.length; i++)
+        lying ? 600 - i * spacing * 0.8 : xs[i],
+    ];
     final hands = [
-      for (final x in xs.isEmpty ? const [880.0] : xs) ...[
-        Offset(x - 41 * scale, _ground + 20 - 70 * scale),
-        Offset(x + 41 * scale, _ground + 20 - 70 * scale),
+      for (final x in standing.isEmpty ? const [880.0] : standing) ...[
+        Offset(x - 41 * scale, _feet - 70 * scale),
+        Offset(x + 41 * scale, _feet - 70 * scale),
       ],
     ];
     for (var i = 0; i < items.length; i++) {
-      final at = picnic
-          ? Offset(880 + (i - (items.length - 1) / 2) * 76, 628)
+      final at = picnic || dance
+          ? Offset(880 + (i - (items.length - 1) / 2) * 96, 774)
           : hands[(i * 2 + 1) % hands.length];
-      y.place(at, picnic ? 0.8 : 0.62, switch (items[i]) {
+      y.place(at, picnic || dance ? 1.0 : 0.62 * k, switch (items[i]) {
         'cup' => () => cup(y),
         'cake' => () => cake(y),
         'food' => () => food(y),
@@ -1165,12 +1264,162 @@ class _Scene {
     }
   }
 
+  /// 침대에 누운 주인공. 머리는 베개 쪽(왼쪽), 이불이 몸을 덮는다.
+  void _lyingInBed(double scale, List<Color>? coat) {
+    const at = Offset(880, _feet);
+    const bedScale = 3.3;
+    // 침대 크기에 맞춰 몸과 이불 위치도 함께 늘린다(2.7 배일 때 맞춘 값).
+    const f = bedScale / 2.7;
+    y.place(at, bedScale, () => bed(y));
+    final variant = y.random.nextInt(80);
+    final body = scale * 0.85;
+    y.place(
+      Offset(at.dx + 200 * f, at.dy - 112 * f),
+      body,
+      rotate: -math.pi / 2,
+      () => personFront(
+        y,
+        variant,
+        expression: scene.expression,
+        coatColors: coat,
+      ),
+    );
+    // 가슴 아래를 덮는 이불
+    y.fill(
+      polygon([
+        Offset(at.dx - 40 * f, at.dy - 160 * f),
+        Offset(at.dx + 205 * f, at.dy - 156 * f),
+        Offset(at.dx + 205 * f, at.dy - 30 * f),
+        Offset(at.dx - 40 * f, at.dy - 36 * f),
+      ]),
+      const [Wool.blush, Wool.rose, Wool.cream],
+      width: 6,
+      angle: 1.1,
+      shadow: true,
+      edge: Wool.berry,
+    );
+  }
+
+  // ── 방·연습실 안 ──
+
+  static const _wood = [
+    Color(0xFFC79A6E),
+    Color(0xFFB9895D),
+    Color(0xFFD4AA80),
+  ];
+  static const _roomWall = [
+    Color(0xFFF1E3D3),
+    Color(0xFFE9D8C5),
+    Color(0xFFF6EBDD),
+  ];
+  static const _studioWall = [
+    Color(0xFFE6E1EA),
+    Color(0xFFDCD6E2),
+    Color(0xFFEFEBF2),
+  ];
+  static const _mirror = [
+    Color(0xFFD5E2E8),
+    Color(0xFFC6D7E0),
+    Color(0xFFE3ECEF),
+  ];
+
+  void _interior() {
+    final studio = scene.background == 'studio';
+    final tinted = tint;
+    final wall = tinted == null
+        ? (studio ? _studioWall : _roomWall)
+        : [lighten(tinted, 0.72), lighten(tinted, 0.64), lighten(tinted, 0.8)];
+    const floorTop = 560.0;
+    if (!silhouette) {
+      y.fill(
+        Path()..addRect(const Rect.fromLTWH(0, 0, 1200, floorTop + 4)),
+        wall,
+        width: 10,
+        angle: math.pi / 2,
+        wave: 2,
+      );
+      y.fill(
+        Path()..addRect(const Rect.fromLTWH(0, floorTop, 1200, 240)),
+        _wood,
+        width: 8,
+        angle: 0.02,
+      );
+      for (var v = floorTop + 40; v < 800; v += 46) {
+        y.cord(
+          smooth([Offset(0, v), Offset(1200, v + 4)]),
+          darken(_wood[1], 0.12),
+          3,
+        );
+      }
+    }
+    if (studio) {
+      // 연습실: 벽 가득한 거울과 손잡이 봉(바).
+      for (var x = 60.0; x < 1140; x += 270) {
+        y.fill(
+          box(x, 90, x + 250, floorTop - 20, 3),
+          _mirror,
+          width: 7,
+          angle: math.pi / 2,
+          shadow: true,
+          edge: Wool.stone[1],
+        );
+        y.cord(
+          smooth([Offset(x + 40, 140), Offset(x + 110, 220)]),
+          Wool.white,
+          4,
+        );
+      }
+      y.cord(
+        smooth(const [Offset(20, 400), Offset(1180, 400)]),
+        Wool.trunk[1],
+        10,
+      );
+      for (var x = 90.0; x < 1180; x += 270) {
+        y.cord(smooth([Offset(x, 400), Offset(x, 430)]), Wool.trunk[3], 6);
+      }
+      return;
+    }
+    // 방: 왼쪽 쪽의 창문과 커튼, 작은 액자.
+    final pane = night
+        ? Wool.nightSky
+        : grey
+        ? Wool.greySky
+        : Wool.sky;
+    y.fill(box(120, 110, 420, 390, 4), pane, width: 8, angle: 0.06);
+    if (night) _orb(const Offset(330, 190), 34, Wool.moon);
+    for (final rect in [
+      const Rect.fromLTRB(112, 102, 428, 112),
+      const Rect.fromLTRB(112, 388, 428, 398),
+      const Rect.fromLTRB(265, 110, 275, 390),
+    ]) {
+      y.fill(Path()..addRect(rect), Wool.birch, width: 5);
+    }
+    for (final side in const [-1.0, 1.0]) {
+      final x = side < 0 ? 96.0 : 444.0;
+      y.ribbon(
+        smooth([Offset(x, 96), Offset(x + 10 * side, 260), Offset(x, 420)]),
+        (t) => 26 + t * 8,
+        const [Wool.blush, Wool.rose, Wool.cream],
+        width: 6,
+      );
+    }
+    y.fill(
+      box(500, 170, 580, 260, 3),
+      const [Wool.cream, Wool.white],
+      width: 5,
+      shadow: true,
+      edge: Wool.trunk[1],
+    );
+  }
+
   // ── 앞쪽 꽃과 떠다니는 것 ──
 
   void _foreground() {
     // 장미 덤불과 가장자리 꽃은 몽환적일 때만. 일기에 나온 꽃은 언제나 그린다.
     if (!dreamy) {
-      if (has('flower')) y.place(const Offset(1100, 700), 1, () => flowers(y));
+      if (has('flower')) {
+        y.place(const Offset(1120, 770), 1.1, () => flowers(y));
+      }
       return;
     }
     // 왼쪽 아래 꽃 덤불
@@ -1194,7 +1443,7 @@ class _Scene {
         y.flower(at, y.between(20, 26), y.pick(Wool.flowers), Wool.butter);
       }
     }
-    if (has('flower')) y.place(const Offset(1100, 700), 1, () => flowers(y));
+    if (has('flower')) y.place(const Offset(1120, 770), 1.1, () => flowers(y));
     // 오른쪽 아래 가장자리의 작은 꽃
     for (var i = 0; i < 5; i++) {
       y.rosette(
@@ -1210,7 +1459,8 @@ class _Scene {
       for (final name in objects)
         if (const {'heart', 'note', 'balloon'}.contains(name)) name,
     ];
-    const spots = [Offset(690, 330), Offset(560, 250), Offset(760, 290)];
+    // 크게 선 인물의 머리 위 빈 하늘에 띄운다.
+    const spots = [Offset(700, 140), Offset(1090, 150), Offset(900, 80)];
     for (var i = 0; i < floaters.length && i < spots.length; i++) {
       y.place(spots[i], 0.9, switch (floaters[i]) {
         'heart' => () => heart(y),

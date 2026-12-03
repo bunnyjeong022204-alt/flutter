@@ -10,6 +10,7 @@ import '../../app/theme/colors.dart';
 import '../../models/story.dart';
 import '../../widgets/open_book.dart';
 import '../../widgets/paper_page.dart';
+import 'photo_mood.dart';
 
 /// 꾸미기 패널이 쓸 수 있는 A2UI 컴포넌트의 전부.
 ///
@@ -262,10 +263,13 @@ class DecorHost extends InheritedWidget {
 
 /// 고른 사진. 이 기기 안에서만 쓰고 서버로 보내지 않는다.
 class DecorPhoto {
-  const DecorPhoto({required this.name, required this.bytes});
+  const DecorPhoto({required this.name, required this.bytes, this.mood});
 
   final String name;
   final Uint8List bytes;
+
+  /// 사진에서 읽은 색감과 밝기. 읽지 못했으면 null 이고 그림에 반영하지 않는다.
+  final PhotoMood? mood;
 }
 
 /// 미리보기 자리의 상태.

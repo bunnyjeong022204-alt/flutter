@@ -11,7 +11,7 @@ PLACES = {"city": "도시 일상", "flowers": "꽃밭", "rainy_garden": "비 오
 PALETTES = {"pastel": "파스텔", "warm": "따뜻한 색", "vivid": "선명한 색", "muted": "차분한 색"}
 EXTRAS = {"butterfly": "나비", "star": "별", "flower": "꽃", "house": "작은 집"}
 MAX_TEXT = 200
-MAX_OBJECTS = 5
+MAX_OBJECTS = 8
 
 # 공원·정원 배경은 일기나 요청에 나올 때만 쓴다. 그 밖에는 도시의 일상 공간을 쓴다.
 _GARDEN_WORDS = re.compile(r"공원|정원|꽃밭|숲|산책로")
@@ -100,7 +100,7 @@ def apply_decor(scene, decor, text):
     if place == "city":
         said = " ".join((text, decor["event"], decor["wish"]))
         if background == "park" and not _GARDEN_WORDS.search(said):
-            background = "street"
+            background = "plain"
     elif place == "flowers":
         background, added = "park", ["flower"]
     elif place == "rainy_garden":

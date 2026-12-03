@@ -86,9 +86,64 @@ void main() {
     expect(old.expression, 'calm');
     expect(old.dreamy, isFalse);
     expect(
-      SceneSpec.fromJson({...scene.toJson(), 'expression': 'angry'}).expression,
+      SceneSpec.fromJson({...scene.toJson(), 'expression': 'furious'})
+          .expression,
       'calm',
     );
+  });
+
+  test('서버와 같은 표정·자세 이름을 쓰고, 자세는 저장된다', () {
+    expect(SceneSpec.expressions, pythonNames('EXPRESSIONS'));
+    expect(SceneSpec.poses, pythonNames('POSES'));
+    const lying = SceneSpec(
+      description: '',
+      background: 'room',
+      weather: 'clear',
+      objects: ['person', 'bed'],
+      pose: 'lie',
+      expression: 'sleepy',
+    );
+    final back = SceneSpec.fromJson(lying.toJson());
+    expect(back.pose, 'lie');
+    expect(back.expression, 'sleepy');
+    expect(
+      SceneSpec.fromJson({...lying.toJson(), 'pose': 'fly'}).pose,
+      'stand',
+    );
+  });
+
+  test('말한 수만큼 사람과 동물을 그린다', () {
+    int count(List<String> things) =>
+        composeScene(spec('park', 'clear', things), 1).length;
+    expect(
+      count(['person', 'dog', 'dog']),
+      greaterThan(count(['person', 'dog'])),
+    );
+    expect(
+      count(['person', 'person', 'person', 'person']),
+      greaterThan(count(['person', 'person', 'person'])),
+    );
+  });
+
+  test('모든 자세와 표정을 방·연습실·바깥에서 그린다', () {
+    for (final background in ['room', 'studio', 'plain', 'park', 'cafe']) {
+      for (final pose in SceneSpec.poses) {
+        for (final expression in SceneSpec.expressions) {
+          final scene = SceneSpec(
+            description: '',
+            background: background,
+            weather: 'night',
+            objects: const ['person', 'person', 'dog', 'cat', 'bed', 'cup'],
+            pose: pose,
+            expression: expression,
+            tint: 0xFF3366AA,
+          );
+          expect(composeScene(scene, 2), isNotEmpty);
+          bounds(scene, 2);
+          expect(composeScene(scene, 2, silhouette: true), isNotEmpty);
+        }
+      }
+    }
   });
 
   test('몽환적이면 같은 장면에 연출만 더해진다', () {

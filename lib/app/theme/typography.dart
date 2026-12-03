@@ -53,3 +53,27 @@ abstract final class NCText {
     color: NCColors.mutedInk,
   );
 }
+
+/// 이 아래 화면의 글자를 모두 에이투지체로 바꾼다(다이어리의 일지·그림).
+class A2zScope extends StatelessWidget {
+  const A2zScope({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(
+        textTheme: theme.textTheme.apply(fontFamily: NCFonts.chat),
+        primaryTextTheme: theme.primaryTextTheme.apply(
+          fontFamily: NCFonts.chat,
+        ),
+      ),
+      child: DefaultTextStyle.merge(
+        style: const TextStyle(fontFamily: NCFonts.chat),
+        child: child,
+      ),
+    );
+  }
+}

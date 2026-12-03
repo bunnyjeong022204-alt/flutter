@@ -57,6 +57,7 @@ class Yarn {
     double scale,
     void Function() draw, {
     bool flip = false,
+    double rotate = 0,
   }) {
     final start = stitches.length;
     draw();
@@ -66,6 +67,7 @@ class Yarn {
         canvas
           ..save()
           ..translate(at.dx, at.dy)
+          ..rotate(rotate)
           ..scale(flip ? -scale : scale, scale);
         stitch(canvas);
         canvas.restore();

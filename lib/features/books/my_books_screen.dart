@@ -17,24 +17,32 @@ class MyBooksScreen extends StatelessWidget {
     super.key,
     required this.library,
     required this.aiService,
+    this.onStartRecord,
   });
 
   static const screenTitle = '다이어리';
   static const resumeLabel = '이어서 만들기';
   static const discardLabel = '버리기';
-  static const deleteAllLabel = '모든 기록 삭제';
-  static const privacyNote =
-      '글, 그림, 대화는 이 기기에만 저장하며 암호화하지 않아요. '
-      '답장과 페이지를 만들 때는 대화 내용이 서버를 거쳐 외부 AI 모델로 보내질 수 있어요.';
+  static const startLabel = '새 기록 시작';
   static const notPersistentNote = '이 환경에서는 저장할 수 없어서, 앱을 닫으면 사라져요.';
 
   final Library library;
   final AiService aiService;
 
-  static Route<void> route(Library library, AiService aiService) =>
-      MaterialPageRoute(
-        builder: (_) => MyBooksScreen(library: library, aiService: aiService),
-      );
+  /// 다이어리에서 바로 새 대화를 시작한다. 없으면 단추를 보이지 않는다.
+  final VoidCallback? onStartRecord;
+
+  static Route<void> route(
+    Library library,
+    AiService aiService, {
+    VoidCallback? onStartRecord,
+  }) => MaterialPageRoute(
+    builder: (_) => MyBooksScreen(
+      library: library,
+      aiService: aiService,
+      onStartRecord: onStartRecord,
+    ),
+  );
 
   /// 책을 펼친다. 책을 닫고 돌아올 때 끝난다.
   Future<void> _open(BuildContext context, BookKind kind) {
@@ -66,29 +74,16 @@ class MyBooksScreen extends StatelessWidget {
           library: library,
           draft: draft,
           onLeave: () => Navigator.pop(preview),
-          onSaved: () {
+          onSaved: (notice) {
             Navigator.pop(preview);
-            showNotice(context, savedNotice);
+            showNotice(context, notice);
           },
         ),
       ),
     );
   }
 
-  static const savedNotice = '저장했어요. 일지와 그림에 담겼어요.';
-
-  Future<void> _deleteAll(BuildContext context) async {
-    final ok = await confirmAction(
-      context,
-      message: '저장한 페이지와 보관 중인 대화를 모두 지울까요? 되돌릴 수 없어요.',
-      action: '모두 삭제',
-    );
-    if (!ok) return;
-    final deleted = await library.deleteEverything();
-    if (context.mounted) {
-      showNotice(context, deleted ? '모두 지웠어요.' : '지우지 못했어요.');
-    }
-  }
+  static const savedNotice = StoryPreviewScreen.savedNotice;
 
   @override
   Widget build(BuildContext context) {
@@ -149,26 +144,27 @@ class MyBooksScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (onStartRecord case final start?) ...[
+                  Center(
+                    child: FilledButton.icon(
+                      onPressed: start,
+                      icon: const Icon(Icons.edit_note_rounded, size: 20),
+                      label: const Text(startLabel),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                ],
                 // 만들다 만 페이지는 두 권 아래에 둔다. 많아져도 책이 밀려나지 않는다.
                 if (drafts.isNotEmpty) ...[
                   for (final draft in drafts) _buildDraft(context, draft),
                   const SizedBox(height: 12),
                 ],
-                const Text(privacyNote, style: NCBookText.small),
+                // 저장 방식 안내와 모든 기록 삭제는 설정에 있다.
                 if (!library.persistent)
                   Text(
                     notPersistentNote,
                     style: NCBookText.small.copyWith(
                       color: NCColors.cherryBurgundy,
-                    ),
-                  ),
-                const SizedBox(height: 8),
-                if (records.isNotEmpty || library.drafts.isNotEmpty)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      onPressed: () => _deleteAll(context),
-                      child: const Text(deleteAllLabel),
                     ),
                   ),
               ],

@@ -11,6 +11,7 @@ import '../../services/ai_service.dart';
 import 'decor_catalog.dart';
 import 'decor_choices.dart';
 import 'decor_panel.dart';
+import 'photo_mood.dart';
 
 /// 사진 한 장을 고른다. 고르지 않으면 null.
 typedef PhotoPicker = Future<DecorPhoto?> Function();
@@ -35,7 +36,13 @@ PhotoPicker photoPicker = pickGalleryPhoto;
 Future<DecorPhoto?> pickGalleryPhoto() async {
   final file = await ImagePicker().pickImage(source: ImageSource.gallery);
   if (file == null) return null;
-  return DecorPhoto(name: file.name, bytes: await file.readAsBytes());
+  final bytes = await file.readAsBytes();
+  // 사진은 이 기기 안에서 색감과 밝기만 읽는다. 서버로 보내지 않는다.
+  return DecorPhoto(
+    name: file.name,
+    bytes: bytes,
+    mood: await readPhotoMood(bytes),
+  );
 }
 
 /// 다시 그리기 꾸미기 패널을 연다. 적용하면 새 그림을, 취소하거나 닫으면 null을 돌려준다.
@@ -145,8 +152,12 @@ class _DecorateSheetState extends State<DecorateSheet> {
       _made = null;
     });
     try {
-      final made = await widget.draw(choices);
+      var made = await widget.draw(choices);
       if (!mounted) return;
+      // 고른 참고 사진이 있으면 그 색감과 밝기를 새 그림에 입힌다.
+      if (_photo?.mood case final mood?) {
+        made = GeneratedScene(mood.applyTo(made.scene), isMock: made.isMock);
+      }
       setState(() {
         _made = made;
         _seed++;

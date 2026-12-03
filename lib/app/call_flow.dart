@@ -81,8 +81,21 @@ class _CallFlowState extends State<CallFlow> {
   void _openBooks() {
     Navigator.push<void>(
       context,
-      MyBooksScreen.route(widget.library, widget.aiService),
+      MyBooksScreen.route(
+        widget.library,
+        widget.aiService,
+        onStartRecord: _startFromBooks,
+      ),
     );
+  }
+
+  /// 다이어리에서 새 기록을 시작한다. 위에 쌓인 화면을 닫고 바로 대화창으로 간다.
+  void _startFromBooks() {
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    setState(() {
+      _finished = null;
+      _inCall = true;
+    });
   }
 
   Widget _buildScreen() {
@@ -95,10 +108,10 @@ class _CallFlowState extends State<CallFlow> {
           library: widget.library,
           draft: finished,
           onLeave: () => setState(() => _finished = null),
-          onSaved: () {
+          onSaved: (notice) {
             setState(() => _finished = null);
             _openBooks();
-            showNotice(context, MyBooksScreen.savedNotice);
+            showNotice(context, notice);
           },
         ),
       );

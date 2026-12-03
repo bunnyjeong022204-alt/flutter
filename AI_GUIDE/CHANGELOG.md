@@ -85,3 +85,68 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - Changed: created an editable 11-slide IL FILO portfolio deck covering the product story, approved record rules, product flow, quantitative and qualitative research plans, and second-stage roadmap. Applied the user's scrapbook reference through gingham and stripe patterns, layered paper frames, stitch motifs, and the existing IL FILO palette. Marked sample sizes as proposals and future functions as unimplemented plans.
 - Reason: the user asked Codex to create the slide deck and supplied visual references.
 - Validation: generated the PPTX with PptxGenJS; checked the package contains 11 slides and 11 speaker-note pages; reviewed extracted slide titles/content and ran `git diff --check`. Visual rendering and Flutter checks were not run.
+
+## 2026-12-03 13:38 KST — Claude Code
+
+- Files: backend/mock_story.py, backend/providers.py, backend/tests/smoke_test.py, lib/models/story.dart, lib/features/preview/story_preview_screen.dart, lib/features/books/{edit_page_screen,my_books_screen,book_viewer,diary_book_screen}.dart, lib/features/call/composer.dart, lib/app/call_flow.dart, test/app_flow_test.dart, AI_GUIDE/PROJECT_RULES.md, AI_GUIDE/PRODUCT_TERMS.md, diary_and_picture_book_prd.md.
+- Changed:
+  - Titles: the free mock now builds the title from words the user actually said (person + topic, place + topic, topic, person + place, a named place, or the first short sentence), instead of picking only from the background. When nothing fits it uses “오늘의 이야기”. If a paid model returns an empty title, the same free rule fills it instead of failing. The app also falls back to “오늘의 이야기” when the title is empty or the user clears it (오늘의 페이지 and 글 수정), so the body is never lost. Titles the user typed are never regenerated.
+  - Same-date save: 오늘의 페이지 now asks “이 날짜에는 이미 기록이 있어요. YYYY년 MM월 DD일 기록에 이어서 추가할까요?” with 취소/추가하기. 추가하기 appends the new body to the existing body and the user's new words to `additions` (shown in 내 원문만). The record ID, date, first-saved time, title, picture and photo stay the same. 취소 saves nothing and keeps the draft. If the joined body would exceed 1,500 characters, nothing is saved and a notice asks the user to shorten it.
+  - Unfinished flow: 다이어리 has a 새 기록 시작 button (PRD §4 step 1) that goes straight to the 대화창. Fixed the empty-diary text that still mentioned answering a phone. The 다이어리 privacy note now covers photos, warns that clearing browser site data can delete records (PRD §5.6), and states that conversation text goes to external AI only if paid AI is turned on. The record-delete confirmation now says it cannot be undone. The mock-mode note no longer says “개발용”.
+  - Docs: PROJECT_RULES, PRODUCT_TERMS and PRD §4 and §5.4 now describe the confirm-and-append rule and the title rule. Updated the stale “Current implementation gaps” paragraph. README “임시 결정” not touched.
+- Reason: the user asked for content-fitting titles at 0 KRW, a confirm-then-append flow for same-date saves, and finishing half-done screens within the approved scope.
+- Left for the user: the 그림 다시 만들기 panel still has a “참고 사진 (한 장)” picker that does not affect the picture (it says so on screen). Removing it is a product decision.
+- Validation: `flutter analyze` clean; `flutter test` 105 passed (new: append confirm/cancel, append keeps ID/date/created/title/scene/photo, too-long append, empty title default, start from 다이어리). Backend smoke test 72 PASS with backend/.venv (new title-rule checks). `flutter build web --base-href /app/` succeeded. Browser at localhost:8000: 새 기록 시작 opens the 대화창, and the same-date dialog shows the exact wording. Pressed 취소; the existing record's updatedAt stayed 12:42 and the test draft was discarded. No console errors. The running preview server belongs to another session and was not restarted, so the browser still showed the old title rule; the new titles were verified by the smoke test only.
+- No commit or push.
+
+## 2026-12-03 14:28 KST — Claude Code
+
+- Files: lib/features/decorate/photo_mood.dart (new), lib/features/decorate/{decorate_sheet,decor_catalog,decor_panel}.dart, lib/models/story.dart, lib/features/stitch/stitch_animation.dart, lib/app/theme/typography.dart, lib/features/books/{diary_book_screen,picture_book_screen,journal_sheet,diary_settings_screen,my_books_screen}.dart, lib/widgets/open_book.dart, lib/features/garden/gate_screen.dart, lib/features/call/call_header.dart, lib/widgets/sound_toggle.dart (deleted), test/{app_flow,books,decorate}_test.dart.
+- Changed:
+  - Reference photo in 그림 다시 만들기 now affects the picture at no cost. The photo is read only on this device (decoded at 32 px), and its dominant colour is stored on the scene as `tint` and laid softly over the thread. Its brightness sets the sky (night or cloud) only when the diary gave no weather. Place, people and event are unchanged. The photo itself is never sent to the backend or stored with the record.
+  - Removed the effect-sound icon from the 오프닝 and the 대화창 header. Effects stay off.
+  - 일지 and 그림 screens (including the 일지 sheet text) use A2Z (`A2zScope`). The picture text measurement now uses the font it is drawn with.
+  - 설정 now has 저장과 삭제: a storage notice and 모든 기록 삭제 with a confirmation (취소 / 모두 삭제). Both moved here from 다이어리. The requested sentence “…외부로 전송되지 않아요” was not accurate. Conversation text goes to this app's server, and Chrome speech input sends audio to Google. The notice was rewritten to match: everything is stored only in this browser and not encrypted; photos are never sent; external AI is used only if paid AI is turned on; voice goes to Google.
+- Earlier in this session (13:38 entry): content-based titles, same-date confirm-and-append, 새 기록 시작, stale copy fixes.
+- Validation: `flutter analyze` clean; `flutter test` 108 passed (new: photo tint/weather applied and stored, pixel reading, A2Z in 일지/그림, settings delete-all cancel/confirm, no sound icon). `flutter build web` succeeded. Browser: no sound icon on 오프닝; 설정 shows the notice and the delete button (not pressed); no console errors. Not verified in the browser: picking a real photo (OS file dialog). The 일지 font is covered by tests only, because the pane's screenshots lagged.
+- Observation: when checked at the end, this browser's saved records were empty, with records.v1 and pictureBook.textHidden.v1 both "[]", which is what 모든 기록 삭제 writes. My browser actions this turn did not include the delete button. The pane reported user input on the tab between turns.
+- No commit or push.
+
+## 2026-12-03 14:50 KST — Claude Code
+
+- Files: backend/{mock_story,prompts,providers,scene_rules,decor}.py, backend/tests/smoke_test.py, lib/models/story.dart, lib/features/stitch/{scene_composer,figures,yarn,stitch_animation}.dart, test/scene_composer_test.dart.
+- Changed (picture quality):
+  - Place from the record:
+    - New `studio` background (댄스·춤·안무·발레·연습실) and an indoor `room` (집·방·침대·누워·낮잠) are drawn as interiors. The studio has a wood floor, mirrors and a barre. The room has a window, curtains and a frame.
+    - When no place is clear, the background is `plain` (a meadow with no buildings), not a row of buildings.
+  - New scene field `pose` (stand/sit/lie/dance). A person lying down is drawn in bed under a blanket. Dancers raise their arms and tilt.
+  - Counts:
+    - The number of people and animals said in the record is kept exactly, up to 4 each (e.g. 강아지 두 마리 → 2 dogs; 셋이서 → 3 people). `scene_rules.fit_counts` enforces this after the AI or mock.
+    - Nothing that the record does not mention is added.
+  - People are the main subject:
+    - They are larger (scale 2.3 for 1–2 people, 1.95 for 3, 1.5 for 4; it was about 1.08).
+    - They stand centred on the right page so they don't cross the book fold. Animals are drawn at a matching size beside them.
+  - Expressions:
+    - Added `sleepy` and `angry`. Expressions now follow the situation (lying and sleeping → sleepy, dancing → smile).
+    - The default calm face has a slight smile.
+  - Reference photo: its colour now also colours the main person's coat and the indoor wall, and the overall tint is lighter (alpha 0.35). It still reads only colour and brightness on the device. It cannot recognise people or places in the photo, which would need a paid or remote model.
+- Validation:
+  - `flutter analyze` clean; `flutter test` 111 passed. New tests:
+    - expression and pose names match Python;
+    - pose round-trip;
+    - counts add stitches;
+    - every pose × expression × background renders.
+  - Backend smoke test: 76 PASS. New: 댄스학원, 침대, 강아지 두 마리, 셋이서 바다, unknown place → plain.
+  - Sample renders were checked by eye: studio dance, room lying, park with 2 dogs, cafe with 2 people, plain angry, sea with 3 people. The temporary render test was deleted.
+  - `flutter build web` succeeded.
+  - Not checked in the browser: the preview server on :8000 belongs to another session and its backend runs the old code.
+- No commit or push.
+
+## 2026-12-03 14:57 KST — Claude Code
+
+- Files: assets/books/diary_leather.webp (replaced), lib/features/books/book_cover.dart, lib/features/books/journal_editor_screen.dart.
+- Changed:
+  - The 일지 cover on 다이어리 is now the user-supplied embossed brown leather notebook (brass clip, heart charm). Its white background and grey shadow were removed locally with PIL (flood fill of near-white/neutral pixels from the edges, soft 1 px edge), then cropped to 653×728. The filename stays the same, and `photoAspect` is updated to 653 / 728.
+  - 사진·꾸미기 (JournalEditorScreen) is wrapped in `A2zScope`, so its text uses A2Z like 일지 and 그림.
+- Validation: `flutter analyze` clean; `flutter test` 111 passed; `flutter build web` succeeded. In the browser at localhost:8000/app/, 다이어리 shows the new 일지 cover with no leftover background. The 사진·꾸미기 font was not opened in the browser.
+- No commit or push.

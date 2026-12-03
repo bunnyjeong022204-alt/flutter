@@ -12,8 +12,9 @@
 
 ## User-confirmed feature rules
 
-- Keep exactly one saved record per date. If the user has more to add, they open `다이어리 > 일지 > 날짜 > 글 수정` and append it to that record. A new same-date save must neither create a second record nor replace the existing record.
-- There can be at most one photo for a date. That photo is attached to one record only.
+- Keep exactly one saved record per date. When 오늘의 페이지 is saved to a date that already has a record, first ask “이 날짜에는 이미 기록이 있어요. YYYY년 MM월 DD일 기록에 이어서 추가할까요?” with “취소” and “추가하기”. 추가하기 appends the new body (and the user's new original words) to that record, keeping its ID, date, first-saved time, title, picture and photo. 취소 saves nothing and keeps the draft. `다이어리 > 일지 > 날짜 > 글 수정` remains another way to append. A same-date save must never create a second record or replace the existing one.
+- There can be at most one photo for a date. That photo is attached to one record only. Appending to a record never replaces its photo.
+- Titles are generated from what the user said, using free rules when no paid model is enabled. If no fitting title can be made, or the user leaves it empty, use “오늘의 이야기”. Never overwrite a title the user typed when the record is edited or appended to.
 - The Diary contains the Journal view, Picture view, and Settings.
 - The user may rename the Journal and Picture views in Settings.
 - Journal content can be switched between “내 원문만” and “AI 정리글 (음성 메모 시 편해요)”. Preserve both the user's original typed/transcribed text and the saved AI-edited final text. The display setting must not delete or overwrite either.
@@ -38,4 +39,4 @@
 
 ## Current implementation gaps
 
-The PRD and changelog describe product decisions; inspect code before assuming implementation is complete. Current known gaps include browser voice input/output, the Settings screen, user-renamable view labels, and switching Journal content between raw text and the AI-edited final.
+The PRD and changelog describe product decisions; inspect code before assuming implementation is complete. Browser voice input/output, the Settings screen, renamable view labels and the 원문/AI 정리글 switch were implemented on 2026-12-03. Real speech recognition depends on the browser (Chrome sends audio to Google). Replies use the free mock unless paid AI is explicitly enabled.

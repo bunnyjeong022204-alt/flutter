@@ -4,6 +4,12 @@ import 'chat_message.dart';
 const maxTitleLength = 40;
 const maxBodyLength = 1500;
 
+/// 제목을 만들지 못했거나 사용자가 비워 두었을 때 쓰는 제목. 서버(backend/mock_story.py)와 같다.
+const defaultTitle = '오늘의 이야기';
+
+/// 기존 기록 본문 뒤에 새 글을 이을 때 사이에 두는 빈 줄.
+const appendSeparator = '\n\n';
+
 /// 'yyyy-mm-dd'. 한 날짜에 한 페이지를 둔다.
 String dateKey(DateTime at) {
   String two(int n) => n.toString().padLeft(2, '0');
@@ -21,6 +27,8 @@ class SceneSpec {
     required this.objects,
     this.expression = 'calm',
     this.dreamy = false,
+    this.tint,
+    this.pose = 'stand',
   });
 
   factory SceneSpec.fromJson(Map<String, dynamic> json) => SceneSpec(
@@ -32,10 +40,22 @@ class SceneSpec {
         ? json['expression'] as String
         : 'calm',
     dreamy: json['dreamy'] == true,
+    tint: json['tint'] is int ? json['tint'] as int : null,
+    pose: poses.contains(json['pose']) ? json['pose'] as String : 'stand',
   );
 
-  /// 인물의 표정. 사용자가 말한 감정이 없으면 calm.
-  static const expressions = ['calm', 'smile', 'sad', 'surprised'];
+  /// 인물의 표정. 사용자가 말한 감정이나 보이는 상황(잠든·춤추는)에 맞춘다. 없으면 calm.
+  static const expressions = [
+    'calm',
+    'smile',
+    'sad',
+    'surprised',
+    'sleepy',
+    'angry',
+  ];
+
+  /// 주인공의 자세. 서 있기·앉기·누워 있기·춤추기.
+  static const poses = ['stand', 'sit', 'lie', 'dance'];
 
   final String description;
   final String background;
@@ -47,6 +67,23 @@ class SceneSpec {
   /// 표현만 바뀌고 장소·인물·사건은 같다.
   final bool dreamy;
 
+  /// 참고 사진에서 읽은 대표 색(ARGB). 실 색에 살짝 입힌다. 사진 자체는 두지 않는다.
+  final int? tint;
+
+  /// 주인공의 자세([poses]).
+  final String pose;
+
+  SceneSpec copyWith({String? weather, int? tint}) => SceneSpec(
+    description: description,
+    background: background,
+    weather: weather ?? this.weather,
+    objects: objects,
+    expression: expression,
+    dreamy: dreamy,
+    tint: tint ?? this.tint,
+    pose: pose,
+  );
+
   Map<String, dynamic> toJson() => {
     'description': description,
     'background': background,
@@ -54,6 +91,8 @@ class SceneSpec {
     'objects': objects,
     'expression': expression,
     'dreamy': dreamy,
+    'tint': ?tint,
+    if (pose != 'stand') 'pose': pose,
   };
 }
 
@@ -192,6 +231,20 @@ class DailyRecord {
     for (final a in additions)
       if (a.trim().isNotEmpty) a.trim(),
   ].join('\n');
+
+  /// 같은 날짜에 새로 나눈 이야기를 이 기록 뒤에 잇는다. ID, 날짜, 최초 작성 시각, 제목, 그림,
+  /// 사진 자리는 그대로다. [body] 는 본문 뒤에, [original] 은 사용자의 원문으로 덧붙인다.
+  DailyRecord appended({
+    required String body,
+    required String original,
+    required DateTime at,
+  }) => copyWith(
+    page: page.copyWith(
+      body: body.isEmpty ? page.body : '${page.body}$appendSeparator$body',
+    ),
+    additions: original.isEmpty ? additions : [...additions, original],
+    updatedAt: at,
+  );
 
   DailyRecord withPage(StoryPage page, DateTime at) =>
       copyWith(page: page, updatedAt: at);

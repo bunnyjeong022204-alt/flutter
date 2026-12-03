@@ -4,7 +4,6 @@ import 'dart:ui' show PointMode;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/sound_service.dart';
-import '../../widgets/sound_toggle.dart';
 import '../call/call_screen.dart';
 import 'garden_gate.dart';
 
@@ -157,11 +156,6 @@ class _GateScreenState extends State<GateScreen>
       left: 19,
       bottom: 20,
       child: SafeArea(child: _BooksButton(onPressed: widget.onOpenBooks)),
-    ),
-    Positioned(
-      right: 19,
-      bottom: 20,
-      child: SafeArea(child: SoundToggle(sound: widget.sound)),
     ),
   ];
 }

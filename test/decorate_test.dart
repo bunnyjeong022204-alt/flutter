@@ -7,6 +7,7 @@ import 'package:night_call/features/decorate/decor_catalog.dart';
 import 'package:night_call/features/decorate/decor_choices.dart';
 import 'package:night_call/features/decorate/decor_panel.dart';
 import 'package:night_call/features/decorate/decorate_sheet.dart';
+import 'package:night_call/features/decorate/photo_mood.dart';
 import 'package:night_call/models/story.dart';
 import 'package:night_call/services/ai_service.dart';
 
@@ -26,8 +27,10 @@ void main() {
   late int picks;
   DecorResult? result;
   late bool closed;
+  PhotoMood? mood;
 
   setUp(() {
+    mood = null;
     asked = [];
     pending = [];
     picks = 0;
@@ -57,7 +60,11 @@ void main() {
                   seed: 3,
                   pickPhoto: () async {
                     picks++;
-                    return DecorPhoto(name: 'p$picks.png', bytes: _png);
+                    return DecorPhoto(
+                      name: 'p$picks.png',
+                      bytes: _png,
+                      mood: mood,
+                    );
                   },
                   draw: (choices) {
                     asked.add(choices);
@@ -174,6 +181,42 @@ void main() {
     await tap(tester, '사진 고르기');
     expect(picks, 2);
     expect(find.bySemanticsLabel('고른 사진 p2.png'), findsOneWidget);
+  });
+
+  testWidgets('고른 참고 사진의 색감과 밝기가 새 그림에 들어간다', (tester) async {
+    mood = const PhotoMood(tint: 0xFF2040A0, weather: 'night');
+    await open(tester);
+    expect(find.text(DecorPanel.photoHint), findsOneWidget);
+    await tap(tester, '사진 고르기');
+    await tap(tester, DecorPanel.drawLabel);
+    // 사진은 그리기 요청에 들어가지 않는다.
+    expect(asked.single.toJson().containsKey('photo'), isFalse);
+    pending.single.complete(const GeneratedScene(cafeScene, isMock: true));
+    await settle(tester);
+    await tap(tester, DecorPanel.applyLabel);
+
+    final scene = result!.scene;
+    expect(scene.tint, 0xFF2040A0);
+    // 일기에 날씨가 없을 때만 사진의 밝기로 하늘을 고른다. 장소와 사람은 그대로다.
+    expect(scene.weather, 'night');
+    expect(scene.background, cafeScene.background);
+    expect(scene.objects, cafeScene.objects);
+    expect(SceneSpec.fromJson(scene.toJson()).tint, 0xFF2040A0);
+  });
+
+  test('사진 화소에서 대표 색과 밝기를 읽고, 일기의 날씨는 바꾸지 않는다', () {
+    Uint8List pixels(int r, int g, int b) => Uint8List.fromList([
+      for (var i = 0; i < 16; i++) ...[r, g, b, 255],
+    ]);
+    final dark = PhotoMood.fromPixels(pixels(20, 20, 40))!;
+    expect(dark.weather, 'night');
+    final grey = PhotoMood.fromPixels(pixels(150, 150, 150))!;
+    expect(grey.weather, 'cloud');
+    final warm = PhotoMood.fromPixels(pixels(240, 160, 80))!;
+    expect(warm.weather, isNull);
+    expect(warm.tint, 0xFFF0A050);
+    expect(dark.applyTo(rainScene).weather, rainScene.weather);
+    expect(PhotoMood.fromPixels(Uint8List(0)), isNull);
   });
 
   testWidgets('그리기에 실패하면 알려주고 적용할 수 없다', (tester) async {

@@ -72,8 +72,8 @@ def check(name, cond):
     if not cond:
         check.failed = True
 check.failed = False
-check("plain scene uses an everyday setting", clean_scene({"description": "", "background": "plain",
-      "weather": "clear", "objects": ["person"]})["background"] == "street")
+check("plain scene stays plain without made-up buildings", clean_scene({"description": "", "background": "plain",
+      "weather": "clear", "objects": ["person"]})["background"] == "plain")
 
 # 장면 규칙: 일기에 나온 장소가 먼저다
 import logging as _logging
@@ -130,7 +130,7 @@ try:
     st, j = call(18101, "/api/chat", {"messages": long_call}); check("long call over 64KB accepted", st == 200)
     st, j = call(18101, "/api/chat", {"messages": [{"role": "user", "content": "x"}], "pad": "y" * 300000}); check("body too big -> 413", st == 413)
     st, j = call(18101, "/api/page", {"session_id": "s-2", "messages": ENDED})
-    check("mock page keeps what was said", st == 200 and j["body"] == "비가 와서 친구랑 우산을 썼어요." and j["title"] and j["session_id"] == "s-2" and "support" not in j)
+    check("mock page keeps what was said", st == 200 and j["body"] == "비가 와서 친구랑 우산을 썼어요." and j["title"] == "친구와 우산" and j["session_id"] == "s-2" and "support" not in j)
     sc = j["scene"]
     check("mock scene draws the story", sc["weather"] == "rain" and "umbrella" in sc["objects"] and sc["objects"].count("person") == 2)
     st, j = call(18101, "/api/page", {"messages": [{"role": "assistant", "content": "여보세요?"}]}); check("page without story -> 400", st == 400)
@@ -138,8 +138,24 @@ try:
     check("page crisis has 109", st == 200 and "109" in j["support"])
     st, j = call(18101, "/api/scene", {"messages": [{"role": "user", "content": "바다\n고양이를 봤다."}]})
     check("mock scene from text", st == 200 and j["scene"]["background"] == "sea" and "cat" in j["scene"]["objects"])
+    import mock_story
+    check("title uses the person and topic that were said", mock_story.title(["어머니랑 영화 봤어"]) == "어머니와 영화")
+    check("title uses a named place", mock_story.title(["카페에서 케이크 먹었어"]) == "카페에서의 케이크")
+    check("title falls back to the first short sentence", mock_story.title(["오늘은 그냥 누워 있었어."]) == "누워 있었어")
+    check("title has a safe default", mock_story.title(["응"]) == "오늘의 이야기" and mock_story.title([]) == "오늘의 이야기")
+    for said, background, pose, objects in [
+        ("댄스학원에 가서 친구랑 춤을 췄어", "studio", "dance", ["person", "person"]),
+        ("침대 위에서 하루 종일 누워 있었어", "room", "lie", ["person"]),
+        ("공원에서 강아지 두 마리를 만났어", "park", "stand", ["person", "dog", "dog"]),
+        ("셋이서 바다에 갔어", "sea", "stand", ["person", "person", "person"]),
+    ]:
+        import providers
+        sc = providers.MockProvider().scene([{"role": "user", "content": said}])["scene"]
+        people_animals = [o for o in sc["objects"] if o in ("person", "dog", "cat", "rabbit", "deer")]
+        check(f"scene follows place, pose and counts: {said}", sc["background"] == background
+              and sc["pose"] == pose and people_animals == objects)
     st, j = call(18101, "/api/scene", {"messages": [{"role": "user", "content": "동생이랑 다퉜어요."}]})
-    check("unspecified mock location stays ordinary", st == 200 and j["scene"]["background"] == "street")
+    check("unspecified mock location stays ordinary", st == 200 and j["scene"]["background"] == "plain" and j["scene"]["expression"] == "angry" and j["scene"]["objects"].count("person") == 2)
 finally:
     p.terminate()
 
@@ -173,12 +189,12 @@ p = start(18104, {})
 try:
     told = [{"role": "user", "content": "동생이랑 다퉜어요."}]
     st, j = call(18104, "/api/scene", {"messages": told, "decor": {}})
-    check("decor defaults to the city", st == 200 and j["scene"]["background"] == "street")
+    check("decor defaults to the city", st == 200 and j["scene"]["background"] == "plain")
     st, j = call(18104, "/api/scene", {"messages": told, "decor": {
         "place": "rainy_garden", "mood": "calm", "palette": "pastel", "extras": ["butterfly", "house", "star"],
         "event": "케이크를 나눠 먹었다", "wish": "따뜻하게"}})
     sc = j["scene"]
-    check("decor place uses existing motifs", st == 200 and sc["background"] == "park" and sc["weather"] == "rain" and len(sc["objects"]) <= 5)
+    check("decor place uses existing motifs", st == 200 and sc["background"] == "park" and sc["weather"] == "rain" and len(sc["objects"]) <= 8)
     check("decor event comes before decorations", "cake" in sc["objects"] and sc["objects"].index("cake") < sc["objects"].index("flower"))
     st, j = call(18104, "/api/scene", {"messages": [{"role": "user", "content": "혼자 걸었다"}], "decor": {"extras": ["butterfly", "house", "flower"]}})
     check("decor extras map to existing motifs", st == 200 and {"bird", "house", "flower"} <= set(j["scene"]["objects"]))
@@ -263,7 +279,7 @@ try:
     st, j = call(18103, "/api/scene", {"messages": [{"role": "user", "content": "우산"}]})
     check("scene structures the event before drawing","핵심 사건" in seen[-1][2]["messages"][0]["content"] and "우산을 함께 씀" in seen[-1][2]["messages"][0]["content"] and "핵심 사건을 먼저 정리" in seen[-2][2]["system"])
     st, j = call(18103, "/api/page", {"messages": [{"role": "user", "content": "깨진 응답"}]}); check("bad page -> 502", st == 502 and j["error"])
-    st, j = call(18103, "/api/page", {"messages": [{"role": "user", "content": "제목 없음"}]}); check("empty title -> 502", st == 502)
+    st, j = call(18103, "/api/page", {"messages": [{"role": "user", "content": "제목 없음"}]}); check("empty title falls back to a title from what was said", st == 200 and j["title"] == "제목 없음" and j["body"] == PAGE["body"])
 finally:
     p.terminate()
 p = start(18104, {"NIGHTCALL_ALLOW_PAID": "1", "OPENAI_API_KEY": "sk-oa", "OPENAI_BASE_URL": "http://127.0.0.1:18102"})

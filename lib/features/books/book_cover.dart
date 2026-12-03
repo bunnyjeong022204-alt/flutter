@@ -14,7 +14,7 @@ enum BookKind {
     Color(0xFF6A4330),
     Color(0xFF4A2D20),
     'assets/books/diary_leather.webp',
-    575 / 900,
+    653 / 728,
   ),
   pictures(
     '그림',

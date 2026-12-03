@@ -10,7 +10,7 @@ import decor as decor_rules
 from scene_rules import fit_scene
 import mock_story
 from prompts import (BACKGROUNDS, CORE_EVENT_PROMPT, CRISIS_FOOTER, CRISIS_NOTE, OBJECTS, PAGE_PROMPT,
-                     SCENE_PROMPT, SYSTEM_PROMPT, WEATHERS, EXPRESSIONS, is_crisis, omitted_note)
+                     SCENE_PROMPT, SYSTEM_PROMPT, WEATHERS, EXPRESSIONS, POSES, is_crisis, omitted_note)
 
 log = logging.getLogger("nightcall")
 
@@ -75,12 +75,12 @@ def clean_scene(scene):
     description = scene.get("description")
     return {
         "description": description.strip()[:100] if isinstance(description, str) else "",
-        # The current renderer draws 'plain' as a castle, so use an everyday
-        # setting when the model did not identify a concrete place.
-        "background": background if background in BACKGROUNDS and background != "plain" else "street",
+        # 장소를 모르면 건물 없는 plain 으로 그린다(빌딩 거리를 지어내지 않는다).
+        "background": background if background in BACKGROUNDS else "plain",
         "weather": weather if weather in WEATHERS else "clear",
-        "objects": objects[:5] or ["person"],
+        "objects": objects[:8] or ["person"],
         "expression": scene.get("expression") if scene.get("expression") in EXPRESSIONS else "calm",
+        "pose": scene.get("pose") if scene.get("pose") in POSES else "stand",
     }
 
 
@@ -167,7 +167,11 @@ class Provider:
         )
         data = _extract_json(self._generate(
             PAGE_PROMPT, [{"role": "user", "content": content}], 1200))
-        return {"title": _text(data.get("title"), MAX_TITLE),
+        title = data.get("title")
+        if not isinstance(title, str) or not title.strip():
+            # 제목만 비었으면 글을 버리지 않고, 사용자가 한 말로 무료 규칙 제목을 붙인다.
+            title = mock_story.title([m["content"] for m in messages if m["role"] == "user"])
+        return {"title": _text(title, MAX_TITLE),
                 "body": _text(data.get("body"), MAX_BODY_CHARS),
                 "scene": clean_scene(data.get("scene"))}
 

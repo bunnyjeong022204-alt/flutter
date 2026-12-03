@@ -268,7 +268,11 @@ class _TextPanel extends StatelessWidget {
   Widget _body(BuildContext context, BoxConstraints box) {
     int fit(double height) => (height / _line).floor();
     final painter = TextPainter(
-      text: TextSpan(text: body, style: _bodyStyle),
+      // 화면마다 글꼴이 다를 수 있어(일지·그림은 에이투지체) 실제로 그릴 글꼴로 잰다.
+      text: TextSpan(
+        text: body,
+        style: DefaultTextStyle.of(context).style.merge(_bodyStyle),
+      ),
       textDirection: TextDirection.ltr,
       maxLines: fit(box.maxHeight).clamp(1, 60),
     )..layout(maxWidth: box.maxWidth);

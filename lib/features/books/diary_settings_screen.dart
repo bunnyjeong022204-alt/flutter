@@ -15,6 +15,20 @@ class DiarySettingsScreen extends StatefulWidget {
   static const aiLabel = 'AI 정리글 (음성 메모 시 편해요)';
   static const savedNotice = '설정을 저장했어요.';
   static const maxLabelLength = 12;
+  static const deleteAllLabel = '모든 기록 삭제';
+  static const deleteAllAction = '모두 삭제';
+  static const deleteAllQuestion =
+      '저장한 기록(글·그림·대화·사진)과 만들다 만 페이지를 모두 지울까요? 되돌릴 수 없어요.';
+
+  /// 실제 저장·전송 방식과 맞춘 안내. 사진은 어디로도 보내지 않는다.
+  static const storageNote =
+      '글·그림·대화·사진은 이 브라우저에만 저장돼요. 암호화하지 않으며, '
+      '브라우저의 사이트 데이터를 지우면 함께 사라질 수 있어요.';
+  static const sendingNote =
+      '사진은 밖으로 보내지 않아요(그림 참고 사진도 이 기기에서만 읽어요). '
+      '대화 글은 답장과 페이지를 만들 때 이 앱의 서버로 보내지만, 서버에서 유료 AI를 '
+      '따로 켜지 않는 한 외부 AI로는 보내지 않아요. '
+      '음성 입력을 쓰면 Chrome이 목소리를 Google로 보내 글로 바꿔요.';
 
   final Library library;
 
@@ -63,6 +77,17 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
       ok ? DiarySettingsScreen.savedNotice : '설정을 저장하지 못했어요.',
     );
     if (ok) Navigator.pop(context);
+  }
+
+  Future<void> _deleteAll() async {
+    final ok = await confirmAction(
+      context,
+      message: DiarySettingsScreen.deleteAllQuestion,
+      action: DiarySettingsScreen.deleteAllAction,
+    );
+    if (!ok) return;
+    final deleted = await widget.library.deleteEverything();
+    if (mounted) showNotice(context, deleted ? '모두 지웠어요.' : '지우지 못했어요.');
   }
 
   Widget _nameField(TextEditingController controller, String label) {
@@ -166,6 +191,34 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
             FilledButton(
               onPressed: _saving ? null : _save,
               child: Text(_saving ? '저장 중…' : DiarySettingsScreen.saveLabel),
+            ),
+            const SizedBox(height: 18),
+            PaperPage(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text('저장과 삭제', style: NCBookText.title),
+                  const SizedBox(height: 6),
+                  const Text(
+                    DiarySettingsScreen.storageNote,
+                    style: NCBookText.body,
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    DiarySettingsScreen.sendingNote,
+                    style: NCBookText.small,
+                  ),
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      onPressed: _deleteAll,
+                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                      label: const Text(DiarySettingsScreen.deleteAllLabel),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),

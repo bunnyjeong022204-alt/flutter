@@ -421,7 +421,8 @@ void bluebird(Yarn y, int variant) {
   }
 }
 
-/// 앞에서 본 사람. 얼굴의 눈과 입으로 [expression](calm·smile·sad·surprised)을 보인다.
+/// 앞에서 본 사람. 얼굴의 눈과 입으로 [expression](calm·smile·sad·surprised·sleepy·angry)을 보인다.
+/// [dance] 면 두 팔을 머리 위로 벌린다. [coatColors] 가 있으면 그 색 웃옷을 입는다(참고 사진의 색).
 /// [sitting] 이면 무릎을 굽혀 앉고, [reach] 면 한 손을 들어 손잡이를 잡는다.
 /// [turn] 은 얼굴이 향하는 쪽(-1 왼쪽, 0 정면, 1 오른쪽)이다. 서로 바라볼 때 쓴다.
 void personFront(
@@ -430,9 +431,11 @@ void personFront(
   String expression = 'calm',
   bool sitting = false,
   bool reach = false,
+  bool dance = false,
   double turn = 0,
+  List<Color>? coatColors,
 }) {
-  final coat = _coats[variant % _coats.length];
+  final coat = coatColors ?? _coats[variant % _coats.length];
   final hair = _hairs[(variant ~/ 5) % _hairs.length];
   final long = (variant ~/ 40).isEven;
   const trousers = [Color(0xFF5E5A6E), Color(0xFF4C4859), Color(0xFF706B82)];
@@ -494,6 +497,21 @@ void personFront(
     // 팔
     for (final side in const [-1.0, 1.0]) {
       final up = reach && side > 0;
+      if (dance) {
+        // 춤추는 팔: 양팔을 머리 위로 비스듬히 뻗는다.
+        y.ribbon(
+          smooth([
+            Offset(22 * side, -144),
+            Offset(48 * side, -186),
+            Offset(64 * side, -232),
+          ]),
+          (t) => 10 - t * 2,
+          [coat[1], coat[0]],
+          width: 6,
+        );
+        y.knot(Offset(66 * side, -240), 7, Wool.skin);
+        continue;
+      }
       y.ribbon(
         smooth(
           up
@@ -508,7 +526,11 @@ void personFront(
         [coat[1], coat[0]],
         width: 6,
       );
-      y.knot(up ? const Offset(40, -250) : Offset(38 * side, -76), 7, Wool.skin);
+      y.knot(
+        up ? const Offset(40, -250) : Offset(38 * side, -76),
+        7,
+        Wool.skin,
+      );
     }
     // 웃옷
     y.fill(
@@ -586,7 +608,11 @@ void _face(Yarn y, Offset c, String expression) {
       case 'smile':
         // 웃어서 감긴 눈
         y.cord(
-          smooth([eye + const Offset(-4, 1), eye + const Offset(0, -3), eye + const Offset(4, 1)]),
+          smooth([
+            eye + const Offset(-4, 1),
+            eye + const Offset(0, -3),
+            eye + const Offset(4, 1),
+          ]),
           Wool.ink,
           2.4,
         );
@@ -605,6 +631,25 @@ void _face(Yarn y, Offset c, String expression) {
           Wool.ink,
           2,
         );
+      case 'sleepy':
+        // 스르르 감긴 눈
+        y.cord(
+          smooth([
+            eye + const Offset(-4, -1),
+            eye + const Offset(0, 2),
+            eye + const Offset(4, -1),
+          ]),
+          Wool.ink,
+          2.4,
+        );
+      case 'angry':
+        y.knot(eye + const Offset(0, 1), 3.4, Wool.ink);
+        // 안쪽이 내려간 눈썹
+        y.cord(
+          smooth([eye + Offset(-6 * side, -12), eye + Offset(4 * side, -7)]),
+          Wool.ink,
+          2.4,
+        );
       default:
         y.knot(eye, 3.4, Wool.ink);
     }
@@ -613,21 +658,52 @@ void _face(Yarn y, Offset c, String expression) {
   switch (expression) {
     case 'smile':
       y.cord(
-        smooth([c + const Offset(-8, 11), c + const Offset(0, 16), c + const Offset(8, 11)]),
+        smooth([
+          c + const Offset(-8, 11),
+          c + const Offset(0, 16),
+          c + const Offset(8, 11),
+        ]),
         mouth,
         2.6,
       );
     case 'surprised':
-      y.coil(c + const Offset(0, 14), 4.5, [mouth, darken(mouth, 0.2)], width: 2.4);
+      y.coil(c + const Offset(0, 14), 4.5, [
+        mouth,
+        darken(mouth, 0.2),
+      ], width: 2.4);
     case 'sad':
       y.cord(
-        smooth([c + const Offset(-7, 16), c + const Offset(0, 12), c + const Offset(7, 16)]),
+        smooth([
+          c + const Offset(-7, 16),
+          c + const Offset(0, 12),
+          c + const Offset(7, 16),
+        ]),
         mouth,
         2.4,
       );
-    default:
+    case 'sleepy':
+      y.coil(c + const Offset(0, 14), 2.8, [
+        mouth,
+        darken(mouth, 0.2),
+      ], width: 2);
+    case 'angry':
       y.cord(
-        smooth([c + const Offset(-5, 13), c + const Offset(5, 13)]),
+        smooth([
+          c + const Offset(-7, 15),
+          c + const Offset(0, 13),
+          c + const Offset(7, 15),
+        ]),
+        mouth,
+        2.6,
+      );
+    default:
+      // 차분한 얼굴도 굳은 무표정이 아니라 입꼬리가 살짝 올라간 얼굴.
+      y.cord(
+        smooth([
+          c + const Offset(-6, 12),
+          c + const Offset(0, 14),
+          c + const Offset(6, 12),
+        ]),
         mouth,
         2.4,
       );

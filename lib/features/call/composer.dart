@@ -49,7 +49,7 @@ class Composer extends StatelessWidget {
   static const maxLength = 2000;
 
   static const defaultNote = '오늘의 이야기를 한 조각 남겨주세요.';
-  static const mockNote = '개발용 임시 응답 모드예요. 실제 AI가 아니에요.';
+  static const mockNote = '무료 임시 응답 모드예요. 실제 AI가 아니라 정해 둔 말로 답해요.';
   static const listeningTitle = '듣고 있어요…';
   static const listeningNote =
       '다 말하면 마이크나 ‘멈추기’를 눌러 주세요. 들은 글은 입력창에서 확인한 뒤 보내요. '

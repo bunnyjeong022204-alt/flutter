@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/colors.dart';
+import '../../models/chat_message.dart';
 import '../../models/story.dart';
 import '../../services/ai_service.dart';
 import '../../services/library.dart';
@@ -34,12 +35,23 @@ class StoryPreviewScreen extends StatefulWidget {
   static const retryLabel = '다시 시도';
   static const leaveLabel = '오프닝으로';
   static const saveFailed = '저장하지 못했어요. 이 화면을 닫지 말고 다시 시도해 주세요.';
+  static const emptyBodyNotice = '본문을 적어 주세요.';
+  static const appendLabel = '추가하기';
+  static const savedNotice = '저장했어요. 일지와 그림에 담겼어요.';
+  static const appendedNotice = '기존 기록에 이어서 추가했어요.';
+  static const appendTooLong = '이어 붙이면 본문이 너무 길어요. 이 페이지의 본문을 줄여 주세요.';
+
+  static String appendQuestion(DateTime date) =>
+      '이 날짜에는 이미 기록이 있어요. '
+      '${date.year}년 ${date.month}월 ${date.day}일 기록에 이어서 추가할까요?';
 
   final AiService aiService;
   final Library library;
   final CallDraft draft;
   final VoidCallback onLeave;
-  final VoidCallback onSaved;
+
+  /// 저장한 뒤 보여 줄 안내와 함께 부른다(새 기록 또는 이어 붙임).
+  final ValueChanged<String> onSaved;
   final DateTime Function() clock;
 
   @override
@@ -86,7 +98,8 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
         _draft.messages,
       );
       final page = StoryPage(
-        title: made.title,
+        // 제목을 받지 못해도 글은 버리지 않는다.
+        title: made.title.trim().isEmpty ? defaultTitle : made.title.trim(),
         body: made.body,
         scene: made.scene,
         seed: 0,
@@ -179,19 +192,20 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
     }
   }
 
+  /// 이 날짜에 기록이 있으면 이어 붙일지 묻는다. 새 기록을 따로 만들거나 기존 기록을 덮지 않는다.
   Future<void> _save() async {
-    final title = _title.text.trim();
+    // 제목을 비워 두면 글을 잃지 않도록 기본 제목으로 저장한다.
+    final title = _title.text.trim().isEmpty
+        ? defaultTitle
+        : _title.text.trim();
     final body = _body.text.trim();
-    if (title.isEmpty || body.isEmpty) {
-      showNotice(context, '제목과 본문을 모두 적어 주세요.');
+    if (body.isEmpty) {
+      showNotice(context, StoryPreviewScreen.emptyBodyNotice);
       return;
     }
     final existing = widget.library.recordOn(_draft.targetDate);
     if (existing != null) {
-      showNotice(
-        context,
-        '이 날짜에는 이미 기록이 있어요. 다이어리 > 일지에서 날짜를 열고 ‘글 수정’으로 이어 적어 주세요.',
-      );
+      await _appendTo(existing, body);
       return;
     }
     setState(() => _saving = true);
@@ -206,11 +220,45 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
         createdAt: now,
       ),
     );
+    await _finish(saved, StoryPreviewScreen.savedNotice);
+  }
+
+  Future<void> _appendTo(DailyRecord existing, String body) async {
+    final add = await confirmAction(
+      context,
+      message: StoryPreviewScreen.appendQuestion(existing.date),
+      action: StoryPreviewScreen.appendLabel,
+    );
+    if (!add || !mounted) return;
+    // 묻는 사이 지워졌거나 바뀌었을 수 있어 지금의 기록에 잇는다.
+    final current = widget.library.recordById(existing.id);
+    if (current == null) {
+      showNotice(context, StoryPreviewScreen.saveFailed);
+      return;
+    }
+    final next = current.appended(
+      body: body,
+      // 일지의 '내 원문만' 보기에 들어갈 사용자의 말. AI 답은 넣지 않는다.
+      original: [
+        for (final m in _draft.messages)
+          if (m.role == ChatRole.user && m.text.trim().isNotEmpty) m.text.trim(),
+      ].join('\n'),
+      at: widget.clock(),
+    );
+    if (next.page.body.length > maxBodyLength) {
+      showNotice(context, StoryPreviewScreen.appendTooLong);
+      return;
+    }
+    setState(() => _saving = true);
+    await _finish(await widget.library.save(next), StoryPreviewScreen.appendedNotice);
+  }
+
+  Future<void> _finish(bool saved, String notice) async {
     if (saved) await widget.library.removeDraft(_draft.sessionId);
     if (!mounted) return;
     setState(() => _saving = false);
     if (saved) {
-      widget.onSaved();
+      widget.onSaved(notice);
     } else {
       showNotice(context, StoryPreviewScreen.saveFailed);
     }

@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme/colors.dart';
 import '../../app/theme/typography.dart';
 import '../../services/sound_service.dart';
-import '../../widgets/sound_toggle.dart';
 
 /// 상단: 통화 시간, 상태, 끊기. 서비스 이름은 넣지 않는다.
 class CallHeader extends StatefulWidget {
@@ -83,8 +82,6 @@ class _CallHeaderState extends State<CallHeader> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                SoundToggle(sound: widget.sound, compact: true),
                 const SizedBox(width: 8),
                 FilledButton(
                   onPressed: widget.onHangUp,

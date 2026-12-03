@@ -151,6 +151,19 @@ class _YarnPaintingState extends State<YarnPainting>
     super.dispose();
   }
 
+  /// 참고 사진의 대표 색을 실 위에 은은하게 입힌다. 결과 질감은 그대로 남는다.
+  Widget _tinted(Widget child) {
+    final tint = widget.scene?.tint;
+    if (tint == null) return child;
+    return ColorFiltered(
+      colorFilter: ColorFilter.mode(
+        Color(tint).withValues(alpha: 0.35),
+        BlendMode.softLight,
+      ),
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Semantics(
@@ -159,9 +172,11 @@ class _YarnPaintingState extends State<YarnPainting>
       child: AspectRatio(
         aspectRatio: sceneSize.aspectRatio,
         child: RepaintBoundary(
-          child: CustomPaint(
-            painter: _ClothPainter(_art, _needle, widget.style),
-            child: const SizedBox.expand(),
+          child: _tinted(
+            CustomPaint(
+              painter: _ClothPainter(_art, _needle, widget.style),
+              child: const SizedBox.expand(),
+            ),
           ),
         ),
       ),
