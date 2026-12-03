@@ -1,18 +1,10 @@
-"""LLM 프로바이더. 외부 라이브러리 없이 표준 라이브러리(urllib)만 사용한다."""
-import json
-import logging
-import os
+"""무료 로컬 mock 대화 제공자."""
 import re
-import urllib.error
-import urllib.request
 
 import decor as decor_rules
 from scene_rules import fit_scene
 import mock_story
-from prompts import (BACKGROUNDS, CORE_EVENT_PROMPT, CRISIS_FOOTER, CRISIS_NOTE, OBJECTS, PAGE_PROMPT,
-                     SCENE_PROMPT, SYSTEM_PROMPT, WEATHERS, EXPRESSIONS, POSES, is_crisis, omitted_note)
-
-log = logging.getLogger("nightcall")
+from prompts import CRISIS_FOOTER, CRISIS_NOTE, SYSTEM_PROMPT, is_crisis, omitted_note
 
 MOCK_CLOSINGS = [
     "더 떠오르는 이야기가 있으면 천천히 말씀해 주세요. 오늘은 이 정도면 끊기를 눌러 페이지를 만들어도 좋아요.",
@@ -26,17 +18,12 @@ MOCK_FALLBACKS = [
     "말씀해 주셔서 고마워요. 더 이야기하셔도 되고, 끊기를 눌러 정리해도 좋아요.",
 ]
 
-PAGE_ERROR = "페이지를 만들지 못했어요. 다시 시도해 주세요."
-MAX_TITLE = 40
-MAX_BODY_CHARS = 1500
-
-
 class ProviderError(Exception):
-    """사용자에게 보여줄 수 있는 짧은 메시지만 담는다. 키나 응답 본문은 넣지 않는다."""
+    """사용자에게 보여줄 수 있는 짧은 메시지."""
 
 
 def normalize(messages):
-    """첫 메시지는 user, 같은 역할은 하나로 합친다 (Anthropic 요구사항을 만족)."""
+    """첫 메시지는 user로 시작하고, 연속된 같은 역할의 말은 합친다."""
     out = []
     for m in messages:
         if not out and m["role"] != "user":
@@ -48,65 +35,9 @@ def normalize(messages):
     return out
 
 
-def _extract_json(text):
-    """AI가 돌려준 글에서 JSON 객체를 꺼낸다."""
-    try:
-        data = json.loads(text[text.index("{"):text.rindex("}") + 1])
-    except ValueError:
-        raise ProviderError(PAGE_ERROR) from None
-    if not isinstance(data, dict):
-        raise ProviderError(PAGE_ERROR)
-    return data
-
-
-def _text(value, limit):
-    if not isinstance(value, str) or not value.strip():
-        raise ProviderError(PAGE_ERROR)
-    return value.strip()[:limit]
-
-
-def clean_scene(scene):
-    """목록에 없는 도안은 버리고, 그림을 그릴 수 있는 형태로 맞춘다."""
-    if not isinstance(scene, dict):
-        raise ProviderError(PAGE_ERROR)
-    objects = scene.get("objects")
-    objects = [o for o in objects if o in OBJECTS] if isinstance(objects, list) else []
-    background, weather = scene.get("background"), scene.get("weather")
-    description = scene.get("description")
-    return {
-        "description": description.strip()[:100] if isinstance(description, str) else "",
-        # 장소를 모르면 건물 없는 plain 으로 그린다(빌딩 거리를 지어내지 않는다).
-        "background": background if background in BACKGROUNDS else "plain",
-        "weather": weather if weather in WEATHERS else "clear",
-        "objects": objects[:8] or ["person"],
-        "expression": scene.get("expression") if scene.get("expression") in EXPRESSIONS else "calm",
-        "pose": scene.get("pose") if scene.get("pose") in POSES else "stand",
-    }
-
-
-def _post_json(url, headers, payload, timeout=40):
-    req = urllib.request.Request(
-        url, data=json.dumps(payload).encode("utf-8"),
-        headers={"content-type": "application/json", **headers}, method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.loads(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        log.error("provider HTTP %s", e.code)
-        if e.code in (401, 403):
-            raise ProviderError("API 키가 올바르지 않거나 권한이 없어요.") from None
-        if e.code == 429:
-            raise ProviderError("요청이 많아요. 잠시 후 다시 시도해 주세요.") from None
-        raise ProviderError("AI 서버에서 오류가 났어요.") from None
-    except (urllib.error.URLError, TimeoutError, OSError) as e:
-        log.error("provider connection error: %s", type(e).__name__)
-        raise ProviderError("AI 서버에 연결하지 못했어요.") from None
-
-
 class Provider:
     name = "base"
-    mode = "live"  # "mock" 이면 클라이언트가 임시 응답 표시를 보여준다.
+    mode = "mock"
 
     def reply(self, messages, omitted=0):
         """omitted: 통화가 길어 클라이언트가 처음 이야기와 최근 대화 사이에서 덜어낸 말의 수."""
@@ -153,71 +84,8 @@ class Provider:
             scene = decor_rules.apply_decor(scene, decor, text)
         return {"scene": scene}
 
-    def _reply(self, system, messages):
-        return self._generate(system, messages, 400)
-
-    def _page(self, messages):
-        transcript = "\n".join(
-            ("사용자: " if m["role"] == "user" else "상대: ") + m["content"] for m in messages)
-        user_text = "\n".join(m["content"] for m in messages if m["role"] == "user")
-        core_event = self._core_event(user_text)
-        content = (
-            "핵심 사건 구조:\n" + json.dumps(core_event, ensure_ascii=False) +
-            "\n\n통화 내용:\n" + transcript
-        )
-        data = _extract_json(self._generate(
-            PAGE_PROMPT, [{"role": "user", "content": content}], 1200))
-        title = data.get("title")
-        if not isinstance(title, str) or not title.strip():
-            # 제목만 비었으면 글을 버리지 않고, 사용자가 한 말로 무료 규칙 제목을 붙인다.
-            title = mock_story.title([m["content"] for m in messages if m["role"] == "user"])
-        return {"title": _text(title, MAX_TITLE),
-                "body": _text(data.get("body"), MAX_BODY_CHARS),
-                "scene": clean_scene(data.get("scene"))}
-
-    def _scene(self, text, decor=None):
-        core_event = self._core_event(text)
-        content = (
-            "핵심 사건 구조:\n" + json.dumps(core_event, ensure_ascii=False) +
-            "\n\n일기 원문:\n" + text
-        )
-        if decor:
-            content += "\n\n" + decor_rules.hints(decor)
-        data = _extract_json(self._generate(
-            SCENE_PROMPT, [{"role": "user", "content": content}], 500))
-        return clean_scene(data.get("scene"))
-
-    def _core_event(self, text):
-        data = _extract_json(self._generate(
-            CORE_EVENT_PROMPT, [{"role": "user", "content": text}], 500))
-        event = data.get("event")
-        if not isinstance(event, str) or not event.strip():
-            raise ProviderError(PAGE_ERROR)
-
-        def short_text(value, limit):
-            return value.strip()[:limit] if isinstance(value, str) else ""
-
-        participants = data.get("participants")
-        objects = data.get("objects")
-        return {
-            "event": event.strip()[:120],
-            "participants": [short_text(p, 30) for p in participants
-                             if isinstance(p, str) and p.strip()][:3]
-            if isinstance(participants, list) else [],
-            "action": short_text(data.get("action"), 80),
-            "reaction": short_text(data.get("reaction"), 80),
-            "setting": short_text(data.get("setting"), 80),
-            "objects": [o for o in objects if o in OBJECTS][:5]
-            if isinstance(objects, list) else [],
-        }
-
-    def _generate(self, system, messages, max_tokens):
-        raise NotImplementedError
-
-
 class MockProvider(Provider):
     name = "mock"
-    mode = "mock"
 
     def _reply(self, system, messages):
         if CRISIS_NOTE in system:
@@ -286,59 +154,6 @@ class MockProvider(Provider):
         return mock_story.scene(decor_rules.mock_text(text, decor) if decor else text)
 
 
-class AnthropicProvider(Provider):
-    name = "anthropic"
-
-    def __init__(self):
-        self.key = os.environ["ANTHROPIC_API_KEY"]
-        self.model = os.environ.get("NIGHTCALL_MODEL", "claude-sonnet-5-5")
-        self.base = os.environ.get("ANTHROPIC_BASE_URL", "https://api.anthropic.com").rstrip("/")
-
-    def _generate(self, system, messages, max_tokens):
-        data = _post_json(
-            f"{self.base}/v1/messages",
-            {"x-api-key": self.key, "anthropic-version": "2023-06-01"},
-            {"model": self.model, "max_tokens": max_tokens, "system": system, "messages": messages},
-        )
-        return "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
-
-
-class OpenAIProvider(Provider):
-    name = "openai"
-
-    def __init__(self):
-        self.key = os.environ["OPENAI_API_KEY"]
-        self.model = os.environ.get("NIGHTCALL_MODEL", "gpt-4.1-mini")
-        self.base = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com").rstrip("/")
-
-    def _generate(self, system, messages, max_tokens):
-        data = _post_json(
-            f"{self.base}/v1/chat/completions",
-            {"authorization": f"Bearer {self.key}"},
-            {"model": self.model, "max_tokens": max_tokens,
-             "messages": [{"role": "system", "content": system}, *messages]},
-        )
-        return (data.get("choices") or [{}])[0].get("message", {}).get("content") or ""
-
-
 def make_provider():
-    """비용 0원 원칙(AI_GUIDE/PROJECT_RULES.md): 유료 API(Claude/OpenAI)는 기본으로 쓰지 않는다.
-
-    `.env`에 키가 있어도 mock 으로 켠다. 사용자가 비용을 직접 허락해 `NIGHTCALL_ALLOW_PAID=1`을
-    넣었을 때만 유료 제공자를 고른다(스모크 테스트는 이 값으로 로컬 가짜 서버만 부른다).
-    """
-    if os.environ.get("NIGHTCALL_ALLOW_PAID") != "1":
-        if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("OPENAI_API_KEY"):
-            log.warning("비용 0원 원칙에 따라 유료 API 키를 쓰지 않고 mock 모드로 시작합니다.")
-        return MockProvider()
-    choice = os.environ.get("NIGHTCALL_PROVIDER", "auto").lower()
-    if choice == "auto":
-        choice = ("anthropic" if os.environ.get("ANTHROPIC_API_KEY")
-                  else "openai" if os.environ.get("OPENAI_API_KEY") else "mock")
-    if choice == "anthropic" and os.environ.get("ANTHROPIC_API_KEY"):
-        return AnthropicProvider()
-    if choice == "openai" and os.environ.get("OPENAI_API_KEY"):
-        return OpenAIProvider()
-    if choice not in ("mock", "auto"):
-        log.warning("%s 키가 없어 mock 모드로 시작합니다.", choice)
+    """유료 API 설정·키가 있어도 로컬 mock만 반환한다."""
     return MockProvider()

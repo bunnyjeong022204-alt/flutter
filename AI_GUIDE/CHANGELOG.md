@@ -205,3 +205,23 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
   - Fonts: per the user, A2Z and Neujot are free fonts that allow commercial use. The licence text is not available; this is noted in the doc.
 - Validation: `flutter analyze` clean; `flutter test` 111 passed.
 - Not committed or pushed (not requested this time).
+
+## 2026-12-03 15:22 KST — Codex
+
+- Files: diary_and_picture_book_prd.md, AI_GUIDE/PROJECT_RULES.md, backend/README.md; removed docs/IL_FILO_Portfolio_Deck.pptx and tool/create_il_filo_deck.cjs at the user's request.
+- PRD v0.5: removed the stale undecided-name bullet; made zero-cost use unconditional; moved reference-photo influence and added location-specific backgrounds to phase two; clarified that the sound icon is hidden while the sound capability is retained and off by default.
+- Updated project and backend guidance to prohibit paid API use. The code-level provider removal followed separately.
+- Validation: reviewed the changed sections and used git diff --check. Flutter/backend tests were not run.
+
+## 2026-12-03 15:36 KST — Codex
+
+- Files: backend/providers.py, backend/tests/smoke_test.py, backend/README.md.
+- Removed Anthropic/OpenAI provider implementations, HTTP request helper, API-key selection, provider override, and external-generation fallback helpers. `make_provider()` now always returns the local mock. Updated backend docs and smoke-test cases to reflect this; tests were not run.
+- Validation: source search confirms runtime provider code no longer contains API keys, vendor endpoints, or network request helpers. `git diff --check` passed.
+
+## 2026-12-03 15:40 KST — Codex
+
+- Files: docs/HANDOFF_FOR_NEXT_AI.md, AI_GUIDE/CHANGELOG.md.
+- Added an audit follow-up section that distinguishes GitHub main at 9af56a3 from local uncommitted PRD v0.5/backend changes. Recorded the design-system v0.2 updates, implemented versus planned features, mock-only backend change, preserved sound capability, phase-two photo/background scope, and local deletion of the deck/script files.
+- Corrected the handoff's feature-status and font notes so the old snapshot is not mistaken for current state.
+- Validation: `git diff --check`; no application tests were run.

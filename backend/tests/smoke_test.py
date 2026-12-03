@@ -1,47 +1,14 @@
 """표준 라이브러리만 쓰는 스모크 테스트. 실행: python tests/smoke_test.py
-서버를 직접 띄워 mock 모드, 입력 검증, 위기 문구, 그리고 가짜 Claude/OpenAI 서버로 요청 형식을 확인한다."""
-import json, os, subprocess, sys, threading, time, urllib.request, urllib.error
-from http.server import BaseHTTPRequestHandler, HTTPServer
+서버를 직접 띄워 mock 모드, 입력 검증, 위기 문구, 무료 설정을 확인한다."""
+import json, os, subprocess, sys, time, urllib.request, urllib.error
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from providers import clean_scene
-seen = []
+from scene_rules import fit_scene
 
-PAGE = {"title": "우산을 같이 쓴 날", "body": "비가 오는 길에 누군가 우산을 씌워 주었다.",
-        "scene": {"description": "비 오는 길의 두 사람", "background": "street", "weather": "rain",
-                  "objects": ["person", "person", "umbrella", "spaceship"]}}
-
-
-class Fake(BaseHTTPRequestHandler):
-    def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers["content-length"])))
-        seen.append((self.path, dict(self.headers), body))
-        if self.path == "/v1/messages" and "핵심 사건을 먼저 정리" in body["system"]:
-            event = {"event": "비 오는 길에서 친구와 우산을 쓴 일", "participants": ["화자", "친구"],
-                     "action": "우산을 함께 씀", "reaction": "", "setting": "길", "objects": ["umbrella"]}
-            out = {"content": [{"type": "text", "text": json.dumps(event, ensure_ascii=False)}]}
-        elif self.path == "/v1/messages" and "JSON 객체" in body["system"]:
-            said = body["messages"][0]["content"]
-            record = json.dumps(PAGE, ensure_ascii=False)
-            if "깨진" in said:
-                record = "페이지를 만들 수 없어요"
-            elif "제목 없음" in said:
-                record = json.dumps({**PAGE, "title": ""}, ensure_ascii=False)
-            out = {"content": [{"type": "text", "text": "```json\n" + record + "\n```"}]}
-        elif self.path == "/v1/messages":
-            out = {"content": [{"type": "text", "text": "그러셨군요. 어떤 점이 가장 힘드셨어요?"}]}
-        else:
-            out = {"choices": [{"message": {"content": "네, 듣고 있어요."}}]}
-        data = json.dumps(out).encode()
-        self.send_response(200); self.send_header("content-type", "application/json")
-        self.send_header("content-length", str(len(data))); self.end_headers(); self.wfile.write(data)
-
-    def log_message(self, *a):
-        pass
-
-
+HIST = [{"role": "assistant", "content": "여보세요?"}, {"role": "user", "content": "비가 와서 친구랑 우산을 썼어요"}]
+ENDED = HIST + [{"role": "assistant", "content": "그러셨군요."}]
 def call(port, path, payload=None, raw=None):
     data = raw if raw is not None else (json.dumps(payload).encode() if payload is not None else None)
     req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=data,
@@ -55,8 +22,6 @@ def call(port, path, payload=None, raw=None):
 
 def start(port, env):
     e = {k: v for k, v in os.environ.items() if not k.startswith(("ANTHROPIC_", "OPENAI_", "NIGHTCALL_"))}
-    # backend/.env 에 실제 키가 있어도 테스트에서는 쓰지 않는다 (빈 값을 먼저 넣으면 덮어쓰지 않는다).
-    e.update({"ANTHROPIC_API_KEY": "", "OPENAI_API_KEY": "", "NIGHTCALL_PROVIDER": "auto"})
     e.update(env, PORT=str(port))
     p = subprocess.Popen([sys.executable, "app.py"], cwd=ROOT, env=e, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(50):
@@ -72,12 +37,13 @@ def check(name, cond):
     if not cond:
         check.failed = True
 check.failed = False
-check("plain scene stays plain without made-up buildings", clean_scene({"description": "", "background": "plain",
-      "weather": "clear", "objects": ["person"]})["background"] == "plain")
+check("plain scene stays plain without made-up buildings",
+      fit_scene({"description": "", "background": "plain", "weather": "clear", "objects": ["person"]}, "")
+      ["background"] == "plain")
 
 # 장면 규칙: 일기에 나온 장소가 먼저다
 import logging as _logging
-from scene_rules import fit_scene, log_scene
+from scene_rules import log_scene
 street = {"description": "", "background": "street", "weather": "clear", "objects": ["person", "bus", "house"]}
 fixed = fit_scene(street, "퇴근길 버스 안에서 할머니께 자리를 양보했다")
 check("named bus wins over a guessed street", fixed["background"] == "bus" and "bus" not in fixed["objects"])
@@ -96,8 +62,6 @@ log_scene("/api/scene", "s-1", fixed)
 check("final scene is logged without the diary text", _keep.lines and '"background": "bus"' in _keep.lines[-1]
       and "s-1" in _keep.lines[-1] and "할머니" not in _keep.lines[-1])
 
-HIST = [{"role": "assistant", "content": "여보세요?"}, {"role": "user", "content": "비가 와서 친구랑 우산을 썼어요"}]
-ENDED = HIST + [{"role": "assistant", "content": "그러셨군요."}]
 
 # 1) mock
 p = start(18101, {})
@@ -247,53 +211,15 @@ try:
 finally:
     p.terminate()
 
-# 2) 가짜 LLM 서버
-srv = HTTPServer(("127.0.0.1", 18102), Fake); threading.Thread(target=srv.serve_forever, daemon=True).start()
-p = start(18103, {"NIGHTCALL_ALLOW_PAID": "1", "ANTHROPIC_API_KEY": "sk-test", "ANTHROPIC_BASE_URL": "http://127.0.0.1:18102"})
+# 2) 유료 설정과 키가 있어도 mock만 사용한다.
+p = start(18109, {"NIGHTCALL_ALLOW_PAID": "1", "ANTHROPIC_API_KEY": "sk-test",
+                  "OPENAI_API_KEY": "sk-test", "ANTHROPIC_BASE_URL": "http://127.0.0.1:1",
+                  "OPENAI_BASE_URL": "http://127.0.0.1:1"})
 try:
-    st, j = call(18103, "/api/chat", {"messages": HIST}); check("anthropic reply", st == 200 and j["mode"] == "live" and "그러셨군요" in j["reply"])
-    path, hdr, body = seen[-1]
-    lh = {k.lower(): v for k, v in hdr.items()}
-    check("anthropic path/headers", path == "/v1/messages" and lh["x-api-key"] == "sk-test" and lh["anthropic-version"])
-    check("leading assistant dropped, system sent", body["messages"][0]["role"] == "user" and "존댓말" in body["system"])
-    check("reply prompt follows conversation context", "방금 말한 핵심" in body["system"])
-    check("reply prompt keeps the call as one conversation", "하나의 통화" in body["system"] and "고친 내용을 기준" in body["system"] and "omitted" not in body["system"])
-    long_call = [{"role": "user", "content": "처음 이야기: 동생과 카페에 갔어요"}, {"role": "assistant", "content": "네"}, {"role": "user", "content": "지금 이야기"}]
-    st, j = call(18103, "/api/chat", {"messages": long_call, "omitted": 12})
-    check("long call tells the model what was left out", st == 200 and "[긴 통화]" in seen[-1][2]["system"] and "12개" in seen[-1][2]["system"]
-          and seen[-1][2]["messages"][0]["content"].startswith("처음 이야기"))
-    st, j = call(18103, "/api/chat", {"messages": [{"role": "user", "content": "자살하고 싶어요"}]})
-    check("crisis footer appended", st == 200 and "109" in j["reply"] and "위기 신호" in seen[-1][2]["system"])
-    st, j = call(18103, "/api/page", {"messages": ENDED})
-    check("anthropic page parsed", st == 200 and j["title"] == PAGE["title"] and j["body"] == PAGE["body"])
-    check("unknown motif dropped", j["scene"]["objects"] == ["person", "person", "umbrella"])
-    check("page structures the event before writing", "핵심 사건 구조" in seen[-1][2]["messages"][0]["content"] and "우산을 함께 씀" in seen[-1][2]["messages"][0]["content"] and "핵심 사건을 먼저 정리" in seen[-2][2]["system"])
-    st, j = call(18103, "/api/scene", {"messages": [{"role": "user", "content": "우산"}]}); check("anthropic scene", st == 200 and j["scene"]["weather"] == "rain")
-    st, j = call(18103, "/api/scene", {"messages": [{"role": "user", "content": "우산"}],
-                                       "decor": {"mood": "cozy", "wish": "작은 고양이도"}})
-    sent = seen[-1][2]["messages"][0]["content"]
-    check("decor hints reach the model as data", st == 200 and "포근한" in sent and "작은 고양이도" in sent and "일기에 없는 사건" in sent and "도시의 일상" in sent)
-    st, j = call(18103, "/api/scene", {"messages": [{"role": "user", "content": "버스 안에서 우산을 접었다"}]})
-    check("model's street is corrected to the named bus", st == 200 and j["scene"]["background"] == "bus" and j["scene"]["expression"] == "calm")
-    check("scene prompt puts the event and named place first", "1. 핵심 사건과 행동" in seen[-1][2]["system"] and "bus" in seen[-1][2]["system"] and "뒷모습" in seen[-1][2]["system"])
-    st, j = call(18103, "/api/scene", {"messages": [{"role": "user", "content": "우산"}]})
-    check("scene structures the event before drawing","핵심 사건" in seen[-1][2]["messages"][0]["content"] and "우산을 함께 씀" in seen[-1][2]["messages"][0]["content"] and "핵심 사건을 먼저 정리" in seen[-2][2]["system"])
-    st, j = call(18103, "/api/page", {"messages": [{"role": "user", "content": "깨진 응답"}]}); check("bad page -> 502", st == 502 and j["error"])
-    st, j = call(18103, "/api/page", {"messages": [{"role": "user", "content": "제목 없음"}]}); check("empty title falls back to a title from what was said", st == 200 and j["title"] == "제목 없음" and j["body"] == PAGE["body"])
-finally:
-    p.terminate()
-p = start(18104, {"NIGHTCALL_ALLOW_PAID": "1", "OPENAI_API_KEY": "sk-oa", "OPENAI_BASE_URL": "http://127.0.0.1:18102"})
-try:
-    st, j = call(18104, "/api/chat", {"messages": HIST}); check("openai reply", st == 200 and j["reply"] == "네, 듣고 있어요.")
-    path, hdr, body = seen[-1]
-    check("openai request", path == "/v1/chat/completions" and body["messages"][0]["role"] == "system")
-finally:
-    p.terminate()
-
-# 3) 연결 실패 시 키가 노출되지 않는다
-p = start(18105, {"NIGHTCALL_ALLOW_PAID": "1", "ANTHROPIC_API_KEY": "sk-secret-123", "ANTHROPIC_BASE_URL": "http://127.0.0.1:1"})
-try:
-    st, j = call(18105, "/api/chat", {"messages": HIST}); check("provider down -> 502, no key leak", st == 502 and "sk-secret" not in json.dumps(j))
+    st, j = call(18109, "/api/health")
+    check("paid override cannot select a provider", st == 200 and j["mode"] == "mock")
+    st, j = call(18109, "/api/chat", {"messages": [{"role": "user", "content": "안녕하세요"}]})
+    check("paid credentials cannot leave mock mode", st == 200 and j["mode"] == "mock" and j["reply"])
 finally:
     p.terminate()
 sys.exit(1 if check.failed else 0)
