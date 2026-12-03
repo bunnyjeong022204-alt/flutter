@@ -254,12 +254,12 @@ class _TextPanel extends StatelessWidget {
     fontSize: 19,
     fontWeight: FontWeight.w700,
     height: 1.3,
-    color: Color(0xFF3C3035),
+    color: NCColors.bookInk,
   );
   static const _bodyStyle = TextStyle(
     fontSize: 14,
     height: 1.6,
-    color: Color(0xFF3C3035),
+    color: NCColors.bookInk,
   );
   static const _line = 14 * 1.6;
   static const _button = 30.0;

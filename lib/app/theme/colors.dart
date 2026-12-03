@@ -19,4 +19,12 @@ abstract final class NCColors {
   static const botInk = Color(0xFF433C36);
   static const userPaper = Color(0xFFF0DFE5);
   static const mutedInk = Color(0xFF6F655E);
+
+  /// 종이·책 화면의 제목과 본문 글자(디자인 시스템 text.body).
+  /// 여러 곳에 직접 적혀 있던 값에 이름만 붙였다.
+  static const bookInk = Color(0xFF3C3035);
+
+  /// 이끼 초록. 대화창 입력 도구와 떠오르는 말에 쓰던 값에 이름만 붙였다.
+  /// 디자인 시스템의 성공 상태(status.ok) 후보.
+  static const moss = Color(0xFF55603F);
 }

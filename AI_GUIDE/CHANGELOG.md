@@ -167,3 +167,27 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
   - 9: Web Speech voice is connected; same-date save asks to append; where the scene rules live; only studio and room interiors exist so far.
 - No product decisions were added. The open questions are unchanged.
 - No commit or push.
+
+## 2026-12-03 15:11 KST — Claude Code
+
+- Files: docs/DESIGN_SYSTEM.md (new), docs/design_tokens.json (new), lib/app/theme/colors.dart, lib/app/theme/typography.dart, lib/widgets/paper_page.dart, lib/widgets/open_book.dart, README.md.
+- Added the IL FILO design system (design only; no features). It covers:
+  - colour tokens and roles, with area guidance (burgundy limited to the primary action and key emphasis);
+  - type scale, spacing, widths, radius and borders;
+  - components and their states;
+  - texture, photo and embroidery usage;
+  - accessibility, including a computed WCAG contrast table;
+  - rules for app, portfolio and slides. The garden gate is not used in the portfolio.
+- Fonts: A2Z for 대화창, 일지, 그림 and 사진·꾸미기; fallbacks listed. Both font licences are marked "확인 필요". The repo has no licence files.
+- The example palette matched the code exactly.
+- Code: no colour values changed and no tokens removed.
+  - Named the repeated `#3C3035` as `NCColors.bookInk` and switched its uses (same value).
+  - Named `#55603F` as `NCColors.moss`. Its existing uses are untouched.
+  - Fixed the outdated `NCFonts` comments.
+  - Reasons are recorded in DESIGN_SYSTEM §9.
+- Open questions are left for the user:
+  - a separate danger colour;
+  - mapping Material ColorScheme to the role tokens;
+  - font licences;
+  - the portfolio body font.
+- Validation: `flutter analyze` clean; `flutter test` 111 passed; design_tokens.json parses.

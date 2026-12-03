@@ -9,12 +9,12 @@ abstract final class NCBookText {
     fontSize: 21,
     fontWeight: FontWeight.w700,
     height: 1.35,
-    color: Color(0xFF3C3035),
+    color: NCColors.bookInk,
   );
   static const body = TextStyle(
     fontSize: 16,
     height: 1.75,
-    color: Color(0xFF3C3035),
+    color: NCColors.bookInk,
   );
   static const small = TextStyle(
     fontSize: 13,
