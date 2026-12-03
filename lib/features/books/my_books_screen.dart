@@ -204,6 +204,7 @@ class MyBooksScreen extends StatelessWidget {
                       context,
                       message: '이 대화 내용을 지울까요? 되돌릴 수 없어요.',
                       action: discardLabel,
+                      danger: true,
                     );
                     if (ok) await library.removeDraft(draft.sessionId);
                   },

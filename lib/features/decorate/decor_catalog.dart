@@ -3,7 +3,8 @@ import 'dart:typed_data';
 
 import 'package:a2ui_core/a2ui_core.dart';
 import 'package:a2ui_flutter/a2ui_flutter.dart';
-import 'package:json_schema_builder/json_schema_builder.dart' hide ValidationResult;
+import 'package:json_schema_builder/json_schema_builder.dart'
+    hide ValidationResult;
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/colors.dart';
@@ -74,7 +75,10 @@ abstract final class DecorCatalog {
       runSpacing: 8,
       children: [
         for (final child in props.children('children'))
-          KeyedSubtree(key: NodeKey(child.instanceId), child: buildChild(child)),
+          KeyedSubtree(
+            key: NodeKey(child.instanceId),
+            child: buildChild(child),
+          ),
       ],
     ),
   );
@@ -110,7 +114,10 @@ abstract final class DecorCatalog {
         final List<String> next;
         if (multiple) {
           next = on
-              ? [for (final v in selected) if (v != value) v]
+              ? [
+                  for (final v in selected)
+                    if (v != value) v,
+                ]
               : [...selected, value];
         } else {
           if (on && !optional) return;
@@ -131,7 +138,10 @@ abstract final class DecorCatalog {
           runSpacing: 6,
           children: [
             for (final Object? item in props.list('options'))
-              if (item case {'value': final String value, 'label': final String text})
+              if (item case {
+                'value': final String value,
+                'label': final String text,
+              })
                 _Pill(
                   text: text,
                   selected: selected.contains(value),
@@ -189,9 +199,7 @@ abstract final class DecorCatalog {
   /// 새 그림 미리보기.
   static final preview = ComponentImplementation(
     name: 'DecorPreview',
-    schema: Schema.object(
-      properties: {'label': CommonSchemas.dynamicString},
-    ),
+    schema: Schema.object(properties: {'label': CommonSchemas.dynamicString}),
     builder: (context, node, props, buildChild) => _Field(
       label: props.string('label') ?? '',
       child: _Preview(host: DecorHost.of(context)),
@@ -215,8 +223,7 @@ abstract final class DecorCatalog {
     builder: (context, node, props, buildChild) {
       final host = DecorHost.of(context);
       final action = props.action('action');
-      final enabled =
-          action != null && host.canRun(props.string('kind') ?? '');
+      final enabled = action != null && host.canRun(props.string('kind') ?? '');
       final label = props.string('label') ?? '';
       final onPressed = enabled ? () => unawaited(action()) : null;
       return props.boolean('primary') ?? false
@@ -476,7 +483,10 @@ class _PhotoSlot extends StatelessWidget {
                   // 한 장이 있어도 누를 수 있다. 누르면 막고 안내한다.
                   OutlinedButton.icon(
                     onPressed: host.onAddPhoto,
-                    icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
+                    icon: const Icon(
+                      Icons.add_photo_alternate_outlined,
+                      size: 18,
+                    ),
                     label: const Text(addLabel),
                   ),
                   if (photo != null)
@@ -497,7 +507,7 @@ class _PhotoSlot extends StatelessWidget {
               liveRegion: true,
               child: Text(
                 notice,
-                style: NCBookText.small.copyWith(color: NCColors.cherryBurgundy),
+                style: NCBookText.small.copyWith(color: NCColors.danger),
               ),
             ),
           ),
@@ -530,7 +540,7 @@ class _Preview extends StatelessWidget {
       ),
       PreviewFailed(:final message) => Text(
         '$message 지금 그림은 그대로예요.',
-        style: NCBookText.small.copyWith(color: NCColors.cherryBurgundy),
+        style: NCBookText.small.copyWith(color: NCColors.danger),
       ),
       PreviewReady(:final scene, :final seed, :final style) => PictureSpread(
         scene: scene,

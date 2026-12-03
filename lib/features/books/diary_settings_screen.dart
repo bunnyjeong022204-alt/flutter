@@ -84,6 +84,7 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
       context,
       message: DiarySettingsScreen.deleteAllQuestion,
       action: DiarySettingsScreen.deleteAllAction,
+      danger: true,
     );
     if (!ok) return;
     final deleted = await widget.library.deleteEverything();

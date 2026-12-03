@@ -191,3 +191,17 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
   - font licences;
   - the portfolio body font.
 - Validation: `flutter analyze` clean; `flutter test` 111 passed; design_tokens.json parses.
+
+## 2026-12-03 15:18 KST — Claude Code
+
+- Files: docs/DESIGN_SYSTEM.md (0.1 → 0.2), docs/design_tokens.json, lib/app/theme/colors.dart, lib/app/app.dart, lib/widgets/paper_page.dart, lib/features/books/{diary_book_screen,diary_settings_screen,edit_page_screen,journal_editor_screen,my_books_screen}.dart, lib/features/preview/story_preview_screen.dart, lib/features/decorate/decor_catalog.dart.
+- User decisions applied:
+  - Warning and error colours are separate from burgundy:
+    - New tokens: `NCColors.danger` #A33A2C (soft #F6D9D2) and `warning` #85570F (soft #F6E6BF); both pass 4.5:1 on all backgrounds.
+    - `confirmAction` gained `danger:`. Delete and discard confirmations (6 places) now use the danger button.
+    - Failure texts use danger; the mock note uses warning.
+  - Default UI colours follow the design system. `ThemeData.colorScheme` sets the role tokens explicitly instead of seed-derived colours.
+  - Portfolio and slide body font is Pretendard (OFL). The app's font assignment is unchanged.
+  - Fonts: per the user, A2Z and Neujot are free fonts that allow commercial use. The licence text is not available; this is noted in the doc.
+- Validation: `flutter analyze` clean; `flutter test` 111 passed.
+- Not committed or pushed (not requested this time).

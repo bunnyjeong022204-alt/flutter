@@ -330,6 +330,7 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
         context,
         message: '꾸민 내용을 버릴까요? 저장해 둔 일지는 그대로예요.',
         action: '버리기',
+        danger: true,
       );
       if (!leave || !mounted) return;
     }

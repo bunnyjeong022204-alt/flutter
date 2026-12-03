@@ -32,6 +32,7 @@ class DiaryBookScreen extends StatelessWidget {
       message:
           '「${record.page.title}」 기록을 지울까요? 글과 그림, 대화, 사진이 일지와 그림에서 모두 사라지고 되돌릴 수 없어요.',
       action: '삭제',
+      danger: true,
     );
     if (!ok) return;
     final deleted = await library.delete(record.id);

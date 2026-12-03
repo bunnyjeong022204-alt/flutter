@@ -241,7 +241,8 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
       // 일지의 '내 원문만' 보기에 들어갈 사용자의 말. AI 답은 넣지 않는다.
       original: [
         for (final m in _draft.messages)
-          if (m.role == ChatRole.user && m.text.trim().isNotEmpty) m.text.trim(),
+          if (m.role == ChatRole.user && m.text.trim().isNotEmpty)
+            m.text.trim(),
       ].join('\n'),
       at: widget.clock(),
     );
@@ -250,7 +251,10 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
       return;
     }
     setState(() => _saving = true);
-    await _finish(await widget.library.save(next), StoryPreviewScreen.appendedNotice);
+    await _finish(
+      await widget.library.save(next),
+      StoryPreviewScreen.appendedNotice,
+    );
   }
 
   Future<void> _finish(bool saved, String notice) async {
@@ -269,6 +273,7 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
       context,
       message: '이 대화와 만든 페이지를 지울까요? 되돌릴 수 없어요.',
       action: '버리기',
+      danger: true,
     );
     if (!ok) return;
     await widget.library.removeDraft(_draft.sessionId);
@@ -363,10 +368,7 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
         else if (!_draft.hasStory)
           const Text(StoryPreviewScreen.emptyText, style: NCBookText.body)
         else if (_error case final error?) ...[
-          Text(
-            error,
-            style: NCBookText.body.copyWith(color: NCColors.cherryBurgundy),
-          ),
+          Text(error, style: NCBookText.body.copyWith(color: NCColors.danger)),
           const Text('나눈 이야기는 보관해 두었어요.', style: NCBookText.small),
           const SizedBox(height: 8),
           FilledButton(
@@ -434,7 +436,7 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
       if (page.isMock) ...[
         Text(
           StoryPreviewScreen.mockNote,
-          style: NCBookText.small.copyWith(color: NCColors.cherryBurgundy),
+          style: NCBookText.small.copyWith(color: NCColors.warning),
         ),
         const SizedBox(height: 4),
       ],

@@ -16,7 +16,11 @@
     "muted-ink": "#6F655E",
     "bot-edge": "#D7D0C2",
     "user-paper": "#F0DFE5",
-    "moss": "#55603F"
+    "moss": "#55603F",
+    "danger": "#A33A2C",
+    "danger-soft": "#F6D9D2",
+    "warning": "#85570F",
+    "warning-soft": "#F6E6BF"
   },
   "role": {
     "bg.canvas": "{color.backdrop}",
@@ -37,9 +41,12 @@
     "accent.soft": "{color.rose-pink}",
     "accent.calm": "{color.lilac}",
     "status.ok": "{color.moss}",
-    "status.danger": "{color.cherry-burgundy}",
+    "status.danger": "{color.danger}",
     "status.info": "{color.cocoa-brown}",
-    "status.disabled": "{color.chrome-silver}"
+    "status.disabled": "{color.chrome-silver}",
+    "status.danger-bg": "{color.danger-soft}",
+    "status.warning": "{color.warning}",
+    "status.warning-bg": "{color.warning-soft}"
   },
   "area": {
     "background": "55-65%",
@@ -48,30 +55,138 @@
     "burgundy-max": "3%, 주요 행동 1개 + 핵심 강조 1-2곳"
   },
   "font": {
-    "a2z": { "family": "A2Z", "files": ["assets/fonts/a2z_regular.ttf", "assets/fonts/a2z_bold.ttf"], "use": ["대화창", "일지", "그림", "사진·꾸미기", "포트폴리오", "슬라이드"], "license": "확인 필요" },
-    "neujot": { "family": "Neujot", "files": ["assets/fonts/neujot_regular.ttf", "assets/fonts/neujot_bold.ttf"], "use": ["그 밖의 앱 화면(ThemeData 기본)"], "license": "확인 필요" },
-    "fallback": ["Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", "sans-serif"],
-    "weights": [400, 700]
+    "a2z": {
+      "family": "A2Z",
+      "files": [
+        "assets/fonts/a2z_regular.ttf",
+        "assets/fonts/a2z_bold.ttf"
+      ],
+      "use": [
+        "대화창",
+        "일지",
+        "그림",
+        "사진·꾸미기",
+        "포트폴리오·슬라이드 제목"
+      ],
+      "license": "사용자 확인: 상업적 이용 가능한 무료 글꼴(원문 미보유)"
+    },
+    "neujot": {
+      "family": "Neujot",
+      "files": [
+        "assets/fonts/neujot_regular.ttf",
+        "assets/fonts/neujot_bold.ttf"
+      ],
+      "use": [
+        "그 밖의 앱 화면(ThemeData 기본)"
+      ],
+      "license": "사용자 확인: 상업적 이용 가능한 무료 글꼴(원문 미보유)"
+    },
+    "fallback": [
+      "Pretendard",
+      "Apple SD Gothic Neo",
+      "Noto Sans KR",
+      "Malgun Gothic",
+      "sans-serif"
+    ],
+    "weights": [
+      400,
+      700
+    ],
+    "pretendard": {
+      "family": "Pretendard",
+      "use": [
+        "포트폴리오 본문",
+        "슬라이드 본문"
+      ],
+      "license": "SIL OFL 1.1"
+    }
   },
   "type": {
-    "display": { "size": 28, "weight": 700, "lineHeight": 1.3 },
-    "title": { "size": 21, "weight": 700, "lineHeight": 1.35 },
-    "subtitle": { "size": 19, "weight": 700, "lineHeight": 1.4 },
-    "chat": { "size": 17, "weight": 400, "lineHeight": 1.62 },
-    "body": { "size": 16, "weight": 400, "lineHeight": 1.75 },
-    "label": { "size": 14, "weight": 400, "lineHeight": 1.4 },
-    "small": { "size": 13, "weight": 400, "lineHeight": 1.5 },
-    "caption": { "size": 12, "weight": 400, "lineHeight": 1.5 }
+    "display": {
+      "size": 28,
+      "weight": 700,
+      "lineHeight": 1.3
+    },
+    "title": {
+      "size": 21,
+      "weight": 700,
+      "lineHeight": 1.35
+    },
+    "subtitle": {
+      "size": 19,
+      "weight": 700,
+      "lineHeight": 1.4
+    },
+    "chat": {
+      "size": 17,
+      "weight": 400,
+      "lineHeight": 1.62
+    },
+    "body": {
+      "size": 16,
+      "weight": 400,
+      "lineHeight": 1.75
+    },
+    "label": {
+      "size": 14,
+      "weight": 400,
+      "lineHeight": 1.4
+    },
+    "small": {
+      "size": 13,
+      "weight": 400,
+      "lineHeight": 1.5
+    },
+    "caption": {
+      "size": 12,
+      "weight": 400,
+      "lineHeight": 1.5
+    }
   },
-  "space": { "1": 4, "2": 8, "3": 12, "4": 16, "5": 20, "6": 24, "7": 28, "8": 32, "10": 40, "12": 48 },
-  "radius": { "xs": 3, "sm": 6, "md": 10, "lg": 14, "xl": 20, "device": 26, "pill": 60 },
+  "space": {
+    "1": 4,
+    "2": 8,
+    "3": 12,
+    "4": 16,
+    "5": 20,
+    "6": 24,
+    "7": 28,
+    "8": 32,
+    "10": 40,
+    "12": 48
+  },
+  "radius": {
+    "xs": 3,
+    "sm": 6,
+    "md": 10,
+    "lg": 14,
+    "xl": 20,
+    "device": 26,
+    "pill": 60
+  },
   "layout": {
-    "app.device": { "width": 430, "height": 932, "fullScreenBelow": 480 },
+    "app.device": {
+      "width": 430,
+      "height": 932,
+      "fullScreenBelow": 480
+    },
     "app.dialogMax": 560,
     "portfolio.textMax": 640,
     "portfolio.mediaMax": 1000,
     "slide.safeMargin": "6%"
   },
-  "texture": { "paperOpacity": [0.3, 0.45], "maxLayers": 2 },
-  "a11y": { "smallTextMinContrast": 4.5, "smallTextTarget": 7, "largeTextMinContrast": 3, "minTextSize": 12, "minTouch": 44 }
+  "texture": {
+    "paperOpacity": [
+      0.3,
+      0.45
+    ],
+    "maxLayers": 2
+  },
+  "a11y": {
+    "smallTextMinContrast": 4.5,
+    "smallTextTarget": 7,
+    "largeTextMinContrast": 3,
+    "minTextSize": 12,
+    "minTouch": 44
+  }
 }

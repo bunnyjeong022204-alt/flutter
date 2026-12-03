@@ -109,6 +109,7 @@ Future<bool> confirmAction(
   BuildContext context, {
   required String message,
   required String action,
+  bool danger = false,
 }) async {
   final answer = await showDialog<bool>(
     context: context,
@@ -121,6 +122,13 @@ Future<bool> confirmAction(
           child: const Text('취소'),
         ),
         FilledButton(
+          // 지우거나 버리는 일은 주요 행동(버건디)이 아니라 위험 색으로 보여 준다.
+          style: danger
+              ? FilledButton.styleFrom(
+                  backgroundColor: NCColors.danger,
+                  foregroundColor: NCColors.pureWhite,
+                )
+              : null,
           onPressed: () => Navigator.pop(context, true),
           child: Text(action),
         ),

@@ -84,6 +84,7 @@ class _EditPageScreenState extends State<EditPageScreen> {
         context,
         message: '고친 내용을 버릴까요? 저장해 둔 글은 그대로예요.',
         action: '버리기',
+        danger: true,
       );
       if (!leave || !mounted) return;
     }
