@@ -150,3 +150,20 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
   - 사진·꾸미기 (JournalEditorScreen) is wrapped in `A2zScope`, so its text uses A2Z like 일지 and 그림.
 - Validation: `flutter analyze` clean; `flutter test` 111 passed; `flutter build web` succeeded. In the browser at localhost:8000/app/, 다이어리 shows the new 일지 cover with no leftover background. The 사진·꾸미기 font was not opened in the browser.
 - No commit or push.
+
+## 2026-12-03 15:01 KST — Claude Code
+
+- Files: diary_and_picture_book_prd.md (version 0.3 → 0.4).
+- Changed (PRD synced to the current app):
+  - 5.3: scene rules.
+    - Place-based backgrounds: studio and room interiors; plain meadow when the place is unclear; street only when mentioned.
+    - Poses, including lying in bed.
+    - Exact people and animal counts (up to 4 each), with nothing added; backend rules re-fit the counts.
+    - Large main characters on the right page.
+    - Expressions, including sleepy and angry.
+    - Reference photo: colour and brightness only, read locally; no recognition of people or places; not uploaded or stored.
+  - 5.5: A2Z font in 일지, 그림 and 사진·꾸미기; the new 일지 cover photo; the 새 기록 시작 button on 다이어리.
+  - 5.7: 설정 저장과 삭제 (factual storage notice, delete-all with confirmation); sound-effect icon removed.
+  - 9: Web Speech voice is connected; same-date save asks to append; where the scene rules live; only studio and room interiors exist so far.
+- No product decisions were added. The open questions are unchanged.
+- No commit or push.
