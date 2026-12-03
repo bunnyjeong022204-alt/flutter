@@ -225,3 +225,19 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - Added an audit follow-up section that distinguishes GitHub main at 9af56a3 from local uncommitted PRD v0.5/backend changes. Recorded the design-system v0.2 updates, implemented versus planned features, mock-only backend change, preserved sound capability, phase-two photo/background scope, and local deletion of the deck/script files.
 - Corrected the handoff's feature-status and font notes so the old snapshot is not mistaken for current state.
 - Validation: `git diff --check`; no application tests were run.
+
+## 2026-12-03 15:48 KST — Claude Code
+
+- Files: docs/FEATURE_CATALOG.md (new). No code or screen changes.
+- Added a feature catalog based on `main` dd850be. It is organised by flow and screen: 오프닝, 대화창 (text and voice), 오늘의 페이지 (title/body, one record per date, scene, decorate, reference photo), 다이어리 (일지, 사진·꾸미기, 그림, 설정), storage and data, design, phase two.
+- Each feature has one status: 구현됨 / 일부·제한 / 2차 개발 / 미정. Statuses were judged against the code, not the PRD. Where they differ, the PRD and the current behaviour are listed separately.
+- The summary records:
+  - zero cost and a mock-only backend;
+  - Chrome speech going to Google;
+  - unencrypted browser storage;
+  - what is sent to the app server.
+- Gaps found and recorded, not fixed:
+  - TTS reads replies only after voice input.
+  - The sound toggle widget was deleted, so sound cannot be turned on from the UI. The capability is kept and is off by default.
+  - The 설정 sending note still mentions "유료 AI를 따로 켜지 않는 한" although the runtime has no paid path.
+- Validation: `git diff --check` passed. Every feature row has exactly one status.
