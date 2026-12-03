@@ -1,27 +1,127 @@
-# Handoff — 일필로 (IL FILO) 시제품
+# IL FILO — 다음 AI를 위한 핸드오프
 
-This file is a task handoff snapshot, not the mandatory pre-edit guide. Before changing files, read the repository-root `AGENTS.md` or `CLAUDE.md` and all required documents in `AI_GUIDE/`. The product spec is `../diary_and_picture_book_prd.md`; canonical terms are in `../AI_GUIDE/PRODUCT_TERMS.md`; run and folder notes are in `../README.md`.
+작성 기준: 2026-12-03 (Asia/Seoul). 이 문서는 현재 진행 중인 포트폴리오 작업을 새 AI에게 넘기는 요약이다. 먼저 `AGENTS.md`, `AI_GUIDE/README.md`, `AI_GUIDE/PROJECT_RULES.md`, `AI_GUIDE/PRODUCT_TERMS.md`, `AI_GUIDE/CHANGELOG.md`와 이 문서의 링크된 PRD를 읽는다. 과거 Handoff나 GitHub README의 임시 결정보다 최신 사용자의 명시적 결정을 우선한다.
 
-## Rules from the user
-- Never decide product choices alone. Show options and let the user pick.
-- Use `AI_GUIDE/PRODUCT_TERMS.md` as the canonical vocabulary across plans, prompts, UI copy and code comments. Do not introduce alternate labels for those screens, records, or dates.
-- The phone intro was dropped. The app starts on a closed garden gate. Do not bring the phone back.
-- The shared flow terms are 오프닝 → 대화창 → 오늘의 페이지 → 다이어리. 다이어리 contains 일지, 그림, 설정. The user may rename the 일지 and 그림 views and choose `내 원문만` or `AI 정리글 (음성 메모 시 편해요)` for the 일지 content in settings. Preserve both sources.
-- A saved item is a 기록; its calendar label is 날짜. Keep one record per date. To add more, edit that date in `다이어리 > 일지 > 날짜 > 글 수정` and append text while preserving the existing body. At most one photo per day is attached to that record.
-- The MVP is a personal web-first prototype with a zero-cost requirement, including AI model usage. Do not send paid Claude/OpenAI API requests under this constraint.
-- 대화창 text uses 에이투지체 only. Everything outside it uses 느좋체.
-- 그림 artwork has two styles (yarn art and cross-stitch). Both stay. Do not edit `lib/features/stitch/cross_stitch.dart` without asking.
-- Pictures follow the diary: event first, then the named place, then the people (front-facing, with the feeling the user named). Default is a realistic everyday scene; the fairy-tale look is only for 몽환적.
-- Keep the README section `임시 결정` as is.
+## 지금 할 일
 
-## Current flow (Flutter, `lib/`)
-1. 오프닝: photographed wrought-iron garden gate. Tap to swing it open into the garden.
-2. 대화창: one shared voice/text conversation space. A figure on a misty hill, words rising above the head. Speech support is not connected yet.
-3. 끊기 → 오늘의 페이지: title, body and scene on a two-page spread; edit, redraw (A2UI decorate panel), save.
-4. 다이어리: 일지 (text view), 그림 (art view), and settings. Current code still has older display labels. Same-date new saves are blocked; use the existing date's 글 수정 screen to append text.
+사용자의 기존 포트폴리오에 **일필로 (IL FILO) 프로젝트 상세 페이지**를 추가할 계획이다. 현재 단계는 흐름과 산출물을 정리하는 단계이며, 사용자는 이후 AI에게 페이지와 슬라이드 제작을 맡길 수 있도록 맥락을 이 문서에 모아 달라고 했다.
 
-## Backend (`backend/`)
-Python server: `/` redirects to the app at `/app/`; `/api/chat`, `/api/page`, `/api/scene`. Without an API key it runs in labelled mock mode. Every request carries a `session_id`; replies for an old call are discarded. Chat keeps the call's first exchanges plus recent turns. Final scenes are logged without the diary text.
+- 포트폴리오: <https://oak-light-66293033.figma.site>
+- 이 Figma 파일/포트폴리오는 사용자 소유이며, 사용자는 새 IL FILO 페이지 작업을 허용했다.
+- 기존 사이트는 `Work / About / Contact` 중심이고 Work에 프로젝트 3개가 있다. IL FILO를 새 프로젝트 카드와 상세 페이지로 소개하는 방향이다.
+- 사용자가 앱 화면을 직접 캡처해 제공할 예정이다. 화면 캡처를 대신 만들거나 구현 상태를 과장하지 말고, 받은 캡처를 사용한다.
+- 포트폴리오 페이지와 슬라이드에 공통으로 적용할 **IL FILO 디자인시스템**도 필요하다.
+- 7시간은 포트폴리오 작업 시간이다. 앱의 음성 기능 구현 시간은 이 범위에 포함하지 않는다.
+- 사용자가 최신으로 정한 범위에서 **영상 제작은 나중에 결정**한다. 현재 작업에서는 영상 대본·촬영·편집을 확정하거나 우선 제작하지 않는다.
+- 슬라이드 다운로드 버튼은 상세 페이지에 둔다. 우선 PDF를 다운로드 형식으로 계획할 수 있다.
 
-## References
-`docs/reference/` holds the user's visual references.
+## 브랜드와 표현 기준
+
+**제품명:** 일필로 (IL FILO)
+**슬로건:** “한 획으로 남기고, 한 올씩 잇다.”
+
+이름은 확정되었다. PRD §2에 남은 “앱 이름은 지금 정하지 않는다” 문장은 오래된 문구이므로 현재 제품명 결정을 따른다.
+
+- 한국어 **일필(一筆)**은 한 번의 붓질, 한 획으로 무언가를 남기는 이미지다.
+- 이탈리아어 **Il filo**는 “그 실”이며, **filo**는 실이나 가느다란 선을 뜻한다.
+- 브랜드 의미: 하나의 기억이 한 획으로 시작되고, 하루하루의 장면이 실 한 올처럼 이어져 모인다.
+- 브랜드 정의: **일필로는 기억을 한 획으로 시작해, 하루하루의 장면을 한 올의 실로 이어 모으는 기록이다.**
+
+포트폴리오의 정서는 **정원 + 뜨개질 + 십자수 + 실제 공예 재료 사진**이다. 앱 화면의 정원 분위기와 연결하되, **포트폴리오에는 정원 대문을 쓰지 않는다.** 사용자가 누르는 정원 초대장(천이나 종이에 실·자수로 장식한 초대장)을 페이지 입구로 삼는다. 앱 자체의 오프닝에는 정원 대문이 남아 있다.
+
+## 사용자 확정 제품 용어와 동작
+
+화면·기능명은 `AI_GUIDE/PRODUCT_TERMS.md`가 정본이다.
+
+`오프닝 → 대화창 → 오늘의 페이지 → 다이어리(일지 · 그림 · 설정)`
+
+- 한 날짜에는 **기록 하나만** 둔다. 같은 날짜에 새 기록을 추가 생성하거나 기존 기록을 덮어쓰지 않는다.
+- 같은 날짜에 더 남길 말은 `다이어리 > 일지 > 날짜 > 글 수정`으로 들어가 기존 기록에 덧붙인다. 저장 시 본문 뒤에 이어 붙이고, 이전 글·기록 ID·날짜·최초 저장 시각을 보존한다.
+- 하루 사진은 최대 한 장이며 그 날짜의 기록 한 건에 연결한다. 사진은 앱 백엔드에 올리지 않는다.
+- 일지는 `내 원문만` 또는 `AI 정리글 (음성 메모 시 편해요)`를 선택해 보여주는 방향이다. 두 출처를 보존하고 설정은 다이어리 안에 둔다.
+- 사용자는 일지와 그림 화면 이름을 설정에서 바꿀 수 있어야 한다.
+- 실뜨기와 십자수 스타일을 유지한다. 그림은 사건·장소·인물의 핵심을 지키면서 색, 배경, 사물, 화풍을 사용자 의도에 맞게 조정한다.
+- 백엔드와 AI 모델 사용료는 모두 **0원**이다. 비용이 드는 Claude/OpenAI API를 호출하지 않는다. 무료가 확실하지 않으면 로컬 처리나 명확히 표시된 mock을 검토한다.
+- 개인용 웹 시제품이며 계정·공개 피드·다중 사용자 기능은 범위 밖이다. 로컬 저장은 암호화되지 않으므로 안전하다고 표현하지 않는다.
+
+## 포트폴리오 상세 페이지의 권장 흐름
+
+1. **정원 초대장 입장:** 초대장을 눌러 프로젝트 상세 페이지로 들어간다. 대문 이미지는 포트폴리오에 넣지 않는다.
+2. **제품 소개:** 일필로 이름, 브랜드 정의, 슬로건과 짧은 제품 설명.
+3. **사용자 문제:** “오늘을 인스타그램 스토리에 남기고 싶지만 긴 설명은 어색하고, 찍어 둔 사진도 없다”는 상황을 제시한다. 일필로의 그림이 하루를 보여 주는 시각적 기록이 된다.
+4. **현재 제품 흐름:** 오프닝 → 대화창 → 오늘의 페이지 → 다이어리. 앱 캡처가 오면 실제 기능과 화면을 기준으로 구성한다.
+5. **그림의 사용자 조정:** 실뜨기/십자수 화풍과 색·배경·사물 등을 바꿔 나만의 장면으로 만드는 경험.
+6. **기억을 이어 가는 대화:** RAG로 과거 날짜 기록을 찾아 후속 질문을 하는 2차 발전 예시. 예: “내일 면접”을 남긴 다음 날 “어제 말씀하신 면접은 어떠셨어요?”라고 묻는다.
+7. **공통 디자인시스템:** 페이지와 슬라이드의 색, 서체, 종이·천·실 질감, 카드·버튼·이미지 규칙.
+8. **2차 발전 계획과 다운로드:** 조사 계획과 다음 단계 요약, 상세 슬라이드 PDF 다운로드 버튼.
+
+마이크 인터랙션을 포트폴리오에서 보여주고 싶다는 요청이 있다. 실제 음성 입력·응답은 현재 미구현이므로, 연결되기 전에는 **콘셉트 프로토타입 시연**으로 표시하고 출시된 기능처럼 단정하지 않는다. 영상은 이번 단계에서 보류한다.
+
+## 기능 상태 — GitHub `main` 기준
+
+저장소: <https://github.com/bunnyjeong022204-alt/flutter>
+문서 기준 PRD: [`diary_and_picture_book_prd.md`](../diary_and_picture_book_prd.md)
+
+구현된 흐름에는 정원 대문 오프닝, 텍스트 대화와 세션 맥락, 끊기 후 오늘의 페이지 생성(실제 API 또는 mock), 제목·본문 수정, 장면 다시 그리기, 털실·자수 표현, 기록 저장, 글 중심·그림 중심 책 보기와 페이지 넘김이 포함된다. 최근 main에는 날짜당 한 기록 규칙, 중복 날짜 저장 차단, 기존 일지 편집에서 본문 뒤에 내용을 덧붙이는 동작도 반영됐다.
+
+**아직 구현되지 않은 항목:** 브라우저 음성 입력·AI 응답 음성, 다이어리 설정, 일지/그림 이름 변경, 일지 원문·AI 정리글 보기 전환, 과거 기록 RAG, 셀카와 그림을 합친 스토리 이미지 내보내기. 라이브 AI는 API 키와 비용이 필요할 수 있고, 키가 없을 때는 mock이다. 포트폴리오 문구에서 구현/계획/mock을 구분한다.
+
+## 2차 발전 방향과 공유 사용 사례
+
+- **과거 기록 회상(RAG):** 날짜가 있는 기존 기록 중 관련된 사실을 찾아 대화를 이어 간다. 기록에서 확인되지 않은 일을 지어내지 않는다. 로컬 기록·0원 제약·사용자의 기억 연결 제어를 먼저 설계한다.
+- **그림 사용자화:** 사건의 핵심을 보존하면서 장면을 원하는 방향으로 바꾼다.
+- **스토리 이미지:** 그림과 사용자가 고른 셀카를 세로형 한 장으로 합성해 직접 저장하거나 기기 공유 기능으로 인스타그램 스토리에 올린다. 자동 게시·SNS 계정 연동·백엔드 업로드는 하지 않는다. 이 기능은 아직 계획이다.
+- **조사 후 개선:** 정량·정성 조사 결과로 음성, RAG, 그림 편집, 공유 기능의 우선순위를 다시 정한다.
+
+## 슬라이드와 디자인시스템
+
+슬라이드에는 제품 설명, 정량조사 계획, 정성조사 계획, 2차 발전 계획이 들어간다. 실제 조사 결과가 없으면 계획을 결과처럼 쓰지 않는다.
+
+조사안은 아래처럼 제안할 수 있지만 **사용자 확정 수치가 아니다.** 최종 슬라이드에서는 제안임을 표시한다.
+
+- 정량: 글쓰기 부담을 느끼지만 일상 기록을 원하는 사람을 대상으로 설문/시제품 사용 조사. 첫 기록 완료율, 완료 시간, 음성·텍스트 선호, 재방문 의향 등.
+- 정성: 소규모 사용성 세션과 반구조화 인터뷰. 오프닝부터 저장·재열람까지 관찰하고 대화의 자연스러움, 그림의 실제 재료감, 개인화 통제감을 질문한다.
+- 표본 수·모집 기준·문항·성공 기준은 아직 확정되지 않았다. 30명 정량, 5–7명 정성은 초기 제안으로만 다룬다.
+
+현 앱 디자인시스템의 출발점은 `lib/app/theme/colors.dart`, `typography.dart`, `textures.dart`다.
+
+| 토큰 | 현재 값/용도 |
+|---|---|
+| Paper mint | `#DCE8E5` |
+| Lilac | `#C5B7C0` |
+| Rose pink | `#E9BDD0` |
+| Cherry burgundy | `#76283E` |
+| Chrome silver | `#C8C8C1` |
+| Cocoa brown | `#594B45` |
+| Ink black | `#171514` |
+| Backdrop / cream | `#EEEAE4` / `#F5F0E5` |
+| 서체 | 대화창 A2Z, 그 외 Neujot(느좋체). 배포 전 서체 사용·재배포 조건 확인 필요 |
+| 재료 | 종이 결, 천 짜임, 털실 섬유, 십자수 X자 땀, 자수 매듭, 실제 촬영 그림자 |
+
+페이지와 슬라이드가 이 토큰을 공유하되 가독성을 우선한다. 이미지 참고는 `docs/reference/`를 본다. 포트폴리오의 뜨개/자수 정서는 살리고, 제품 화면 자체는 사용자가 말한 실제 일상과 장소에 충실하게 표현한다.
+
+## 7시간 작업 예산과 AI 지연
+
+이 일정은 **영상 제작을 보류한 최신 범위**에 맞춘 제안이다. 정확한 블록 시간은 사용자와 확정하지 않았으며, 7시간 동안 상세 페이지·공통 디자인시스템·슬라이드 PDF·다운로드 연결에 우선 사용한다.
+
+| 경과 시간 | 작업 |
+|---|---|
+| 0:00–0:30 | Figma 편집 파일 확인, 사용자 제공 캡처·자료 수집, 페이지 구조 정리 |
+| 0:30–1:00 | 페이지 카피·조사 계획 초안 AI 요청 및 검토. 응답 대기 15–25분을 예상하고 페이지 뼈대와 병행 |
+| 1:00–3:15 | 공통 디자인시스템과 프로젝트 상세 페이지 작성 |
+| 3:15–5:30 | 제품/정량/정성/2차 발전 슬라이드 제작 및 PDF 내보내기. AI 표현 검토 10–20분 포함 |
+| 5:30–6:15 | 포트폴리오 카드·상세 페이지·슬라이드 다운로드 연결 |
+| 6:15–7:00 | 반응형·문구·다운로드 최종 확인 및 예비 시간 |
+
+텍스트 생성·수정 AI 대기와 검토로 전체 35–50분을 확보한다. 생성형 영상은 이번 범위에서 보류한다. 영상이 다시 범위에 들어오면 사용자와 시간을 재배분한다.
+
+## 협업·실행 규칙
+
+- 사용자가 이미 결정한 내용은 다시 묻지 않는다. 미정 사항은 임의로 정하지 말고 중요할 때 선택지를 제시한다.
+- 문서 간 기준은 `AI_GUIDE/PRODUCT_TERMS.md`(용어), PRD(요구사항), `AI_GUIDE/PROJECT_RULES.md`(확정 규칙)를 따른다.
+- 저장소 수정 후 `AI_GUIDE/CHANGELOG.md`에 Asia/Seoul 시각으로 append-only 기록을 남긴다.
+- 사용자는 **Flutter 실행을 Claude Code가 담당**한다고 명시했다. Flutter run/build/analyze/test/앱 브라우저 실행은 Claude Code에 맡긴다. 다른 AI가 임의로 Flutter를 실행하지 않는다.
+- 사용자가 캡처를 맡기로 했으므로 앱 화면 캡처를 대신하지 않는다.
+- 사진·기록을 백엔드에 업로드하지 않고, 비용이 발생하는 API를 호출하지 않는다.
+- 로컬 작업트리에는 이전 Claude Code의 UI 수정 및 테스트 변경이 미커밋 상태일 수 있다. 현재 브랜치/`git status`를 확인하고 이번 포트폴리오 작업과 무관한 변경을 커밋·푸시하지 않는다.
+- 포트폴리오 편집 권한은 사용자가 명시적으로 허용했다. 외부에 게시하거나 사이트를 재배포할 때는 실제 변경 상태와 사용자 지시를 확인한다.

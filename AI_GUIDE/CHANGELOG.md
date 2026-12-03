@@ -50,3 +50,11 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - Changed: set the rule to one record per date; a new same-date save is blocked and directs the user to edit the existing date in the Diary. Added a separate append field that adds text to the end of the existing body while preserving the record ID and earlier content. Kept the one-photo-per-date rule.
 - Reason: the user clarified that same-date memories should be added to the existing record rather than saved as multiple records or replacing the previous one.
 - Validation: reviewed the edited flow and ran `git diff --check`. `flutter analyze` could not run because `flutter` is not available on PATH. Tests were not run.
+
+## 2026-12-03 11:04 KST — Codex
+
+- Files: docs/HANDOFF_FOR_NEXT_AI.md, AI_GUIDE/CHANGELOG.md.
+- Changed: replaced the brief handoff with a complete portfolio-task brief covering approved product decisions, terminology, current main implementation status, portfolio page flow, design-system tokens, research/slides, video deferral, 7-hour estimate with AI wait time, privacy/cost limits, local uncommitted changes, and the instruction that Claude Code runs Flutter.
+- Clarified: the IL FILO name is final; the old undecided-name sentence in PRD §2 is stale.
+- Reason: the user wants another AI to continue the work without requiring them to repeat project context.
+- Validation: reviewed the handoff content and ran `git diff --check`. Tests were not run; this is documentation-only.
