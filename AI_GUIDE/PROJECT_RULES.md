@@ -12,7 +12,7 @@
 
 ## User-confirmed feature rules
 
-- One date may contain multiple separate records. Saving a new record must not replace another record from that date.
+- Keep exactly one saved record per date. If the user has more to add, they open `다이어리 > 일지 > 날짜 > 글 수정` and append it to that record. A new same-date save must neither create a second record nor replace the existing record.
 - There can be at most one photo for a date. That photo is attached to one record only.
 - The Diary contains the Journal view, Picture view, and Settings.
 - The user may rename the Journal and Picture views in Settings.
@@ -38,4 +38,4 @@
 
 ## Current implementation gaps
 
-The PRD and changelog describe product decisions; inspect code before assuming implementation is complete. Current known gaps include browser voice input/output, the Settings screen, user-renamable view labels, multiple records per date, and switching Journal content between raw text and the AI-edited final.
+The PRD and changelog describe product decisions; inspect code before assuming implementation is complete. Current known gaps include browser voice input/output, the Settings screen, user-renamable view labels, and switching Journal content between raw text and the AI-edited final.

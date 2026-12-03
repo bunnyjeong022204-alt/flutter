@@ -25,31 +25,40 @@ class EditPageScreen extends StatefulWidget {
 class _EditPageScreenState extends State<EditPageScreen> {
   late final _title = TextEditingController(text: widget.record.page.title);
   late final _body = TextEditingController(text: widget.record.page.body);
+  final _addition = TextEditingController();
   bool _saving = false;
 
   bool get _changed =>
       _title.text.trim() != widget.record.page.title ||
-      _body.text.trim() != widget.record.page.body;
+      _body.text.trim() != widget.record.page.body ||
+      _addition.text.trim().isNotEmpty;
 
   @override
   void dispose() {
     _title.dispose();
     _body.dispose();
+    _addition.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     final title = _title.text.trim();
     final body = _body.text.trim();
+    final addition = _addition.text.trim();
     if (title.isEmpty || body.isEmpty) {
       showNotice(context, '제목과 본문을 모두 적어 주세요.');
+      return;
+    }
+    final updatedBody = addition.isEmpty ? body : '$body\n\n$addition';
+    if (updatedBody.length > maxBodyLength) {
+      showNotice(context, '본문이 너무 길어요. 덧붙이는 내용을 줄여 주세요.');
       return;
     }
     setState(() => _saving = true);
     final record = widget.library.recordById(widget.record.id) ?? widget.record;
     final saved = await widget.library.save(
       record.withPage(
-        record.page.copyWith(title: title, body: body),
+        record.page.copyWith(title: title, body: updatedBody),
         DateTime.now(),
       ),
     );
@@ -105,6 +114,18 @@ class _EditPageScreenState extends State<EditPageScreen> {
                 maxLines: null,
                 style: NCBookText.body,
                 decoration: const InputDecoration(labelText: '본문'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _addition,
+                maxLength: maxBodyLength,
+                minLines: 3,
+                maxLines: null,
+                style: NCBookText.body,
+                decoration: const InputDecoration(
+                  labelText: '기록에 덧붙일 내용',
+                  hintText: '기존 기록 뒤에 이어 쓸 내용을 적어 주세요.',
+                ),
               ),
               const SizedBox(height: 12),
               FilledButton(

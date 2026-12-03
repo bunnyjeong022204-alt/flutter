@@ -43,3 +43,10 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - Changed: replaced working-title headings with 일필로 (IL FILO) and aligned the README introduction with the approved brand definition.
 - Reason: the user approved replacing the old product name and vocabulary in the main-branch documentation.
 - Validation: reviewed the edited headings and intro. Tests were not run; this is a documentation-only update.
+
+## 2026-12-03 10:58 KST — Codex
+
+- Files: diary_and_picture_book_prd.md, AI_GUIDE/PROJECT_RULES.md, AI_GUIDE/PRODUCT_TERMS.md, README.md, docs/HANDOFF_FOR_NEXT_AI.md, lib/services/library.dart, lib/features/preview/story_preview_screen.dart, lib/features/books/edit_page_screen.dart.
+- Changed: set the rule to one record per date; a new same-date save is blocked and directs the user to edit the existing date in the Diary. Added a separate append field that adds text to the end of the existing body while preserving the record ID and earlier content. Kept the one-photo-per-date rule.
+- Reason: the user clarified that same-date memories should be added to the existing record rather than saved as multiple records or replacing the previous one.
+- Validation: reviewed the edited flow and ran `git diff --check`. `flutter analyze` could not run because `flutter` is not available on PATH. Tests were not run.

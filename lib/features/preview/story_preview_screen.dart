@@ -188,23 +188,22 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
     }
     final existing = widget.library.recordOn(_draft.targetDate);
     if (existing != null) {
-      final replace = await confirmAction(
+      showNotice(
         context,
-        message: '이 날짜의 페이지가 이미 있어요. 「${existing.page.title}」를 새 이야기로 바꿀까요?',
-        action: '바꾸기',
+        '이 날짜에는 이미 기록이 있어요. 다이어리 > 일지에서 날짜를 열고 ‘글 수정’으로 이어 적어 주세요.',
       );
-      if (!replace || !mounted) return;
+      return;
     }
     setState(() => _saving = true);
     final now = widget.clock();
     final saved = await widget.library.save(
       DailyRecord(
-        id: existing?.id ?? 'record_${_draft.sessionId}',
+        id: 'record_${_draft.sessionId}',
         date: _draft.targetDate,
         page: _draft.page!.copyWith(title: title, body: body),
         conversation: _draft.messages,
         updatedAt: now,
-        createdAt: existing?.firstSavedAt ?? now,
+        createdAt: now,
       ),
     );
     if (saved) await widget.library.removeDraft(_draft.sessionId);

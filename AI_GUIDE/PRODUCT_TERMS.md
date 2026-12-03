@@ -16,9 +16,10 @@ Use these names in product discussion, UI copy, requirements, prompts, and code 
 
 ## Record and date distinction
 
-- A 기록 is one saved item. A day can contain multiple records.
+- A 기록 is the single saved item for one 날짜. Do not create multiple records for the same date.
+- To add more to an existing date, use `다이어리 > 일지 > 날짜 > 글 수정`; appended text becomes part of the existing record and must not replace its earlier text.
 - 날짜 is the date label/property for a record. Use the UI label “날짜”, not “기록” or “기록 날짜”.
-- A day can have at most one photo. Attach that photo to one record only.
+- A day can have at most one photo. Attach that photo to that day's one record only.
 - Voice transcripts and typed input are both user originals and belong to the same record.
 
 ## Journal content and custom labels

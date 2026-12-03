@@ -101,12 +101,20 @@ class Library extends ChangeNotifier {
     return null;
   }
 
-  /// 같은 기록이나 같은 날짜의 페이지는 새것으로 바꾼다.
-  Future<bool> save(DailyRecord record) => _replaceRecords([
-    for (final r in _records)
-      if (r.id != record.id && dateKey(r.date) != dateKey(record.date)) r,
-    record,
-  ]);
+  /// 날짜당 하나의 기록만 둔다. 다른 기록을 같은 날짜에 저장해 기존 내용을 덮지 않는다.
+  Future<bool> save(DailyRecord record) {
+    final duplicateDate = _records.any(
+      (current) =>
+          current.id != record.id && dateKey(current.date) == dateKey(record.date),
+    );
+    if (duplicateDate) return Future.value(false);
+
+    return _replaceRecords([
+      for (final current in _records)
+        if (current.id != record.id) current,
+      record,
+    ]);
+  }
 
   Future<bool> delete(String id) async {
     _textHidden.remove(id);
