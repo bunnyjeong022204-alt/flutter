@@ -126,7 +126,15 @@ void main() {
   });
 
   test('모든 자세와 표정을 방·연습실·바깥에서 그린다', () {
-    for (final background in ['room', 'studio', 'plain', 'park', 'cafe']) {
+    for (final background in [
+      'room',
+      'studio',
+      'plain',
+      'park',
+      'cafe',
+      'school',
+      'restaurant',
+    ]) {
       for (final pose in SceneSpec.poses) {
         for (final expression in SceneSpec.expressions) {
           final scene = SceneSpec(

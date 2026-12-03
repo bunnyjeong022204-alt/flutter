@@ -68,8 +68,14 @@ class _Scene {
   /// 풀밭과 나무가 있는 곳(공원). 그 밖의 현실 장면은 도시의 포장된 바닥이다.
   bool get green => scene.background == 'park';
 
-  /// 방·연습실 안. 하늘과 거리 대신 벽과 바닥을 그린다.
-  bool get interior => const {'room', 'studio'}.contains(scene.background);
+  /// 방·연습실·카페·교실·식당 안. 하늘과 거리 대신 벽과 바닥을 그린다.
+  bool get interior => const {
+    'room',
+    'studio',
+    'cafe',
+    'school',
+    'restaurant',
+  }.contains(scene.background);
 
   /// 장소를 말하지 않은 장면. 지어낸 건물 없이 하늘과 땅만 둔다.
   bool get plain => scene.background == 'plain' && !dreamy;
@@ -360,8 +366,6 @@ class _Scene {
       case 'school':
         y.place(const Offset(320, 470), 1, _school);
       case 'park':
-      case 'room':
-      case 'studio':
         break;
       default:
         // 장소를 말하지 않았으면 빌딩 거리를 지어내지 않는다.
@@ -1150,6 +1154,30 @@ class _Scene {
     if (lying && n > 0) {
       _lyingInBed(scale, coat);
     }
+    // 실내에서 앉은 사람은 의자에 앉힌다(의자를 먼저 그려 사람 뒤에 둔다).
+    if (pose == 'sit' && interior && !lying) {
+      for (final x in xs) {
+        final s = scale;
+        y.fill(
+          box(x - 50 * s, _feet - 150 * s, x + 50 * s, _feet - 52 * s, 6 * s),
+          Wool.trunk,
+          width: 7,
+          shadow: true,
+        );
+        y.fill(
+          box(x - 58 * s, _feet - 58 * s, x + 58 * s, _feet - 46 * s, 3 * s),
+          Wool.trunk,
+          width: 6,
+        );
+        for (final leg in [x - 50 * s, x + 50 * s]) {
+          y.cord(
+            smooth([Offset(leg, _feet - 46 * s), Offset(leg, _feet + 6)]),
+            Wool.trunk[2],
+            6 * s,
+          );
+        }
+      }
+    }
     for (var i = lying ? 1 : 0; i < xs.length; i++) {
       final variant = y.random.nextInt(80);
       // 누운 사람 곁의 다른 사람은 침대 왼쪽에 선다.
@@ -1317,6 +1345,26 @@ class _Scene {
     Color(0xFFDCD6E2),
     Color(0xFFEFEBF2),
   ];
+  static const _cafeWall = [
+    Color(0xFFEBD9C3),
+    Color(0xFFE2CDB4),
+    Color(0xFFF2E4D1),
+  ];
+  static const _classWall = [
+    Color(0xFFE5EADB),
+    Color(0xFFDBE2CF),
+    Color(0xFFEEF1E6),
+  ];
+  static const _restaurantWall = [
+    Color(0xFFF0DCCB),
+    Color(0xFFE8CDB8),
+    Color(0xFFF6E7DA),
+  ];
+  static const _board = [
+    Color(0xFF4F6B57),
+    Color(0xFF45604D),
+    Color(0xFF5A7762),
+  ];
   static const _mirror = [
     Color(0xFFD5E2E8),
     Color(0xFFC6D7E0),
@@ -1324,10 +1372,17 @@ class _Scene {
   ];
 
   void _interior() {
-    final studio = scene.background == 'studio';
+    final place = scene.background;
+    final studio = place == 'studio';
     final tinted = tint;
     final wall = tinted == null
-        ? (studio ? _studioWall : _roomWall)
+        ? switch (place) {
+            'studio' => _studioWall,
+            'cafe' => _cafeWall,
+            'school' => _classWall,
+            'restaurant' => _restaurantWall,
+            _ => _roomWall,
+          }
         : [lighten(tinted, 0.72), lighten(tinted, 0.64), lighten(tinted, 0.8)];
     const floorTop = 560.0;
     if (!silhouette) {
@@ -1379,6 +1434,17 @@ class _Scene {
       }
       return;
     }
+    switch (place) {
+      case 'cafe':
+        _cafeInside(floorTop);
+        return;
+      case 'school':
+        _classroom(floorTop);
+        return;
+      case 'restaurant':
+        _restaurantInside(floorTop);
+        return;
+    }
     // 방: 왼쪽 쪽의 창문과 커튼, 작은 액자.
     final pane = night
         ? Wool.nightSky
@@ -1410,6 +1476,176 @@ class _Scene {
       shadow: true,
       edge: Wool.trunk[1],
     );
+  }
+
+  /// 천장에서 내려온 둥근 등.
+  void _pendant(double x, double drop, List<Color> shade) {
+    y.cord(smooth([Offset(x, 0), Offset(x, drop)]), Wool.ink, 3);
+    y.fill(
+      polygon([
+        Offset(x - 46, drop + 44),
+        Offset(x - 22, drop),
+        Offset(x + 22, drop),
+        Offset(x + 46, drop + 44),
+      ]),
+      shade,
+      width: 6,
+      shadow: true,
+      edge: darken(shade[0], 0.2),
+    );
+    y.fill(ring(Offset(x, drop + 50), 11), Wool.moon, width: 4);
+  }
+
+  /// 카페: 왼쪽 쪽에 메뉴판과 커피 계산대, 위에는 둥근 등.
+  void _cafeInside(double floorTop) {
+    y.fill(
+      box(70, 90, 400, 300, 6),
+      _board,
+      width: 8,
+      shadow: true,
+      edge: Wool.trunk[1],
+    );
+    for (var v = 140.0; v < 280; v += 34) {
+      y.cord(smooth([Offset(110, v), Offset(250, v + 2)]), Wool.cream, 3);
+      y.cord(smooth([Offset(320, v), Offset(360, v)]), Wool.butter, 3);
+    }
+    // 계산대와 커피 머신, 잔
+    y.fill(
+      box(40, floorTop - 150, 540, floorTop + 90, 6),
+      Wool.trunk,
+      width: 8,
+      shadow: true,
+      edge: darken(Wool.trunk[0], 0.2),
+    );
+    y.fill(box(30, floorTop - 166, 550, floorTop - 146, 4), const [
+      Wool.cream,
+      Wool.white,
+    ], width: 5);
+    y.fill(
+      box(90, floorTop - 300, 230, floorTop - 166, 10),
+      _metal,
+      width: 6,
+      shadow: true,
+      edge: Wool.stone[2],
+    );
+    y.fill(box(120, floorTop - 260, 200, floorTop - 230, 6), _board, width: 4);
+    // 계산대 위 잔은 카페라는 장소의 표시다. 기록에 없는 일(생일 케이크 등)은 올리지 않는다.
+    y.place(Offset(360, floorTop - 168), 1.0, () => cup(y));
+    for (final x in const [260.0, 720.0, 1060.0]) {
+      _pendant(x, 70, const [Wool.butter, Color(0xFFDDB04E), Wool.cream]);
+    }
+  }
+
+  /// 교실: 칠판과 시계, 왼쪽 쪽에 책상 두 개.
+  void _classroom(double floorTop) {
+    y.fill(
+      box(60, 80, 640, 340, 4),
+      _board,
+      width: 9,
+      shadow: true,
+      edge: Wool.trunk[1],
+    );
+    y.fill(box(50, 340, 650, 356, 3), Wool.trunk, width: 5);
+    // 칠판의 분필 글씨
+    for (final (from, to) in const [
+      (Offset(110, 140), Offset(330, 150)),
+      (Offset(110, 200), Offset(420, 196)),
+      (Offset(110, 260), Offset(280, 266)),
+    ]) {
+      y.cord(
+        smooth([from, Offset((from.dx + to.dx) / 2, from.dy - 8), to]),
+        Wool.white,
+        4,
+      );
+    }
+    // 시계
+    y.fill(
+      ring(const Offset(1010, 150), 54),
+      const [Wool.white, Wool.cream],
+      width: 5,
+      shadow: true,
+      edge: Wool.ink,
+    );
+    y.cord(smooth(const [Offset(1010, 150), Offset(1010, 112)]), Wool.ink, 4);
+    y.cord(smooth(const [Offset(1010, 150), Offset(1036, 160)]), Wool.ink, 4);
+    // 책상과 의자
+    for (final x in const [70.0, 320.0]) {
+      y.fill(
+        box(x, floorTop - 10, x + 190, floorTop + 14, 3),
+        Wool.trunk,
+        width: 6,
+        shadow: true,
+      );
+      for (final leg in [x + 16, x + 170]) {
+        y.cord(
+          smooth([Offset(leg, floorTop + 14), Offset(leg, floorTop + 150)]),
+          _metal[1],
+          7,
+        );
+      }
+      y.fill(
+        box(x + 60, floorTop - 70, x + 130, floorTop - 10, 4),
+        Wool.birch,
+        width: 5,
+      );
+    }
+    y.place(Offset(160, floorTop - 14), 0.9, () => book(y));
+  }
+
+  /// 식당: 왼쪽 쪽에 식탁보를 씌운 식탁과 음식, 벽에는 액자, 위에는 등.
+  void _restaurantInside(double floorTop) {
+    y.fill(
+      box(110, 120, 300, 260, 3),
+      const [Wool.cream, Wool.white],
+      width: 5,
+      shadow: true,
+      edge: Wool.trunk[1],
+    );
+    y.fill(box(130, 140, 280, 240, 2), Wool.youngLeaf, width: 5);
+    y.fill(
+      box(360, 150, 500, 250, 3),
+      const [Wool.cream, Wool.white],
+      width: 5,
+      shadow: true,
+      edge: Wool.trunk[1],
+    );
+    y.fill(box(380, 170, 480, 230, 2), const [
+      Wool.peach,
+      Wool.blush,
+    ], width: 5);
+    // 식탁
+    final top = floorTop + 10;
+    y.fill(
+      polygon([
+        Offset(40, top),
+        Offset(560, top),
+        Offset(580, top + 120),
+        Offset(20, top + 120),
+      ]),
+      const [Wool.white, Wool.cream],
+      width: 6,
+      shadow: true,
+      edge: Wool.rose,
+    );
+    for (var x = 60.0; x < 560; x += 60) {
+      y.cord(
+        smooth([Offset(x, top + 4), Offset(x - 4, top + 116)]),
+        Wool.blush,
+        4,
+      );
+    }
+    for (final x in const [70.0, 520.0]) {
+      y.cord(
+        smooth([Offset(x, top + 120), Offset(x, top + 230)]),
+        Wool.trunk[2],
+        9,
+      );
+    }
+    y.place(Offset(200, top + 20), 1.1, () => food(y));
+    y.place(Offset(400, top + 20), 1.0, () => cup(y));
+    for (final x in const [300.0, 740.0, 1080.0]) {
+      _pendant(x, 60, const [Wool.rose, Wool.berry, Wool.blush]);
+    }
   }
 
   // ── 앞쪽 꽃과 떠다니는 것 ──

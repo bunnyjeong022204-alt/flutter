@@ -252,3 +252,21 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - FEATURE_CATALOG updated: 효과음 and 답장 읽어 주기 are 구현됨; the 저장 안내 gap is closed; turning sound off from the UI is 미정.
 - Validation: `flutter analyze` clean; `flutter test` 111 passed (the sound tests now expect sound to play).
 - Not committed or pushed.
+
+## 2026-12-03 16:59 KST — Claude Code
+
+- Files: lib/features/stitch/scene_composer.dart, backend/{prompts,mock_story,scene_rules}.py, backend/tests/smoke_test.py, test/scene_composer_test.dart, AI_GUIDE/PROJECT_RULES.md, diary_and_picture_book_prd.md, docs/HANDOFF_FOR_NEXT_AI.md, docs/FEATURE_CATALOG.md.
+- User request: café, school and restaurant now get interiors, like the studio:
+  - Café (카페·커피숍): menu board, coffee counter with machine and one cup, pendant lamps.
+  - Classroom (학교·교실·수업·학원; dance words still win → studio): chalkboard, clock, two desks with a book.
+  - Restaurant: a new background `restaurant` (식당·음식점·레스토랑·밥집·맛집·외식): table with a checked cloth, a bowl and a cup, wall frames, pendant lamps.
+  - Sitting people indoors now sit on chairs.
+  - Each place has its own wall colour; the reference-photo tint still overrides it. Weather effects stay off indoors.
+  - The scenery adds no event-like items: an early cake on the café counter was removed. No people or animals are added.
+- Other places (office, etc.) remain phase two. Docs were updated to match.
+- Known limit: "가족" counts as one person in the mock count rule (unchanged).
+- Validation:
+  - `flutter analyze` clean; `flutter test` 111 passed (the all-backgrounds test now includes school and restaurant).
+  - Backend smoke: 61 PASS, with new checks for café, school and restaurant.
+  - Sample renders were checked by eye; the temporary render test was deleted.
+- Not committed or pushed.

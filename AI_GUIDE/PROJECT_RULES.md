@@ -27,7 +27,7 @@
 
 - Total backend and AI model cost must be 0 KRW. Do not call paid Claude or OpenAI APIs.
 - This is an unconditional product rule: the app runtime uses the local mock only. Paid provider classes, API keys, and provider-selection overrides must not be present in the runtime. Never rely on a temporary free tier.
-- Reference-photo influence on generated scenes and additional location-specific backgrounds (such as cafés, schools, and restaurants) are phase-two work. The current prototype's simple local photo tint is experimental, not an MVP promise.
+- Reference-photo influence on generated scenes and further location-specific backgrounds are phase-two work. Café, school (classroom) and restaurant interiors were built on 2026-12-03 at the user's request, alongside the studio and room interiors; other places (office, etc.) remain phase two. The current prototype's simple local photo tint is experimental, not an MVP promise.
 - The sound-effect icon is hidden, but preserve the sound capability and its code. Sound is ON by default (user decision, 2026-12-03; changed from off).
 - Read-aloud (TTS) reads only the AI reply to a message the user sent by voice. Typed messages are not read aloud (user-confirmed, 2026-12-03).
 - The backend has no paid-AI path at all. Do not describe paid AI as something that could be switched on.

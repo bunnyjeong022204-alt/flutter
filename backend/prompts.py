@@ -64,7 +64,7 @@ CRISIS_FOOTER = (
 )
 
 # 실뜨기 장면에 쓸 수 있는 도안. lib/features/stitch/stitch_motifs.dart 와 같은 이름을 쓴다.
-BACKGROUNDS = ("plain", "street", "park", "cafe", "room", "studio", "sea", "school", "office", "bus", "subway")
+BACKGROUNDS = ("plain", "street", "park", "cafe", "room", "studio", "sea", "school", "restaurant", "office", "bus", "subway")
 WEATHERS = ("clear", "sun", "cloud", "rain", "snow", "night")
 OBJECTS = ("person", "cat", "dog", "rabbit", "deer", "bird", "cup", "cake", "food", "gift", "book", "flower", "tree",
            "house", "bus", "car", "bicycle", "umbrella", "laptop", "phone", "heart", "ball",
@@ -75,7 +75,7 @@ POSES = ("stand", "sit", "lie", "dance")
 _SCENE_RULES = f"""\
 장면 규칙 (위에 있을수록 먼저 지킵니다)
 1. 핵심 사건과 행동: 그림의 중심은 일기에서 실제로 일어난 가장 중요한 사건입니다. 분위기나 장소 소개가 아니라 누가 무엇을 하는 한 순간을 보여줍니다. 제공된 핵심 사건 구조가 원문과 다르면 원문을 따릅니다.
-2. 장소와 상황: 일기에 나온 구체적인 장소를 반드시 background로 씁니다. "버스 안에서", "버스에서", "버스를 타고" 같은 말이 있으면 bus, 지하철·전철이면 subway입니다. 카페·학교·회사·바다·공원도 일기에 나오면 그 장소입니다. 댄스학원·연습실처럼 춤을 춘 곳은 studio(연습실 안), 집·방·침대는 room(방 안)입니다. 일기에 나온 장소를 다른 장소로 바꾸지 않습니다. 장소가 분명하지 않으면 건물 없는 plain을 쓰고, street(건물이 늘어선 거리)는 길·거리를 말했을 때만 씁니다. 성·마법 같은 배경은 고르지 않고, park(공원·정원)는 일기에 공원이나 정원이 나올 때만 고릅니다.
+2. 장소와 상황: 일기에 나온 구체적인 장소를 반드시 background로 씁니다. "버스 안에서", "버스에서", "버스를 타고" 같은 말이 있으면 bus, 지하철·전철이면 subway입니다. 카페·학교·회사·바다·공원도 일기에 나오면 그 장소입니다. 댄스학원·연습실처럼 춤을 춘 곳은 studio(연습실 안), 집·방·침대는 room(방 안), 카페는 cafe(카페 안), 학교·교실·학원은 school(교실 안), 식당·음식점·레스토랑은 restaurant(식당 안)입니다. 일기에 나온 장소를 다른 장소로 바꾸지 않습니다. 장소가 분명하지 않으면 건물 없는 plain을 쓰고, street(건물이 늘어선 거리)는 길·거리를 말했을 때만 씁니다. 성·마법 같은 배경은 고르지 않고, park(공원·정원)는 일기에 공원이나 정원이 나올 때만 고릅니다.
 3. 인물과 동물의 수: 나를 포함한 실제 인원만큼 person을 넣습니다(최대 4명). 동물도 말한 수만큼 같은 이름을 반복합니다(예: 강아지 두 마리면 dog, dog. 최대 4마리). 말하지 않은 사람·동물은 넣지 않습니다. pose는 상황에 맞게 stand·sit·lie(누워 있음)·dance(춤) 중 하나입니다. expression은 말한 감정(웃음·즐거움 smile, 슬픔·속상함 sad, 놀람 surprised, 화남·다툼 angry, 졸림·피곤 sleepy)을 따르고, 감정을 말하지 않았으면 보이는 상황(춤추는 중 smile, 잠든 중 sleepy)에 맞추거나 calm입니다. 인물은 그림의 주인공으로 크게 그려지므로 뒷모습이나 먼 풍경을 전제로 장면을 고르지 않습니다.
 4. 그림체는 앱에서 정하므로 장면 정보에 넣지 않습니다.
 5. 분위기와 장식은 사건과 장소를 가리지 않는 범위에서만 씁니다. 장식용 물건을 따로 넣지 않습니다.

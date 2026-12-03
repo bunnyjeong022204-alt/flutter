@@ -112,6 +112,9 @@ try:
         ("침대 위에서 하루 종일 누워 있었어", "room", "lie", ["person"]),
         ("공원에서 강아지 두 마리를 만났어", "park", "stand", ["person", "dog", "dog"]),
         ("셋이서 바다에 갔어", "sea", "stand", ["person", "person", "person"]),
+        ("친구랑 카페에서 이야기했어", "cafe", "stand", ["person", "person"]),
+        ("학교 교실에서 수업을 들었어", "school", "stand", ["person"]),
+        ("엄마랑 식당에 갔어", "restaurant", "stand", ["person", "person"]),
     ]:
         import providers
         sc = providers.MockProvider().scene([{"role": "user", "content": said}])["scene"]

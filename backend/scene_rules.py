@@ -18,6 +18,7 @@ PLACE_WORDS = [
     ("bus", re.compile(r"버스")),
     ("subway", re.compile(r"지하철|전철")),
     ("cafe", re.compile(r"카페|커피숍")),
+    ("restaurant", re.compile(r"식당|음식점|레스토랑|밥집|맛집")),
     ("sea", re.compile(r"바다|해변|해수욕")),
     ("school", re.compile(r"학교|교실")),
     ("office", re.compile(r"회사|사무실")),

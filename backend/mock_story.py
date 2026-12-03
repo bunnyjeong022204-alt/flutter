@@ -7,6 +7,7 @@ BACKGROUND_WORDS = [
     ("bus", r"버스"),
     ("subway", r"지하철|전철"),
     ("cafe", r"카페|커피숍"),
+    ("restaurant", r"식당|음식점|레스토랑|밥집|맛집|외식"),
     ("sea", r"바다|해변|해수욕"),
     ("park", r"공원|산책"),
     ("school", r"학교|교실|수업|학원"),
