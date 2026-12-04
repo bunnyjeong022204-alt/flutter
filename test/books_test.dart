@@ -6,6 +6,7 @@ import 'package:night_call/app/theme/typography.dart';
 import 'package:night_call/features/books/book_cover.dart';
 import 'package:night_call/features/books/book_viewer.dart';
 import 'package:night_call/features/books/diary_book_screen.dart';
+import 'package:night_call/features/books/diary_page.dart';
 import 'package:night_call/features/books/diary_settings_screen.dart';
 import 'package:night_call/features/books/edit_page_screen.dart';
 import 'package:night_call/features/books/my_books_screen.dart';
@@ -109,6 +110,12 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('(일지|그림) 펼쳐보기')), findsNothing);
     final middle = tester.getSize(find.byType(MaterialApp)).width / 2;
     expect((tester.getCenter(cover).dx - middle).abs(), lessThan(2));
+    // 새 기록 시작은 문구 바로 아래, 책 위에 있다.
+    final line = tester.getRect(find.text(MyBooksScreen.chapterLine));
+    final start = tester.getRect(find.text(MyBooksScreen.startLabel));
+    expect(start.top, greaterThan(line.bottom));
+    expect(start.top - line.bottom, lessThan(40));
+    expect(start.bottom, lessThan(tester.getRect(cover).top));
     expect(tester.takeException(), isNull);
   });
 
@@ -216,16 +223,15 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('한 쪽은 날짜, 큰 그림, 한 장 안내, 글 순서로 이어진다', (tester) async {
+  testWidgets('한 쪽은 날짜, 큰 그림, 글 순서로 이어지고 그림 한 장 안내는 없다', (tester) async {
     await openBooks(tester);
     await openBook(tester, '다이어리');
     final date = tester.getRect(find.text('2026년 12월 1일 화요일'));
     final picture = tester.getRect(find.bySemanticsLabel(RegExp('털실 그림')));
-    final note = tester.getRect(find.text(DiaryPage.onePictureNote));
     final text = tester.getRect(find.bySemanticsLabel('카페에 갔어요'));
     expect(date.bottom, lessThanOrEqualTo(picture.top));
-    expect(picture.bottom, lessThanOrEqualTo(note.top + 1));
-    expect(note.bottom, lessThanOrEqualTo(text.top + 1));
+    expect(picture.bottom, lessThanOrEqualTo(text.top + 1));
+    expect(find.textContaining('하루에 한 장'), findsNothing);
     // 그림은 쪽 너비를 거의 다 쓴다.
     final page = tester.getRect(find.byType(DiaryPage));
     expect(picture.width, greaterThan(page.width * 0.9));
@@ -404,6 +410,7 @@ void main() {
   });
 
   testWidgets('글이 많이 바뀌면 묻고, 고른 때에만 그림을 만든다', (tester) async {
+    await showSummaries();
     final seed = library.records.first.page.seed;
     await openBooks(tester);
     await openBook(tester, '다이어리');
@@ -422,6 +429,33 @@ void main() {
     expect(ai.sceneRequests.single.body, startsWith('비 오는 길'));
     expect(library.records.first.page.seed, seed + 1);
     expect(library.records.first.page.scene.weather, 'rain');
+  });
+
+  testWidgets('글 수정은 보이는 글 전체를 한 칸에서 고치고, 덧붙이는 칸은 없다', (tester) async {
+    await library.save(
+      library.records.first.copyWith(additions: ['저녁에 하나 더.']),
+    );
+    await openBooks(tester);
+    await openBook(tester, '다이어리');
+
+    await press(tester, DiaryBookScreen.editLabel);
+    // 제목과 본문 두 칸뿐이다.
+    expect(find.byType(TextField), findsNWidgets(2));
+    expect(find.text('기록에 덧붙일 내용'), findsNothing);
+    final body = tester.widget<TextField>(find.byType(TextField).at(1));
+    expect(body.controller!.text, '카페에 갔어요\n저녁에 하나 더.');
+
+    await tester.enterText(find.byType(TextField).at(1), '카페에 갔다가 비를 만났어요.');
+    await press(tester, EditPageScreen.saveLabel);
+
+    final saved = Library(store).records.first;
+    expect(saved.originalText, '카페에 갔다가 비를 만났어요.');
+    expect(saved.additions, isEmpty);
+    // 대화는 그대로 남는다.
+    expect(saved.conversation.single.text, '카페에 갔어요');
+    expect(find.bySemanticsLabel('카페에 갔다가 비를 만났어요.'), findsOneWidget);
+    // 정리글은 원문을 고쳐도 그대로다.
+    expect(saved.page.body, library.records.first.page.body);
   });
 
   testWidgets('수정을 취소하면 저장된 글이 남는다', (tester) async {

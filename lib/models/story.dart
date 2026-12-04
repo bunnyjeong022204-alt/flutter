@@ -184,6 +184,8 @@ class DailyRecord {
     this.additions = const [],
     this.journal = const JournalLayout(),
     this.pictureDecor = const JournalLayout(),
+    this.pageDecor,
+    this.originalEdit,
   });
 
   factory DailyRecord.fromJson(Map<String, dynamic> json) {
@@ -208,6 +210,12 @@ class DailyRecord {
       pictureDecor: json['pictureDecor'] is Map<String, dynamic>
           ? JournalLayout.fromJson(json['pictureDecor'] as Map<String, dynamic>)
           : const JournalLayout(),
+      pageDecor: json['pageDecor'] is Map<String, dynamic>
+          ? JournalLayout.fromJson(json['pageDecor'] as Map<String, dynamic>)
+          : null,
+      originalEdit: json['originalEdit'] is String
+          ? json['originalEdit'] as String
+          : null,
     );
   }
 
@@ -231,12 +239,25 @@ class DailyRecord {
   /// 좌표는 그림 칸 너비를 1로 잰 값이다. 사진은 날짜마다 한 장이라 글 쪽에만 붙인다.
   final JournalLayout pictureDecor;
 
+  /// 날짜 한 쪽 전체에 얹은 꾸밈(사진 스티커, 손글씨, 형광펜). 좌표는 쪽 너비를 1로 잰 값이고
+  /// 쪽 맨 위(날짜 줄)가 0이다(2026-12-04 사용자 요청: 쪽 전체를 한꺼번에 꾸민다).
+  /// 꾸미기에서 한 번 저장하면 예전의 [journal]·[pictureDecor] 꾸밈이 같은 자리 그대로 여기로
+  /// 옮겨 오고 두 칸은 비워진다. 그 전에는 null 이고, 화면은 예전 꾸밈을 쪽 좌표로 바꿔 그린다.
+  final JournalLayout? pageDecor;
+
+  /// 글 수정에서 사용자가 고친 원문. 있으면 대화 속 원래 말 대신 이 글을 원문으로 보여 준다.
+  /// 대화 기록 자체는 지우지 않는다. 그 뒤에 이어 쓴 글은 [additions] 에 붙는다.
+  final String? originalEdit;
+
   DateTime get firstSavedAt => createdAt ?? updatedAt;
 
   /// 사용자의 원문: 대화에서 직접 쓴(또는 말해서 인식된) 말과 덧붙인 글. AI 답과 정리글은 없다.
   String get originalText => [
-    for (final m in conversation)
-      if (m.role == ChatRole.user && m.text.trim().isNotEmpty) m.text.trim(),
+    if (originalEdit != null)
+      originalEdit!.trim()
+    else
+      for (final m in conversation)
+        if (m.role == ChatRole.user && m.text.trim().isNotEmpty) m.text.trim(),
     for (final a in additions)
       if (a.trim().isNotEmpty) a.trim(),
   ].join('\n');
@@ -264,6 +285,8 @@ class DailyRecord {
     List<String>? additions,
     JournalLayout? journal,
     JournalLayout? pictureDecor,
+    JournalLayout? pageDecor,
+    String? originalEdit,
   }) => DailyRecord(
     id: id,
     date: date,
@@ -274,6 +297,8 @@ class DailyRecord {
     additions: additions ?? this.additions,
     journal: journal ?? this.journal,
     pictureDecor: pictureDecor ?? this.pictureDecor,
+    pageDecor: pageDecor ?? this.pageDecor,
+    originalEdit: originalEdit ?? this.originalEdit,
   );
 
   Map<String, dynamic> toJson() => {
@@ -286,6 +311,8 @@ class DailyRecord {
     if (additions.isNotEmpty) 'additions': additions,
     if (!journal.isEmpty) 'journal': journal.toJson(),
     if (!pictureDecor.isEmpty) 'pictureDecor': pictureDecor.toJson(),
+    if (pageDecor case final decor?) 'pageDecor': decor.toJson(),
+    'originalEdit': ?originalEdit,
   };
 }
 

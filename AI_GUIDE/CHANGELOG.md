@@ -681,3 +681,21 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
     - Then set back to 안개 낀 저녁 + 책 든 소녀 (the `app.look.v1` key now exists with the default values).
   - No records were edited and no messages were sent.
 - Not committed or pushed.
+
+## 2026-12-04 17:44 KST — 쪽 전체 꾸미기, 한 칸 글 수정, 지금 권 시작일·기준 바꾸기
+- User request: decorate a whole date page at once (no separate text/picture mode); remove the one-picture note from the diary (keep the limit); keep text lines readable; 글 수정 edits the whole text in one field with no ‘기록에 덧붙일 내용’; put ‘새 기록 시작’ right under ‘나의 챕터를 완성해요’; let Settings change the diary start date and the completion period.
+- Changes:
+  - lib/models/story.dart: `pageDecor` (page coordinates) and `originalEdit` (edited original; `originalText` uses it, then any additions).
+  - lib/features/books/diary_page.dart (new): `PageGeometry` (date band, picture, text positions; maps old `journal` / `pictureDecor` decorations into page coordinates), `DiaryPage` with one page-wide decoration layer (`PageDecorLayer`; highlighter drawn with multiply so text shows through), page width capped at 560px, and `showPictureZoom` / `PictureZoomScreen` moved here (the zoom shows the decorations over the picture).
+  - lib/features/books/journal_sheet.dart: `top` / `minHeight` parameters, word-boundary wrapping, `InkPainter(multiply:)`, unframed sheet no longer paints over the page border.
+  - lib/features/books/journal_editor_screen.dart: one canvas over the whole `DiaryPage`; target toggle and move-photo buttons removed. Save writes `pageDecor` and clears `journal` / `pictureDecor`.
+  - lib/features/books/diary_book_screen.dart: uses the new `DiaryPage`; the one-picture note is gone.
+  - lib/features/books/edit_page_screen.dart: title + one body field showing the text the diary shows. Original mode saves `originalEdit` and clears `additions` (conversation kept); summary mode saves `page.body`. The redraw question still only follows summary edits (the picture is drawn from the summary).
+  - lib/features/books/my_books_screen.dart: ‘새 기록 시작’ moved directly under the chapter line.
+  - lib/services/library.dart: `setVolumeStart` (not in the future, not before the last archived volume's end), `earliestVolumeStart`, `setVolumePeriod`.
+  - lib/features/books/diary_settings_screen.dart: ‘시작일 바꾸기’, ‘지금 권 완성 기준’ chips, existing chips relabelled ‘다음 권 완성 기준’; ‘내 원문만’ hint now says ‘고친 글까지’.
+  - Tests: books_test (page order without note, single-field edit, start button position), journal_test (whole-page decorating, eraser/undo, photo anywhere, legacy migration), volume_test (start/period changes and limits, settings chips).
+  - Docs: PROJECT_RULES, PRODUCT_TERMS, FEATURE_CATALOG, README status row.
+- Choices made without asking (the user may change them): page width cap 560px; minimum lined area of a few lines; the current-volume period change applies at once (the user asked for it, replacing the earlier "next volume only" rule for the current volume).
+- Checks: `flutter analyze` clean, `flutter test` 167 passed, `flutter build web` OK. Browser (:8000, 430×900, separate tab): page shows date → picture → text with no note; ‘새 기록 시작’ under the line; 꾸미기 drew one stroke from picture into text and a highlighter over text (text readable), then discarded with ‘버리기’; 글 수정 showed one body field and was cancelled; settings showed the new controls. No records were changed.
+- Not committed or pushed.

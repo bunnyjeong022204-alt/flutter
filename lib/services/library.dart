@@ -222,6 +222,43 @@ class Library extends ChangeNotifier {
     });
   }
 
+  /// 지금 권의 시작일을 바꾼다(2026-12-04 사용자 요청). 미래 날짜나, 보관한 앞 권이 끝나기 전
+  /// 날짜는 받지 않는다. 기록은 그대로이고, 이 권에 드는 날짜만 다시 센다.
+  Future<bool> setVolumeStart(DateTime start) async {
+    final current = volume;
+    if (current == null) return false;
+    final day = dateOnly(start);
+    if (day.isAfter(dateOnly(now()))) return false;
+    if (earliestVolumeStart case final earliest? when day.isBefore(earliest)) {
+      return false;
+    }
+    final next = DiaryVolume(
+      number: current.number,
+      start: day,
+      period: current.period,
+    );
+    return _writeGarden({..._garden, 'current': next.toJson()});
+  }
+
+  /// 지금 권 시작일로 고를 수 있는 가장 이른 날. 보관한 앞 권이 끝나는 날이다.
+  DateTime? get earliestVolumeStart {
+    final finished = finishedVolumes;
+    return finished.isEmpty ? null : finished.last.end;
+  }
+
+  /// 지금 권의 완성 기준을 바꾼다(2026-12-04 사용자 요청). 완성일이 다시 계산된다.
+  Future<bool> setVolumePeriod(VolumePeriod period) async {
+    final current = volume;
+    if (current == null) return false;
+    if (current.period == period) return true;
+    final next = DiaryVolume(
+      number: current.number,
+      start: current.start,
+      period: period,
+    );
+    return _writeGarden({..._garden, 'current': next.toJson()});
+  }
+
   /// 설정에서 고른 기준을 저장한다. 다음 권부터 적용된다.
   Future<bool> setNextPeriod(VolumePeriod period) =>
       _writeGarden({..._garden, 'next': period.key});

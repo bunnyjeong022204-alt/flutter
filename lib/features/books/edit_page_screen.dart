@@ -4,7 +4,9 @@ import '../../models/story.dart';
 import '../../services/library.dart';
 import '../../widgets/paper_page.dart';
 
-/// 저장한 페이지의 제목과 본문 고치기. 취소하면 저장된 글이 그대로 남는다.
+/// 저장한 페이지의 제목과 본문 고치기. 다이어리에 보이는 글 전체를 한 입력 칸에서 바로
+/// 고친다(2026-12-04 사용자 요청: 따로 덧붙이는 칸을 두지 않는다). 다이어리가 내 원문을 보여 주는
+/// 설정이면 원문을, 아니면 정리글을 고친다. 대화 자체는 그대로 남는다. 취소하면 저장된 글이 그대로다.
 class EditPageScreen extends StatefulWidget {
   const EditPageScreen({
     super.key,
@@ -14,6 +16,7 @@ class EditPageScreen extends StatefulWidget {
 
   static const saveLabel = '수정 저장';
   static const cancelLabel = '취소';
+  static const bodyLabel = '본문';
 
   final Library library;
   final DailyRecord record;
@@ -23,21 +26,23 @@ class EditPageScreen extends StatefulWidget {
 }
 
 class _EditPageScreenState extends State<EditPageScreen> {
+  /// 다이어리가 내 원문을 보여 주는지. 그렇다면 원문을 고친다.
+  late final bool _original = widget.library.journalShowsOriginal;
+  late final String _initialBody = _original
+      ? widget.record.originalText
+      : widget.record.page.body;
   late final _title = TextEditingController(text: widget.record.page.title);
-  late final _body = TextEditingController(text: widget.record.page.body);
-  final _addition = TextEditingController();
+  late final _body = TextEditingController(text: _initialBody);
   bool _saving = false;
 
   bool get _changed =>
       _title.text.trim() != widget.record.page.title ||
-      _body.text.trim() != widget.record.page.body ||
-      _addition.text.trim().isNotEmpty;
+      _body.text.trim() != _initialBody.trim();
 
   @override
   void dispose() {
     _title.dispose();
     _body.dispose();
-    _addition.dispose();
     super.dispose();
   }
 
@@ -47,27 +52,29 @@ class _EditPageScreenState extends State<EditPageScreen> {
         ? defaultTitle
         : _title.text.trim();
     final body = _body.text.trim();
-    final addition = _addition.text.trim();
     if (body.isEmpty) {
       showNotice(context, '본문을 적어 주세요.');
       return;
     }
-    final updatedBody = addition.isEmpty ? body : '$body\n\n$addition';
-    if (updatedBody.length > maxBodyLength) {
-      showNotice(context, '본문이 너무 길어요. 덧붙이는 내용을 줄여 주세요.');
+    if (!_original && body.length > maxBodyLength) {
+      showNotice(context, '본문이 너무 길어요. 조금 줄여 주세요.');
       return;
     }
     setState(() => _saving = true);
     final record = widget.library.recordById(widget.record.id) ?? widget.record;
     final saved = await widget.library.save(
-      record.copyWith(
-        page: record.page.copyWith(title: title, body: updatedBody),
-        updatedAt: DateTime.now(),
-        // 덧붙인 글은 사용자가 직접 쓴 원문이라 따로도 남긴다(일지의 '내 원문만' 보기).
-        additions: addition.isEmpty
-            ? record.additions
-            : [...record.additions, addition],
-      ),
+      _original
+          // 고친 원문 전체를 저장한다. 예전에 덧붙인 글도 이 안에 들어 있으니 따로 두지 않는다.
+          ? record.copyWith(
+              page: record.page.copyWith(title: title),
+              originalEdit: body,
+              additions: const [],
+              updatedAt: DateTime.now(),
+            )
+          : record.copyWith(
+              page: record.page.copyWith(title: title, body: body),
+              updatedAt: DateTime.now(),
+            ),
     );
     if (!mounted) return;
     if (saved) {
@@ -122,22 +129,14 @@ class _EditPageScreenState extends State<EditPageScreen> {
               const SizedBox(height: 10),
               TextField(
                 controller: _body,
-                maxLength: maxBodyLength,
-                minLines: 8,
+                maxLength: _original ? null : maxBodyLength,
+                minLines: 10,
                 maxLines: null,
-                style: NCBookText.body,
-                decoration: const InputDecoration(labelText: '본문'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _addition,
-                maxLength: maxBodyLength,
-                minLines: 3,
-                maxLines: null,
+                keyboardType: TextInputType.multiline,
                 style: NCBookText.body,
                 decoration: const InputDecoration(
-                  labelText: '기록에 덧붙일 내용',
-                  hintText: '기존 기록 뒤에 이어 쓸 내용을 적어 주세요.',
+                  labelText: EditPageScreen.bodyLabel,
+                  alignLabelWithHint: true,
                 ),
               ),
               const SizedBox(height: 12),

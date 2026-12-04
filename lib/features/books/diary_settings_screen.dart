@@ -35,9 +35,13 @@ class DiarySettingsScreen extends StatefulWidget {
   static const volumeCardTitle = '다이어리 시작일과 완성 기준';
   static const startDateLabel = '다이어리 시작일';
   static const pickStartLabel = '시작일 정하기';
-  static const periodLabel = '한 권 완성 기준';
-  static const periodNote = '고른 기준은 다음 권부터 적용돼요. 지금 권의 시작일과 완성일은 바뀌지 않아요.';
-  static const noVolumeNote = '시작일을 정하면 첫 권(30일 기준)이 시작돼요. 고른 기준은 2권부터 적용돼요.';
+  static const changeStartLabel = '시작일 바꾸기';
+  static const currentPeriodLabel = '지금 권 완성 기준';
+  static const currentPeriodNote = '바꾸면 지금 권의 완성일이 바로 다시 계산돼요. 기록은 그대로예요.';
+  static const periodLabel = '다음 권 완성 기준';
+  static const periodNote = '다음 권을 시작할 때 쓰는 기준이에요.';
+  static const noVolumeNote =
+      '시작일을 정하면 첫 권(30일 기준)이 시작돼요. 시작한 뒤에도 여기서 시작일과 기준을 바꿀 수 있어요.';
 
   static String day(DateTime at) => '${at.year}년 ${at.month}월 ${at.day}일';
 
@@ -134,6 +138,25 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
 
   /// 다이어리 시작일과 한 권 완성 기준을 한 카드에서 보여 준다.
   /// 기준은 고르면 바로 저장되고 다음 권부터 쓰인다.
+  /// 지금 권의 시작일을 다시 고른다. 오늘 뒤나 보관한 앞 권이 끝나기 전 날짜는 고를 수 없다.
+  Future<void> _changeStart(DiaryVolume volume) async {
+    final library = widget.library;
+    final today = dateOnly(library.now());
+    final earliest = library.earliestVolumeStart ?? DateTime(1900);
+    final initial = volume.start.isAfter(today) ? today : volume.start;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial.isBefore(earliest) ? earliest : initial,
+      firstDate: earliest,
+      lastDate: today,
+      helpText: DiarySettingsScreen.changeStartLabel,
+    );
+    if (picked == null || !mounted) return;
+    final ok = await library.setVolumeStart(picked);
+    if (!mounted) return;
+    showNotice(context, ok ? '시작일을 바꿨어요.' : '시작일을 저장하지 못했어요.');
+  }
+
   Widget _volumeCard() {
     final library = widget.library;
     final volume = library.volume;
@@ -185,6 +208,44 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
               '${DiarySettingsScreen.day(volume.end)} '
                   '(${DiarySettingsScreen.day(DiarySettingsScreen.lastDay(volume))}까지 기록)',
             ),
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: () => _changeStart(volume),
+                icon: const Icon(Icons.event_outlined, size: 18),
+                label: const Text(DiarySettingsScreen.changeStartLabel),
+              ),
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              DiarySettingsScreen.currentPeriodLabel,
+              style: NCBookText.body,
+            ),
+            const SizedBox(height: 2),
+            const Text(
+              DiarySettingsScreen.currentPeriodNote,
+              style: NCBookText.small,
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final period in VolumePeriod.values)
+                  ChoiceChip(
+                    key: ValueKey('current-${period.key}'),
+                    label: Text(period.label),
+                    selected: volume.period == period,
+                    onSelected: (_) async {
+                      final ok = await library.setVolumePeriod(period);
+                      if (!ok && mounted) {
+                        showNotice(context, '기준을 저장하지 못했어요.');
+                      }
+                    },
+                  ),
+              ],
+            ),
           ],
           const SizedBox(height: 14),
           const Text(DiarySettingsScreen.periodLabel, style: NCBookText.body),
@@ -197,6 +258,7 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
             children: [
               for (final period in VolumePeriod.values)
                 ChoiceChip(
+                  key: ValueKey('next-${period.key}'),
                   label: Text(period.label),
                   selected: next == period,
                   onSelected: (_) async {
@@ -405,7 +467,7 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
                               style: NCBookText.body,
                             ),
                             subtitle: Text(
-                              '대화에서 직접 쓰거나 말한 그대로, 덧붙인 글까지',
+                              '대화에서 직접 쓰거나 말한 그대로, 고친 글까지',
                               style: NCBookText.small,
                             ),
                           ),

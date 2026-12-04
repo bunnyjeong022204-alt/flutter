@@ -10,9 +10,8 @@ import '../../app/theme/typography.dart';
 import '../../app/theme/colors.dart';
 import '../../models/story.dart';
 import '../../services/library.dart';
-import '../../widgets/open_book.dart';
 import '../../widgets/paper_page.dart';
-import 'journal_sheet.dart';
+import 'diary_page.dart';
 
 /// 사진 한 장을 고른다. 고르지 않으면 null.
 typedef JournalPhotoPicker = Future<Uint8List?> Function();
@@ -34,13 +33,12 @@ JournalPhotoPicker journalPhotoPicker = pickJournalPhoto;
 
 enum _Tool { photo, pen, highlighter, eraser }
 
-/// 꾸밀 곳: 글이 있는 줄 노트 쪽, 또는 같은 날짜의 그림.
-enum _Target { page, picture }
-
-/// 다이어리 한 쪽 꾸미기: 글 쪽과 그 날짜의 그림 위에 사진 스티커, 손글씨, 형광펜, 지우개를 쓴다.
-/// 글 쪽의 글은 사진을 피해 흐른다. 그림 위 꾸밈은 [DailyRecord.pictureDecor] 에 따로 저장해
-/// 그림(장면) 자체는 바뀌지 않는다. 사진은 날짜마다 한 장이라 글 쪽이나 그림 위 한 곳에만 붙고,
-/// 그림 장수(하루 한 장)에는 들지 않는다. 저장하기 전에는 기록이 바뀌지 않는다.
+/// 다이어리 한 쪽 꾸미기: 날짜·그림·글이 이어진 한 쪽 전체 위에 사진 스티커, 손글씨, 형광펜,
+/// 지우개를 한꺼번에 쓴다(2026-12-04 사용자 요청: 글과 그림을 따로 꾸미지 않는다).
+/// 꾸밈은 [DailyRecord.pageDecor] 에 쪽 좌표로 저장하고, 그림(장면)과 글 자체는 바뀌지 않는다.
+/// 예전에 글 쪽·그림에 따로 둔 꾸밈은 같은 자리로 옮겨 와 함께 고칠 수 있다. 글은 사진을 피해
+/// 흐른다. 사진은 날짜마다 한 장이고 그림 장수(하루 한 장)에는 들지 않는다. 저장하기 전에는
+/// 기록이 바뀌지 않는다.
 class JournalEditorScreen extends StatefulWidget {
   const JournalEditorScreen({
     super.key,
@@ -55,11 +53,6 @@ class JournalEditorScreen extends StatefulWidget {
   static const removePhotoLabel = '사진 빼기';
   static const onePhotoNote = '사진은 날짜마다 한 장이에요. 바꾸려면 지금 사진을 뺀 뒤 다시 붙여 주세요.';
   static const undoLabel = '되돌리기';
-  static const pageTargetLabel = '글 쪽';
-  static const pictureTargetLabel = '그림';
-  static const pictureNote = '그림 위 꾸밈(사진 스티커·손글씨·형광펜)은 따로 저장돼요. 원래 그림은 그대로예요.';
-  static const toPictureLabel = '그림 위로 옮기기';
-  static const toPageLabel = '글 쪽으로 옮기기';
 
   static const penColors = [
     0xFF2B2622,
@@ -75,7 +68,7 @@ class JournalEditorScreen extends StatefulWidget {
     0xFF9BD3FF,
   ];
 
-  /// 펜 굵기(종이 너비 기준).
+  /// 펜 굵기(쪽 너비 기준).
   static const penSizes = [0.006, 0.010, 0.017];
 
   final Library library;
@@ -87,15 +80,17 @@ class JournalEditorScreen extends StatefulWidget {
 }
 
 class _JournalEditorScreenState extends State<JournalEditorScreen> {
-  late JournalLayout _layout;
+  /// 쪽 전체의 꾸밈(쪽 좌표). 쪽 너비를 처음 잴 때 저장된 꾸밈을 불러 온다.
+  JournalLayout? _loaded;
+  JournalLayout get _decor => _loaded ?? const JournalLayout();
+  set _decor(JournalLayout value) => _loaded = value;
+
   // 화면을 열 때의 사진. 저장할 때 바뀌었는지 비교한다.
   late final Uint8List? _savedPhoto;
   late Uint8List? _photo;
-  late JournalLayout _picture;
-  final _undo = <(JournalLayout, JournalLayout, Uint8List?)>[];
+  final _undo = <(JournalLayout, Uint8List?)>[];
 
   _Tool _tool = _Tool.photo;
-  _Target _target = _Target.page;
   int _penColor = JournalEditorScreen.penColors.first;
   int _hlColor = JournalEditorScreen.highlighterColors.first;
   double _penSize = JournalEditorScreen.penSizes[1];
@@ -103,52 +98,31 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
   bool _saving = false;
   bool _picking = false;
 
+  /// 마지막으로 잰 쪽 너비.
+  double _pageWidth = 360;
+
   @override
   void initState() {
     super.initState();
-    _layout = widget.record.journal;
-    _picture = widget.record.pictureDecor;
     _savedPhoto = widget.library.photoFor(widget.record.id);
     _photo = _savedPhoto;
   }
 
+  DailyRecord get _record =>
+      widget.library.recordById(widget.record.id) ?? widget.record;
+
   bool get _changed => _undo.isNotEmpty || !identical(_photo, _savedPhoto);
 
-  String get _text => widget.library.journalShowsOriginal
-      ? widget.record.originalText
-      : widget.record.page.body;
-
-  String? get _title =>
-      widget.library.journalShowsOriginal ? null : widget.record.page.title;
-
-  /// 지금 꾸미는 곳의 손글씨·형광펜.
-  JournalLayout get _inked => _target == _Target.page ? _layout : _picture;
-  set _inked(JournalLayout value) {
-    if (_target == _Target.page) {
-      _layout = value;
-    } else {
-      _picture = value;
-    }
-  }
-
-  void _setTarget(_Target target) {
-    if (target == _target || _live != null) return;
-    setState(() {
-      _target = target;
-    });
-  }
-
   void _remember() {
-    _undo.add((_layout, _picture, _photo));
+    _undo.add((_decor, _photo));
     if (_undo.length > 40) _undo.removeAt(0);
   }
 
   void _undoLast() {
     if (_undo.isEmpty) return;
-    final (layout, picture, photo) = _undo.removeLast();
+    final (decor, photo) = _undo.removeLast();
     setState(() {
-      _layout = layout;
-      _picture = picture;
+      _decor = decor;
       _photo = photo;
     });
   }
@@ -170,9 +144,13 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
         return;
       }
       _remember();
+      // 처음에는 글이 시작하는 곳 오른쪽에 둔다. 끌어서 그림 위 어디로든 옮길 수 있다.
+      final top = PageGeometry(_pageWidth).textTop + 0.04;
       setState(() {
         _photo = bytes;
-        _inked = _inked.withPhoto(_defaultPlacement(_target, aspect));
+        _decor = _decor.withPhoto(
+          PhotoPlacement(x: 0.5, y: top, width: 0.42, aspect: aspect),
+        );
       });
     } on Exception {
       if (mounted) showNotice(context, '사진을 열지 못했어요.');
@@ -204,45 +182,12 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
     _remember();
     setState(() {
       _photo = null;
-      _layout = _layout.withPhoto(null);
-      _picture = _picture.withPhoto(null);
+      _decor = _decor.withPhoto(null);
     });
   }
-
-  /// 사진을 처음 놓는 자리. 글 쪽은 오른쪽 위, 그림 위는 오른쪽 위 구석에 작게.
-  static PhotoPlacement _defaultPlacement(_Target target, double aspect) =>
-      target == _Target.page
-      ? PhotoPlacement(x: 0.48, y: 0.2, width: 0.44, aspect: aspect)
-      : PhotoPlacement(x: 0.62, y: 0.06, width: 0.28, aspect: aspect);
-
-  /// 사진이 붙어 있는 곳. 사진은 날짜마다 한 장이라 글 쪽이나 그림 위 한 곳에만 있다.
-  _Target? get _photoTarget => _layout.photo != null
-      ? _Target.page
-      : _picture.photo != null
-      ? _Target.picture
-      : null;
-
-  /// 한 장의 사진을 글 쪽과 그림 위 사이에서 옮긴다. 사진 자체는 그대로다.
-  void _movePhotoTo(_Target target) {
-    final from = _photoTarget;
-    if (from == null || from == target) return;
-    final aspect = (from == _Target.page ? _layout : _picture).photo!.aspect;
-    _remember();
-    setState(() {
-      _layout = _layout.withPhoto(
-        target == _Target.page ? _defaultPlacement(target, aspect) : null,
-      );
-      _picture = _picture.withPhoto(
-        target == _Target.picture ? _defaultPlacement(target, aspect) : null,
-      );
-    });
-  }
-
-  /// 그림 칸의 세로/가로 비율. 그림 위 사진을 그림 밖으로 밀어내지 않는 데 쓴다.
-  double _pictureRatio = 2 / 3;
 
   void _movePhoto(PhotoPlacement next) {
-    setState(() => _inked = _inked.withPhoto(next));
+    setState(() => _decor = _decor.withPhoto(next));
   }
 
   ({double x, double y}) _point(Offset local, double width) =>
@@ -291,7 +236,7 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
     if (live == null) return;
     _remember();
     setState(() {
-      _inked = _inked.withStrokes([..._inked.strokes, live]);
+      _decor = _decor.withStrokes([..._decor.strokes, live]);
       _live = null;
     });
   }
@@ -305,11 +250,11 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
     _eraseFrom = p;
     const reach = 0.025;
     final kept = [
-      for (final s in _inked.strokes)
+      for (final s in _decor.strokes)
         if (!_touches(s, from, p, reach + s.size / 2)) s,
     ];
-    if (kept.length != _inked.strokes.length) {
-      setState(() => _inked = _inked.withStrokes(kept));
+    if (kept.length != _decor.strokes.length) {
+      setState(() => _decor = _decor.withStrokes(kept));
     }
   }
 
@@ -375,9 +320,11 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
     }
     if (ok) {
       ok = await widget.library.save(
+        // 쪽 꾸밈 하나로 저장한다. 예전 글 쪽·그림 꾸밈은 이미 쪽 꾸밈으로 옮겨 왔다.
         record.copyWith(
-          journal: _layout,
-          pictureDecor: _picture,
+          pageDecor: _decor,
+          journal: const JournalLayout(),
+          pictureDecor: const JournalLayout(),
           updatedAt: DateTime.now(),
         ),
       );
@@ -405,7 +352,7 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
   }
 
   Widget _photoHandles(double width) {
-    final p = _inked.photo!;
+    final p = _decor.photo!;
     final active = _tool == _Tool.photo;
     return Positioned(
       left: p.x * width,
@@ -428,19 +375,14 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
                     final c = math.cos(p.rotation), s = math.sin(p.rotation);
                     final dx = (d.delta.dx * c - d.delta.dy * s) / width;
                     final dy = (d.delta.dx * s + d.delta.dy * c) / width;
-                    final cur = _inked.photo!;
+                    final cur = _decor.photo!;
                     _movePhoto(
                       cur.copyWith(
                         x: (cur.x + dx).clamp(
                           -cur.width * 0.3,
                           1 - cur.width * 0.7,
                         ),
-                        y: _target == _Target.page
-                            ? (cur.y + dy).clamp(0.0, 3.0)
-                            : (cur.y + dy).clamp(
-                                -cur.height * 0.3,
-                                _pictureRatio - cur.height * 0.7,
-                              ),
+                        y: (cur.y + dy).clamp(0.0, 6.0),
                       ),
                     );
                   },
@@ -469,7 +411,7 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
                     label: '사진 크기 바꾸기',
                     onStart: _remember,
                     onDrag: (d) {
-                      final cur = _inked.photo!;
+                      final cur = _decor.photo!;
                       final grow = (d.dx + d.dy) / 2 / width;
                       _movePhoto(
                         cur.copyWith(
@@ -488,7 +430,7 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
                     label: '사진 돌리기',
                     onStart: _remember,
                     onDrag: (d) {
-                      final cur = _inked.photo!;
+                      final cur = _decor.photo!;
                       _movePhoto(
                         cur.copyWith(
                           rotation: (cur.rotation + d.dx / 120).clamp(
@@ -586,24 +528,12 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
               icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
               label: const Text(JournalEditorScreen.addPhotoLabel),
             )
-          else ...[
-            // 사진은 날짜마다 한 장. 다른 곳에 붙어 있으면 이리로 옮길 수 있다.
-            if (_photoTarget != _target)
-              OutlinedButton.icon(
-                onPressed: () => _movePhotoTo(_target),
-                icon: const Icon(Icons.swap_vert_rounded, size: 18),
-                label: Text(
-                  _target == _Target.picture
-                      ? JournalEditorScreen.toPictureLabel
-                      : JournalEditorScreen.toPageLabel,
-                ),
-              ),
+          else
             OutlinedButton.icon(
               onPressed: _removePhoto,
               icon: const Icon(Icons.close_rounded, size: 18),
               label: const Text(JournalEditorScreen.removePhotoLabel),
             ),
-          ],
         ],
       ),
       _Tool.pen => Row(
@@ -669,65 +599,46 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
     };
   }
 
-  /// 같은 날짜의 그림과 그 위의 꾸밈. 그림 칸 위에서 그린다.
-  Widget _pictureCanvas() {
-    final page =
-        (widget.library.recordById(widget.record.id) ?? widget.record).page;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        PictureSpread(
-          scene: page.scene,
-          seed: page.seed,
-          style: page.style,
-          label: '${page.title} ${page.style.label} 그림',
-          overlay: LayoutBuilder(
-            builder: (context, box) {
-              final width = box.maxWidth;
-              _pictureRatio = box.maxHeight / width;
-              final layer = PictureDecorLayer(
-                decor: _picture,
-                photo: _photo,
-                liveStroke: _live,
-              );
-              if (_tool == _Tool.photo) {
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    layer,
-                    if (_picture.photo != null && _photo != null)
-                      _photoHandles(width),
-                  ],
-                );
-              }
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onPanStart: (d) => _startStroke(d.localPosition, width),
-                onPanUpdate: (d) => _extendStroke(d.localPosition, width),
-                onPanEnd: (_) => _endStroke(),
-                onPanCancel: _endStroke,
-                child: MouseRegion(
-                  cursor: SystemMouseCursors.precise,
-                  child: layer,
-                ),
-              );
-            },
+  /// 꾸밀 쪽: 다이어리와 같은 한 쪽 위에 손길을 받는 층을 얹는다.
+  Widget _page() {
+    final drawing = _tool != _Tool.photo;
+    final record = _record;
+    return DiaryPage(
+      record: record,
+      photo: _photo,
+      showsOriginal: widget.library.journalShowsOriginal,
+      decor: _loaded,
+      liveStroke: _live,
+      overlay: (width) {
+        _pageWidth = width;
+        _loaded ??= PageGeometry(width).decorFor(record);
+        if (!drawing) {
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              if (_decor.photo != null && _photo != null) _photoHandles(width),
+            ],
+          );
+        }
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onPanStart: (d) => _startStroke(d.localPosition, width),
+          onPanUpdate: (d) => _extendStroke(d.localPosition, width),
+          onPanEnd: (_) => _endStroke(),
+          onPanCancel: _endStroke,
+          child: const MouseRegion(
+            cursor: SystemMouseCursors.precise,
+            child: SizedBox.expand(),
           ),
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          JournalEditorScreen.pictureNote,
-          textAlign: TextAlign.center,
-          style: NCBookText.small,
-        ),
-      ],
+        );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final drawing = _tool != _Tool.photo;
-    // 다이어리의 일지·그림과 같이 에이투지체로 쓴다.
+    // 다이어리와 같이 에이투지체로 쓴다.
     return A2zScope(
       child: BookScaffold(
         title: JournalEditorScreen.title,
@@ -750,39 +661,7 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
                   BookScaffold.edge,
                   16,
                 ),
-                child: _target == _Target.picture
-                    ? _pictureCanvas()
-                    : LayoutBuilder(
-                        builder: (context, box) {
-                          final width = box.maxWidth;
-                          final sheet = JournalSheet(
-                            date: koreanDate(widget.record.date),
-                            title: _title,
-                            text: _text,
-                            layout: _layout,
-                            photo: _photo,
-                            liveStroke: _target == _Target.page ? _live : null,
-                            photoOverlay:
-                                _photo == null || _layout.photo == null
-                                ? null
-                                : _photoHandles,
-                          );
-                          if (!drawing) return sheet;
-                          return GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onPanStart: (d) =>
-                                _startStroke(d.localPosition, width),
-                            onPanUpdate: (d) =>
-                                _extendStroke(d.localPosition, width),
-                            onPanEnd: (_) => _endStroke(),
-                            onPanCancel: _endStroke,
-                            child: MouseRegion(
-                              cursor: SystemMouseCursors.precise,
-                              child: sheet,
-                            ),
-                          );
-                        },
-                      ),
+                child: _page(),
               ),
             ),
             SafeArea(
@@ -803,26 +682,6 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    SizedBox(
-                      width: double.infinity,
-                      child: SegmentedButton<_Target>(
-                        showSelectedIcon: false,
-                        segments: const [
-                          ButtonSegment(
-                            value: _Target.page,
-                            label: Text(JournalEditorScreen.pageTargetLabel),
-                          ),
-                          ButtonSegment(
-                            value: _Target.picture,
-                            label: Text(JournalEditorScreen.pictureTargetLabel),
-                          ),
-                        ],
-                        selected: {_target},
-                        onSelectionChanged: (picked) =>
-                            _setTarget(picked.first),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
                     SizedBox(height: 44, child: Center(child: _options())),
                     const SizedBox(height: 8),
                     Row(

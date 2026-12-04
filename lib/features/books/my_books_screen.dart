@@ -137,6 +137,17 @@ class MyBooksScreen extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: NCBookText.title,
                 ),
+                // 새 기록 시작은 문구 바로 아래에 둔다(2026-12-04 사용자 요청).
+                if (onStartRecord case final start?) ...[
+                  const SizedBox(height: 12),
+                  Center(
+                    child: FilledButton.icon(
+                      onPressed: start,
+                      icon: const Icon(Icons.edit_note_rounded, size: 20),
+                      label: const Text(startLabel),
+                    ),
+                  ),
+                ],
                 // 다이어리 한 권이 떠 있다. 누르면 펼쳐진다.
                 // 좁은 화면에서도 가로로 넘치지 않게 폭을 줄이고, 표지는 비율대로 작아진다.
                 Padding(
@@ -154,16 +165,6 @@ class MyBooksScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (onStartRecord case final start?) ...[
-                  Center(
-                    child: FilledButton.icon(
-                      onPressed: start,
-                      icon: const Icon(Icons.edit_note_rounded, size: 20),
-                      label: const Text(startLabel),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                ],
                 // 만들다 만 페이지는 책 아래에 둔다. 많아져도 책이 밀려나지 않는다.
                 if (drafts.isNotEmpty) ...[
                   for (final draft in drafts) _buildDraft(context, draft),

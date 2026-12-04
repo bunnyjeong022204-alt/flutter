@@ -24,10 +24,12 @@ class JournalSheet extends StatelessWidget {
     this.photoOverlay,
     this.framed = true,
     this.showDate = true,
+    this.top = defaultTop,
+    this.minHeight = minAspect,
   });
 
   /// 종이 위쪽 여백, 줄 간격, 좌우 여백, 글자 크기(모두 종이 너비 기준).
-  static const top = 0.17;
+  static const defaultTop = 0.17;
   static const lineHeight = 0.074;
   static const margin = 0.07;
   static const fontSize = 0.041;
@@ -53,6 +55,12 @@ class JournalSheet extends StatelessWidget {
   /// 저장해 둔 사진·손글씨 자리가 어긋나지 않는다.
   final bool showDate;
 
+  /// 첫 줄이 놓이는 높이(종이 너비 기준). 날짜를 종이 밖에 둘 때는 줄인다.
+  final double top;
+
+  /// 글이 짧아도 지킬 종이의 최소 높이(너비 기준). 빈 줄이 길게 늘어나지 않게 줄일 수 있다.
+  final double minHeight;
+
   static const paperColor = Color(0xFFFFFDF8);
 
   /// 다이어리 한 쪽의 종이: 미색 바탕, 얇은 테두리, 옅은 그림자.
@@ -77,15 +85,17 @@ class JournalSheet extends StatelessWidget {
     double width,
     String? title,
     String text,
-    JournalLayout layout,
-  ) => _Flow.compute(width, title, text, layout).height;
+    JournalLayout layout, {
+    double top = defaultTop,
+    double minHeight = minAspect,
+  }) => _Flow.compute(width, title, text, layout, top, minHeight).height;
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, box) {
         final w = box.maxWidth;
-        final flow = _Flow.compute(w, title, text, layout);
+        final flow = _Flow.compute(w, title, text, layout, top, minHeight);
         final h = flow.height * w;
         final strokes = [...layout.strokes, ?liveStroke];
         final p = layout.photo;
@@ -95,14 +105,17 @@ class JournalSheet extends StatelessWidget {
           child: DecoratedBox(
             decoration: framed
                 ? paperDecoration
-                : const BoxDecoration(color: paperColor),
+                // 바깥 종이가 바탕과 테두리를 그린다. 여기서 칠하면 테두리를 덮는다.
+                : const BoxDecoration(),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(framed ? 10 : 0),
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
                   Positioned.fill(
-                    child: CustomPaint(painter: _RulesPainter(flow.lines)),
+                    child: CustomPaint(
+                      painter: _RulesPainter(flow.lines, flow.top),
+                    ),
                   ),
                   Positioned.fill(
                     child: CustomPaint(
@@ -181,10 +194,18 @@ class _Run {
 
 /// 글을 줄마다 사진을 피해 배치한다.
 class _Flow {
-  _Flow(this.runs, this.lines, this.height, this.bodyStyle, this.titleStyle);
+  _Flow(
+    this.runs,
+    this.lines,
+    this.top,
+    this.height,
+    this.bodyStyle,
+    this.titleStyle,
+  );
 
   final List<_Run> runs;
   final int lines;
+  final double top;
   final double height;
   final TextStyle bodyStyle;
   final TextStyle titleStyle;
@@ -242,6 +263,8 @@ class _Flow {
     String? title,
     String text,
     JournalLayout layout,
+    double top,
+    double minHeight,
   ) {
     final size = JournalSheet.fontSize * width;
     final body = TextStyle(
@@ -264,7 +287,7 @@ class _Flow {
       var i = 0;
       var guard = 0;
       while (i < chars.length && guard++ < 400) {
-        final y = JournalSheet.top + line * lh;
+        final y = top + line * lh;
         var segments = <(double, double)>[
           (JournalSheet.margin, 1 - JournalSheet.margin),
         ];
@@ -299,6 +322,18 @@ class _Flow {
               newline = true;
               break;
             }
+            // 낱말 첫 글자에서 낱말 전체가 이 줄에 들어가는지 본다. 안 들어가면 다음 줄로
+            // 넘긴다(낱말을 쪼개지 않는다). 한 줄보다 긴 낱말만 글자 단위로 나눈다.
+            if (buffer.isNotEmpty && (i == 0 || chars[i - 1] == ' ')) {
+              var wordWidth = 0.0;
+              for (var k = i; k < chars.length; k++) {
+                if (chars[k] == ' ' || chars[k] == '\n') break;
+                wordWidth += _measure(chars[k], style);
+              }
+              if (x + wordWidth > z * width && wordWidth <= (z - a) * width) {
+                break;
+              }
+            }
             final w = _measure(ch, style);
             if (x + w > z * width) break;
             buffer.write(ch);
@@ -326,16 +361,13 @@ class _Flow {
     }
     flow(text.trim(), body);
 
-    final textBottom = JournalSheet.top + line * lh + 0.08;
+    final textBottom = top + line * lh + 0.08;
     final photoBottom = photo == null ? 0.0 : photo.y + photo.height + 0.06;
-    final height = [
-      JournalSheet.minAspect,
-      textBottom,
-      photoBottom,
-    ].reduce(math.max);
+    final height = [minHeight, textBottom, photoBottom].reduce(math.max);
     return _Flow(
       runs,
-      ((height - JournalSheet.top) / lh).ceil(),
+      ((height - top) / lh).ceil(),
+      top,
       height,
       body,
       heading,
@@ -344,9 +376,10 @@ class _Flow {
 }
 
 class _RulesPainter extends CustomPainter {
-  const _RulesPainter(this.lines);
+  const _RulesPainter(this.lines, this.top);
 
   final int lines;
+  final double top;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -355,22 +388,29 @@ class _RulesPainter extends CustomPainter {
       ..color = const Color(0xFFE6DCCB)
       ..strokeWidth = 1;
     for (var i = 1; i <= lines; i++) {
-      final y = (JournalSheet.top + i * JournalSheet.lineHeight) * w;
+      final y = (top + i * JournalSheet.lineHeight) * w;
       if (y > size.height - 4) break;
       canvas.drawLine(Offset(0, y), Offset(w, y), rule);
     }
   }
 
   @override
-  bool shouldRepaint(_RulesPainter old) => old.lines != lines;
+  bool shouldRepaint(_RulesPainter old) => old.lines != lines || old.top != top;
 }
 
 /// 손글씨 펜 또는 형광펜 획들.
 class InkPainter extends CustomPainter {
-  const InkPainter(this.strokes, {required this.highlighter});
+  const InkPainter(
+    this.strokes, {
+    required this.highlighter,
+    this.multiply = false,
+  });
 
   final List<InkStroke> strokes;
   final bool highlighter;
+
+  /// 아래 글자·그림 위에 곱하기로 칠해 글자가 흐려지지 않게 한다(쪽 전체 꾸밈).
+  final bool multiply;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -383,6 +423,7 @@ class InkPainter extends CustomPainter {
         ..strokeCap = highlighter ? StrokeCap.butt : StrokeCap.round
         ..strokeWidth = s.size * w
         ..color = Color(s.color).withValues(alpha: highlighter ? 0.45 : 1);
+      if (multiply) paint.blendMode = BlendMode.multiply;
       final pts = [for (final p in s.points) Offset(p.x * w, p.y * w)];
       final path = Path()..moveTo(pts.first.dx, pts.first.dy);
       if (pts.length < 3) {
@@ -400,7 +441,9 @@ class InkPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(InkPainter old) =>
-      old.strokes != strokes || old.strokes.length != strokes.length;
+      old.strokes != strokes ||
+      old.strokes.length != strokes.length ||
+      old.multiply != multiply;
 }
 
 /// 그림 위에 얹는 손글씨·형광펜 층. 형광펜을 먼저, 펜을 위에 그린다.
