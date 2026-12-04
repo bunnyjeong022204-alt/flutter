@@ -35,15 +35,9 @@ flutter:
     - assets/characters/
 
   fonts:
-    # 에이투지체: 대화 전용
+    # 에이투지체: 앱 전체
     - family: A2Z
       fonts:
         - asset: assets/fonts/a2z_regular.ttf
         - asset: assets/fonts/a2z_bold.ttf
-          weight: 700
-    # 느좋체: 그 밖의 모든 화면
-    - family: Neujot
-      fonts:
-        - asset: assets/fonts/neujot_regular.ttf
-        - asset: assets/fonts/neujot_bold.ttf
           weight: 700

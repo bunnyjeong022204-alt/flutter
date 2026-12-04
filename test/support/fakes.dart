@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueChanged;
+
 import 'package:night_call/features/decorate/decor_choices.dart';
 import 'package:night_call/models/chat_message.dart';
 import 'package:night_call/models/story.dart';
@@ -47,6 +49,9 @@ class FakeAi implements AiService {
   String? startNotice;
 
   final requests = <List<ChatMessage>>[];
+
+  /// 화면이 넘긴 '만드는 중인 답' 콜백. 테스트에서 불러 흉내 낸다.
+  final partials = <ValueChanged<String>?>[];
   final sessions = <String>[];
   final _replies = <Completer<AiReply>>[];
 
@@ -74,7 +79,9 @@ class FakeAi implements AiService {
     List<ChatMessage> history, {
     List<MemorySnippet> memories = const [],
     DateTime? today,
+    ValueChanged<String>? onPartial,
   }) {
+    partials.add(onPartial);
     memoryRequests.add(memories);
     todayRequests.add(today);
     sessions.add(sessionId);

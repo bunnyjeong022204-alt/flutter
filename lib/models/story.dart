@@ -172,7 +172,7 @@ class StoryPage {
   };
 }
 
-/// 저장한 하루. 일기책과 나의 그림책이 이 기록 하나를 함께 본다.
+/// 저장한 하루. 다이어리의 날짜 한 쪽이 이 기록의 글과 그림을 함께 보여 준다.
 class DailyRecord {
   const DailyRecord({
     required this.id,
@@ -183,6 +183,7 @@ class DailyRecord {
     this.createdAt,
     this.additions = const [],
     this.journal = const JournalLayout(),
+    this.pictureDecor = const JournalLayout(),
   });
 
   factory DailyRecord.fromJson(Map<String, dynamic> json) {
@@ -204,6 +205,9 @@ class DailyRecord {
       journal: json['journal'] is Map<String, dynamic>
           ? JournalLayout.fromJson(json['journal'] as Map<String, dynamic>)
           : const JournalLayout(),
+      pictureDecor: json['pictureDecor'] is Map<String, dynamic>
+          ? JournalLayout.fromJson(json['pictureDecor'] as Map<String, dynamic>)
+          : const JournalLayout(),
     );
   }
 
@@ -222,6 +226,10 @@ class DailyRecord {
 
   /// 일지 한 쪽의 사진 자리와 손글씨·형광펜.
   final JournalLayout journal;
+
+  /// 그림 위에 얹은 손글씨·형광펜. 그림(장면)과 따로 저장해 원본 그림은 그대로 둔다.
+  /// 좌표는 그림 칸 너비를 1로 잰 값이다. 사진은 날짜마다 한 장이라 글 쪽에만 붙인다.
+  final JournalLayout pictureDecor;
 
   DateTime get firstSavedAt => createdAt ?? updatedAt;
 
@@ -255,6 +263,7 @@ class DailyRecord {
     DateTime? updatedAt,
     List<String>? additions,
     JournalLayout? journal,
+    JournalLayout? pictureDecor,
   }) => DailyRecord(
     id: id,
     date: date,
@@ -264,6 +273,7 @@ class DailyRecord {
     createdAt: createdAt ?? this.updatedAt,
     additions: additions ?? this.additions,
     journal: journal ?? this.journal,
+    pictureDecor: pictureDecor ?? this.pictureDecor,
   );
 
   Map<String, dynamic> toJson() => {
@@ -275,6 +285,7 @@ class DailyRecord {
     'createdAt': firstSavedAt.toIso8601String(),
     if (additions.isNotEmpty) 'additions': additions,
     if (!journal.isEmpty) 'journal': journal.toJson(),
+    if (!pictureDecor.isEmpty) 'pictureDecor': pictureDecor.toJson(),
   };
 }
 

@@ -7,6 +7,7 @@ import '../services/library.dart';
 import '../services/sound_service.dart';
 import '../services/voice_service.dart';
 import 'call_flow.dart';
+import 'look_scope.dart';
 import 'theme/colors.dart';
 import 'theme/typography.dart';
 
@@ -51,7 +52,7 @@ class _NightCallAppState extends State<NightCallApp> {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-        fontFamily: NCFonts.ui,
+        fontFamily: NCFonts.chat,
         // 기본 UI 부품 색도 디자인 시스템의 역할 토큰에 맞춘다(docs/DESIGN_SYSTEM.md §1.3).
         colorScheme: ColorScheme.fromSeed(seedColor: NCColors.cherryBurgundy)
             .copyWith(
@@ -86,9 +87,12 @@ class _NightCallAppState extends State<NightCallApp> {
         scaffoldBackgroundColor: NCColors.backdrop,
       ),
       // 책 화면과 대화 상자도 같은 휴대전화 틀 안에서 열린다.
-      builder: (context, child) => ColoredBox(
-        color: NCColors.backdrop,
-        child: _DeviceFrame(child: child!),
+      builder: (context, child) => LookScope(
+        library: widget.library,
+        child: ColoredBox(
+          color: NCColors.backdrop,
+          child: _DeviceFrame(child: child!),
+        ),
       ),
       home: CallFlow(
         aiService: widget.aiService,

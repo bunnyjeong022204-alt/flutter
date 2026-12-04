@@ -10,9 +10,8 @@ import '../preview/story_preview_screen.dart';
 import 'book_cover.dart';
 import 'diary_book_screen.dart';
 import 'diary_settings_screen.dart';
-import 'picture_book_screen.dart';
 
-/// 내 책: 두 권의 표지, 만들다 만 페이지, 데이터 지우기.
+/// 다이어리 홈: 한 권의 다이어리 표지와 만들다 만 페이지.
 class MyBooksScreen extends StatelessWidget {
   const MyBooksScreen({
     super.key,
@@ -70,16 +69,7 @@ class MyBooksScreen extends StatelessWidget {
       BookOpeningRoute(
         kind: kind,
         label: viewLabel(library, kind),
-        builder: (_) => switch (kind) {
-          BookKind.diary => DiaryBookScreen(
-            library: library,
-            aiService: aiService,
-          ),
-          BookKind.pictures => PictureBookScreen(
-            library: library,
-            aiService: aiService,
-          ),
-        },
+        builder: (_) => DiaryBookScreen(library: library, aiService: aiService),
       ),
     );
   }
@@ -103,6 +93,9 @@ class MyBooksScreen extends StatelessWidget {
   }
 
   static const savedNotice = StoryPreviewScreen.savedNotice;
+
+  /// 다이어리 화면 맨 위의 문구(2026-12-04 사용자 요청).
+  static const chapterLine = '나의 챕터를 완성해요';
 
   @override
   Widget build(BuildContext context) {
@@ -138,29 +131,25 @@ class MyBooksScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // 두 권의 다이어리가 떠 있다. 누르면 펼쳐진다.
-                // 같은 너비의 두 칸에 나란히 두어 가운데선과 제목 줄을 맞춘다.
+                const SizedBox(height: 10),
+                const Text(
+                  chapterLine,
+                  textAlign: TextAlign.center,
+                  style: NCBookText.title,
+                ),
+                // 다이어리 한 권이 떠 있다. 누르면 펼쳐진다.
+                // 좁은 화면에서도 가로로 넘치지 않게 폭을 줄이고, 표지는 비율대로 작아진다.
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 28),
+                  padding: const EdgeInsets.only(top: 18, bottom: 22),
                   child: Center(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 520),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          for (final (i, kind) in BookKind.values.indexed) ...[
-                            if (i > 0) const SizedBox(width: 16),
-                            Expanded(
-                              child: FloatingBook(
-                                kind: kind,
-                                label: viewLabel(library, kind),
-                                records: records,
-                                phase: i * 0.43,
-                                onOpen: () => _open(context, kind),
-                              ),
-                            ),
-                          ],
-                        ],
+                      constraints: const BoxConstraints(maxWidth: 300),
+                      child: FloatingBook(
+                        // 설정에서 고른 커버 사진.
+                        kind: library.diaryCover,
+                        label: viewLabel(library, library.diaryCover),
+                        records: records,
+                        onOpen: () => _open(context, library.diaryCover),
                       ),
                     ),
                   ),
@@ -175,7 +164,7 @@ class MyBooksScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 18),
                 ],
-                // 만들다 만 페이지는 두 권 아래에 둔다. 많아져도 책이 밀려나지 않는다.
+                // 만들다 만 페이지는 책 아래에 둔다. 많아져도 책이 밀려나지 않는다.
                 if (drafts.isNotEmpty) ...[
                   for (final draft in drafts) _buildDraft(context, draft),
                   const SizedBox(height: 12),

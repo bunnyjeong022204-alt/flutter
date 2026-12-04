@@ -12,11 +12,13 @@
 
 ## User-confirmed feature rules
 
-- Keep exactly one saved record per date. When 오늘의 페이지 is saved to a date that already has a record, first ask “이 날짜에는 이미 기록이 있어요. YYYY년 MM월 DD일 기록에 이어서 추가할까요?” with “취소” and “추가하기”. 추가하기 appends the new body (and the user's new original words) to that record, keeping its ID, date, first-saved time, title and photo. Each date keeps one picture: if a new picture was made, 오늘의 페이지 shows ‘그림 고르기’ next to the picture, which previews the existing and new pictures, and only the chosen one is saved (default: the existing picture; user request, 2026-12-04). 취소 saves nothing and keeps the draft. `다이어리 > 일지 > 날짜 > 글 수정` remains another way to append. A same-date save must never create a second record or replace the existing one.
+- Keep exactly one saved record per date. When 오늘의 페이지 is saved to a date that already has a record, first ask “이 날짜에는 이미 기록이 있어요. YYYY년 MM월 DD일 기록에 이어서 추가할까요?” with “취소” and “추가하기”. 추가하기 appends the new body (and the user's new original words) to that record, keeping its ID, date, first-saved time, title and photo. Each date keeps one picture: if a new picture was made, 오늘의 페이지 shows ‘그림 고르기’ next to the picture, which previews the existing and new pictures, and only the chosen one is saved (default: the existing picture; user request, 2026-12-04). 취소 saves nothing and keeps the draft. `다이어리 > 날짜 > 글 수정` remains another way to append. A same-date save must never create a second record or replace the existing one.
 - There can be at most one photo for a date. That photo is attached to one record only. Appending to a record never replaces its photo.
 - Titles are generated from what the user said, using free rules when no paid model is enabled. If no fitting title can be made, or the user leaves it empty, use “오늘의 이야기”. Never overwrite a title the user typed when the record is edited or appended to.
-- The Diary contains the Journal view, Picture view, and Settings.
-- The user may rename the Journal and Picture views in Settings.
+- The Diary is one book plus Settings (user request, 2026-12-04; it replaced the separate Journal and Picture views). Each date has one page: date, then that date's picture (large, on top), the note “그림은 하루에 한 장만 저장할 수 있어요”, then the lined text sheet (user request, 2026-12-04, with a reference image). Tapping the picture opens it enlarged (close button or back returns to the same page). Editing keeps the per-date flow (글 수정 appends to the same record).
+- The user may rename the Diary in Settings (one ‘다이어리 이름’ field, default “다이어리”). Older saved 일지/그림 names stay in storage but are no longer shown.
+- The decorate screen is called ‘꾸미기’ (not ‘사진 꾸미기’). Its tools (photo, pen, highlighter, eraser, undo) work on the text sheet and on the picture. Picture decorations, including the photo placed as a sticker (move, resize, rotate), are stored separately in the record (`pictureDecor`); the scene, seed and style are never changed by them, and they stay when the page is reopened, the style is switched or the picture is redrawn. One photo per date: it sits either on the text sheet or on the picture and can be moved between them. The photo sticker does not count as the day's one picture. ‘그림 다운로드’ exports the original picture without decorations.
+- Users can change the diary cover, the 대화창 background and the character in 설정 (‘모양 바꾸기’, user request 2026-12-04). Choices apply at once and are saved in this browser (`app.look.v1`), not cleared by 모든 기록 삭제. Options use only existing assets or yarn drawing code, no downloads or generated images: covers 갈색 가죽 / 분홍 하트 자물쇠; backgrounds 안개 낀 저녁 (default) / 분홍 새벽 / 깊은 밤; characters 책 든 소녀 (default) / 털실 사람 / 털실 토끼 / 털실 고양이. The option set was chosen by the AI and may be changed by the user.
 - Journal content can be switched between “내 원문만” and “AI 정리글 (음성 메모 시 편해요)”. Preserve both the user's original typed/transcribed text and the saved AI-edited final text. The display setting must not delete or overwrite either.
 - Settings live inside the Diary.
 - The screen flow is 오프닝 → 대화창 → 오늘의 페이지 → 다이어리.
@@ -31,6 +33,13 @@
   - Completion = start date plus the calendar period, using the device's local date (months/years keep the day; a missing day becomes the month's last day). Not converted to a fixed number of days.
   - 한 권 완성 기준 (15일, 30일, 2개월, 6개월, 1년, 2년) is saved at once and applies from the next volume.
   - When complete, ‘새 다이어리 시작’ archives the volume; the new volume starts the day the user moves on, and the gate returns to the plain iron gate.
+- User requests, 2026-12-04 (later batch):
+  - The 오프닝 shows “오늘 하루를 말하거나 적어주세요” directly under the iron gate, larger than before (22px). It is plain text: it must not look like or act as a button or link (superseded the earlier tappable invitation). Tapping the gate still opens 대화창.
+  - The whole app uses one font, A2Z (에이투지체). Neujot was removed.
+  - AI words in 대화창 stay grey but must be clearly readable over the sky; other screens keep their colours.
+  - Chat replies stay on the free local Ollama model. Replies are streamed as they are generated; the model is warmed up when the server starts and when the app opens. Do not switch to paid APIs or download models on the user's behalf.
+  - 다이어리 shows “나의 챕터를 완성해요” above the single diary book.
+  - Settings show 다이어리 시작일 and 한 권 완성 기준 in one card.
 - Portfolio presentation uses a garden-themed invitation as the entry to the IL FILO page, not the app's garden gate. The portfolio itself should carry garden, yarn, and cross-stitch motifs.
 - A portfolio voice demonstration may show the intended microphone interaction as a clearly labeled concept prototype until browser speech input/output is actually implemented.
 

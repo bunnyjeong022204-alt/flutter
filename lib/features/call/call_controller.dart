@@ -41,6 +41,9 @@ class CallController extends ChangeNotifier {
   final List<ChatMessage> _messages = [];
   late final DateTime _startedAt;
   bool _waiting = false;
+
+  /// 만들어지는 중인 답. 화면에는 보이지만 보관·저장하지 않는다.
+  ChatMessage? _streaming;
   bool _isMock = false;
   String? _error;
 
@@ -84,7 +87,10 @@ class CallController extends ChangeNotifier {
   CallDraft snapshot() => CallDraft(
     sessionId: sessionId,
     startedAt: _startedAt,
-    messages: messages,
+    messages: [
+      for (final m in _messages)
+        if (!identical(m, _streaming)) m,
+    ],
     diaryDate: _diaryDate == null ? null : diaryDate,
     theme: _theme,
     appendConfirmedOn: _appendConfirmedOn,
@@ -120,20 +126,42 @@ class CallController extends ChangeNotifier {
         messages,
         memories: recall?.call(messages) ?? const [],
         today: diaryDate,
+        onPartial: _showPartial,
       );
       if (_disposed) return true;
-      _messages.add(ChatMessage(ChatRole.assistant, reply.text));
+      _replaceStreaming(ChatMessage(ChatRole.assistant, reply.text));
+      _streaming = null;
       _isMock = reply.isMock;
       _waiting = false;
       notifyListeners();
       return true;
     } on AiException catch (e) {
       if (_disposed) return true;
+      _messages.removeWhere((m) => identical(m, _streaming));
+      _streaming = null;
       _messages.remove(mine);
       _error = e.message;
       _waiting = false;
       notifyListeners();
       return false;
+    }
+  }
+
+  /// 답이 만들어지는 대로 같은 자리의 말을 바꿔 보여 준다.
+  void _showPartial(String text) {
+    if (_disposed || !_waiting || text.trim().isEmpty) return;
+    final next = ChatMessage(ChatRole.assistant, text);
+    _replaceStreaming(next);
+    _streaming = next;
+    notifyListeners();
+  }
+
+  void _replaceStreaming(ChatMessage next) {
+    final at = _messages.indexWhere((m) => identical(m, _streaming));
+    if (at < 0) {
+      _messages.add(next);
+    } else {
+      _messages[at] = next;
     }
   }
 

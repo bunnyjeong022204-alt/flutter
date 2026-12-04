@@ -61,11 +61,14 @@ abstract interface class AiService {
 
   /// 지금까지의 대화를 보내고 답을 받는다. 마지막 메시지는 사용자 것이어야 한다.
   /// [memories] 는 이 기기에서 고른 관련 지난 기록, [today] 는 이 대화의 날짜다.
+  /// [onPartial] 이 있으면 답이 만들어지는 대로 지금까지의 답 전체를 알려 준다(미리 보기용).
+  /// 돌려주는 [AiReply] 가 다듬어진 최종 답이다.
   Future<AiReply> sendMessage(
     String sessionId,
     List<ChatMessage> history, {
     List<MemorySnippet> memories = const [],
     DateTime? today,
+    ValueChanged<String>? onPartial,
   });
 
   /// 끝난 통화로 글과 장면을 만든다. 사용자 말이 하나는 있어야 한다.
@@ -131,13 +134,22 @@ class HttpAiService implements AiService {
     List<ChatMessage> history, {
     List<MemorySnippet> memories = const [],
     DateTime? today,
+    ValueChanged<String>? onPartial,
   }) async {
-    final data = await _post(
-      '/api/chat',
+    final body = encodeChat(
       sessionId,
-      encodeChat(sessionId, history, memories: memories, today: today),
-      timeout: chatTimeout,
+      history,
+      memories: memories,
+      today: today,
+      stream: onPartial != null,
     );
+    final data = onPartial == null
+        ? await _post('/api/chat', sessionId, body, timeout: chatTimeout)
+        : await _stream('/api/chat', sessionId, body, onPartial).timeout(
+            chatTimeout,
+            onTimeout: () =>
+                throw const AiException('응답이 너무 오래 걸려요. 다시 시도해 주세요.'),
+          );
     final reply = data['reply'];
     if (reply is! String || reply.trim().isEmpty) {
       throw const AiException('빈 응답이 왔어요. 다시 시도해 주세요.');
@@ -203,6 +215,7 @@ class HttpAiService implements AiService {
     List<ChatMessage> history, {
     List<MemorySnippet> memories = const [],
     DateTime? today,
+    bool stream = false,
   }) {
     final talk = history.skipWhile((m) => m.role != ChatRole.user).toList();
     final head = talk.length > maxChatMessages
@@ -222,6 +235,7 @@ class HttpAiService implements AiService {
           if (memories.isNotEmpty)
             'memories': [for (final m in memories) m.toJson()],
           if (today != null) 'today': dateKey(today),
+          if (stream) 'stream': true,
         }),
       );
       if (bytes.length <= maxBodyBytes || start >= talk.length - 1) {
@@ -282,6 +296,76 @@ class HttpAiService implements AiService {
     }
     return data;
   }
+
+  /// 답을 한 줄에 JSON 하나씩 받는다(서버의 stream 응답). {"delta"} 를 이어 붙여 알려 주고,
+  /// 마지막의 {"reply"} 를 돌려준다. 중간에 {"error"} 가 오면 그 안내로 실패한다.
+  Future<Map<String, dynamic>> _stream(
+    String path,
+    String sessionId,
+    List<int> body,
+    ValueChanged<String> onPartial,
+  ) async {
+    final request = http.Request('POST', _base.resolve(path))
+      ..headers['content-type'] = 'application/json'
+      ..bodyBytes = body;
+    final http.StreamedResponse response;
+    try {
+      response = await _client.send(request);
+    } on Exception {
+      throw const AiException(_connectMessage);
+    }
+    if (response.statusCode != 200) {
+      // 첫 조각 전에 난 오류는 평소와 같은 JSON 오류다.
+      Map<String, dynamic> data = const {};
+      try {
+        final decoded = jsonDecode(
+          utf8.decode(await response.stream.toBytes()),
+        );
+        if (decoded is Map<String, dynamic>) data = decoded;
+      } on Exception {
+        // 아래에서 상태 코드로 안내한다.
+      }
+      final error = data['error'];
+      throw AiException(
+        error is String ? error : '서버 오류 (${response.statusCode})',
+      );
+    }
+    final text = StringBuffer();
+    try {
+      await for (final line
+          in response.stream
+              .transform(utf8.decoder)
+              .transform(const LineSplitter())) {
+        if (line.trim().isEmpty) continue;
+        final item = jsonDecode(line);
+        if (item is! Map<String, dynamic>) continue;
+        final error = item['error'];
+        if (error is String) throw AiException(error);
+        final delta = item['delta'];
+        if (delta is String) {
+          text.write(delta);
+          onPartial(previewText(text.toString()));
+          continue;
+        }
+        if (item.containsKey('reply')) {
+          if (item['session_id'] != sessionId) {
+            throw const AiException('다른 대화의 응답이 와서 버렸어요. 다시 시도해 주세요.');
+          }
+          return item;
+        }
+      }
+    } on AiException {
+      rethrow;
+    } on Exception {
+      throw const AiException(_connectMessage);
+    }
+    throw const AiException('답이 끝까지 오지 않았어요. 다시 시도해 주세요.');
+  }
+
+  /// 만드는 중인 답을 보여 줄 때 작은 모델이 붙이는 강조 기호를 뺀다. 최종 답은 서버가 다듬는다.
+  @visibleForTesting
+  static String previewText(String raw) =>
+      raw.replaceAll('**', '').replaceAll('__', '').trimLeft();
 
   Future<Map<String, dynamic>> _request(
     Future<http.Response> Function() send, {

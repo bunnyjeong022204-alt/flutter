@@ -70,17 +70,6 @@
       ],
       "license": "사용자 확인: 상업적 이용 가능한 무료 글꼴(원문 미보유)"
     },
-    "neujot": {
-      "family": "Neujot",
-      "files": [
-        "assets/fonts/neujot_regular.ttf",
-        "assets/fonts/neujot_bold.ttf"
-      ],
-      "use": [
-        "그 밖의 앱 화면(ThemeData 기본)"
-      ],
-      "license": "사용자 확인: 상업적 이용 가능한 무료 글꼴(원문 미보유)"
-    },
     "fallback": [
       "Pretendard",
       "Apple SD Gothic Neo",

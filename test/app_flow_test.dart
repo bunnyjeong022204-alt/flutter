@@ -143,7 +143,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(frame(), opening);
 
-    await tester.tap(find.bySemanticsLabel(RegExp('일지 펼쳐보기')));
+    await tester.tap(find.bySemanticsLabel(RegExp('다이어리 펼쳐보기')));
     await tester.pump(const Duration(milliseconds: 700));
     expect(frame(), opening);
     await tester.pump(const Duration(seconds: 1));
@@ -802,7 +802,7 @@ void main() {
     await settle(tester);
   });
 
-  testWidgets('끊으면 글과 그림을 만들고 저장하면 두 책에 담긴다', (tester) async {
+  testWidgets('끊으면 글과 그림을 만들고 저장하면 다이어리에 담긴다', (tester) async {
     await talkAndHangUp(tester, '카페에 갔어요');
 
     expect(find.text(StoryPreviewScreen.loadingText), findsOneWidget);
@@ -822,7 +822,7 @@ void main() {
     expect(library.records.single.conversation, isNotEmpty);
     expect(library.drafts, isEmpty);
     expect(find.byType(MyBooksScreen), findsOneWidget);
-    expect(find.textContaining('1쪽'), findsNWidgets(2));
+    expect(find.textContaining('1쪽'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

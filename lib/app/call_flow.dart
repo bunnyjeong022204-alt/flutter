@@ -51,6 +51,9 @@ class _CallFlowState extends State<CallFlow> {
   void initState() {
     super.initState();
     widget.sound.addListener(_onSoundChanged);
+    // 오프닝이 뜨면 서버에 한 번 알린다. 서버가 그때 로컬 AI 모델을 미리 올려 첫 답이 빨라진다.
+    // 결과와 안내는 대화창에서 다시 확인하므로 여기서는 무시한다.
+    widget.aiService.checkMockMode().then((_) {}, onError: (_) {});
   }
 
   @override
@@ -210,7 +213,7 @@ class _CallFlowState extends State<CallFlow> {
               child: Center(
                 child: _Notice(
                   visible: _noticeVisible,
-                  fontFamily: _inCall ? NCFonts.chat : NCFonts.ui,
+                  fontFamily: NCFonts.chat,
                 ),
               ),
             ),

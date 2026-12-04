@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app/theme/colors.dart';
 import '../app/theme/textures.dart';
 
-/// 통화 화면 밖에서 쓰는 글자 모양(느좋체).
+/// 통화 화면 밖에서 쓰는 글자 모양. 글꼴은 앱 기본인 에이투지체다.
 abstract final class NCBookText {
   static const title = TextStyle(
     fontSize: 21,

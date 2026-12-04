@@ -3,13 +3,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:night_call/features/decorate/decor_panel.dart';
 import 'package:night_call/app/app.dart';
 import 'package:night_call/app/theme/typography.dart';
+import 'package:night_call/features/books/book_cover.dart';
 import 'package:night_call/features/books/book_viewer.dart';
 import 'package:night_call/features/books/diary_book_screen.dart';
 import 'package:night_call/features/books/diary_settings_screen.dart';
 import 'package:night_call/features/books/edit_page_screen.dart';
 import 'package:night_call/features/books/my_books_screen.dart';
 import 'package:night_call/features/books/page_actions.dart';
-import 'package:night_call/features/books/picture_book_screen.dart';
 import 'package:night_call/features/garden/gate_screen.dart';
 import 'package:night_call/models/story.dart';
 import 'package:night_call/services/file_download.dart';
@@ -67,12 +67,9 @@ void main() {
     await settle(tester);
   }
 
-  // 일지는 기본으로 내 원문을 보여 준다. 제목으로 쪽을 찾는 시험은 AI 정리글 보기로 바꾼다.
-  Future<void> showSummaries() => library.saveSettings(
-    journalLabel: '',
-    pictureLabel: '',
-    journalShowsOriginal: false,
-  );
+  // 다이어리는 기본으로 내 원문을 보여 준다. 제목으로 쪽을 찾는 시험은 AI 정리글 보기로 바꾼다.
+  Future<void> showSummaries() =>
+      library.saveSettings(diaryLabel: '', journalShowsOriginal: false);
 
   Future<void> next(WidgetTester tester) async {
     await tester.tap(find.byTooltip(BookViewer.nextLabel));
@@ -87,7 +84,7 @@ void main() {
   }
 
   Future<void> edit(WidgetTester tester, {String? title, String? body}) async {
-    await press(tester, PictureBookScreen.editLabel);
+    await press(tester, DiaryBookScreen.editLabel);
     if (title != null) {
       await tester.enterText(find.byType(TextField).first, title);
     }
@@ -97,7 +94,7 @@ void main() {
     await press(tester, EditPageScreen.saveLabel);
   }
 
-  testWidgets('두 권은 서로 다른 실물 다이어리 사진 표지이고, 제목 줄이 맞는다', (tester) async {
+  testWidgets('다이어리는 한 권이고, 실물 다이어리 사진 표지가 가운데 있다', (tester) async {
     await openBooks(tester);
     final photos = {
       for (final image in tester.widgetList<Image>(find.byType(Image)))
@@ -105,22 +102,19 @@ void main() {
             when assetName.startsWith('assets/books/'))
           assetName,
     };
-    expect(photos, {
-      'assets/books/diary_leather.webp',
-      'assets/books/diary_heart_lock.webp',
-    });
-    final diary = tester.getCenter(find.text('일지'));
-    final pictures = tester.getCenter(find.text('그림'));
-    expect(diary.dy, pictures.dy);
-    // 두 칸의 가운데선이 화면 가운데를 사이에 두고 같은 거리에 있다.
+    expect(photos, {'assets/books/diary_leather.webp'});
+    expect(find.text(MyBooksScreen.chapterLine), findsOneWidget);
+    final cover = find.bySemanticsLabel(RegExp('다이어리 펼쳐보기'));
+    expect(cover, findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('(일지|그림) 펼쳐보기')), findsNothing);
     final middle = tester.getSize(find.byType(MaterialApp)).width / 2;
-    expect((middle - diary.dx - (pictures.dx - middle)).abs(), lessThan(2));
+    expect((tester.getCenter(cover).dx - middle).abs(), lessThan(2));
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('표지를 연달아 눌러도 책은 한 번만 펼쳐진다', (tester) async {
     await openBooks(tester);
-    final cover = find.bySemanticsLabel(RegExp('일지 펼쳐보기'));
+    final cover = find.bySemanticsLabel(RegExp('다이어리 펼쳐보기'));
     await tester.ensureVisible(cover);
     await settle(tester);
     await tester.tap(cover);
@@ -142,7 +136,7 @@ void main() {
     );
     await showSummaries();
     await openBooks(tester);
-    await openBook(tester, '일지');
+    await openBook(tester, '다이어리');
     expect(find.text('1 / 3'), findsOneWidget);
 
     await tester.tap(find.byTooltip(BookViewer.nextLabel));
@@ -162,7 +156,7 @@ void main() {
   testWidgets('손으로 밀면 책장이 넘어가고, 조금만 밀면 제자리로 돌아온다', (tester) async {
     await showSummaries();
     await openBooks(tester);
-    await openBook(tester, '일지');
+    await openBook(tester, '다이어리');
     final page = find.text('쏟아진 라떼');
 
     // 조금만 밀면 다시 펼쳐진다.
@@ -184,10 +178,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('일지는 기본으로 내 원문을 날짜순으로 보여 준다', (tester) async {
+  testWidgets('다이어리는 기본으로 내 원문을 날짜순으로 보여 준다', (tester) async {
     await openBooks(tester);
-    expect(find.textContaining('2쪽'), findsNWidgets(2));
-    await openBook(tester, '일지');
+    expect(find.textContaining('2쪽'), findsOneWidget);
+    await openBook(tester, '다이어리');
     // AI 제목·본문이 아니라 대화에서 직접 쓴 글이 보인다.
     expect(find.text('쏟아진 라떼'), findsNothing);
     expect(find.bySemanticsLabel('카페에 갔어요'), findsOneWidget);
@@ -202,35 +196,92 @@ void main() {
   testWidgets('설정에서 AI 정리글로 바꾸면 제목과 본문이 보인다', (tester) async {
     await showSummaries();
     await openBooks(tester);
-    await openBook(tester, '일지');
+    await openBook(tester, '다이어리');
     expect(find.text('쏟아진 라떼'), findsOneWidget);
     await next(tester);
     expect(find.text('작은 선물'), findsOneWidget);
   });
 
-  testWidgets('그림책에서 글을 숨겼다 다시 보고, 설정을 기억한다', (tester) async {
+  testWidgets('한 날짜의 쪽에서 글과 그림을 함께 본다', (tester) async {
     await openBooks(tester);
-    await openBook(tester, '그림');
-    expect(find.text('친구와 카페에서 한참 웃었다.'), findsOneWidget);
-
-    await tester.tap(find.byType(Switch));
-    await settle(tester);
-    expect(find.text('쏟아진 라떼'), findsNothing);
-    expect(find.text('친구와 카페에서 한참 웃었다.'), findsNothing);
-    expect(find.text(PictureBookScreen.editLabel), findsNothing);
-    expect(find.bySemanticsLabel('털실 그림'), findsOneWidget);
-    // 숨겨도 글은 남는다.
-    expect(library.records.first.page.body, '친구와 카페에서 한참 웃었다.');
-    expect(Library(store).showTextFor(library.records.first.id), isFalse);
-    // 다른 페이지의 글은 그대로 보인다.
-    expect(Library(store).showTextFor(library.records.last.id), isTrue);
-
-    await tester.tap(find.byType(Switch));
-    await settle(tester);
-    expect(find.text('친구와 카페에서 한참 웃었다.'), findsOneWidget);
+    await openBook(tester, '다이어리');
+    // 글(내 원문)과 같은 날짜의 그림이 한 쪽에 있다.
+    expect(find.bySemanticsLabel('카페에 갔어요'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('털실 그림')), findsOneWidget);
+    expect(find.text(DiaryBookScreen.editLabel), findsOneWidget);
+    expect(find.text(DiaryBookScreen.decorateLabel), findsOneWidget);
+    expect(find.text(DiaryBookScreen.redrawLabel), findsOneWidget);
+    // 예전의 글 보기 스위치는 없다. 글은 늘 줄 노트에 보인다.
+    expect(find.byType(Switch), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
-  testWidgets('그림 화면에서 지금 그림을 PNG 원본 크기로 내려받고, 실패하면 알린다', (tester) async {
+  testWidgets('한 쪽은 날짜, 큰 그림, 한 장 안내, 글 순서로 이어진다', (tester) async {
+    await openBooks(tester);
+    await openBook(tester, '다이어리');
+    final date = tester.getRect(find.text('2026년 12월 1일 화요일'));
+    final picture = tester.getRect(find.bySemanticsLabel(RegExp('털실 그림')));
+    final note = tester.getRect(find.text(DiaryPage.onePictureNote));
+    final text = tester.getRect(find.bySemanticsLabel('카페에 갔어요'));
+    expect(date.bottom, lessThanOrEqualTo(picture.top));
+    expect(picture.bottom, lessThanOrEqualTo(note.top + 1));
+    expect(note.bottom, lessThanOrEqualTo(text.top + 1));
+    // 그림은 쪽 너비를 거의 다 쓴다.
+    final page = tester.getRect(find.byType(DiaryPage));
+    expect(picture.width, greaterThan(page.width * 0.9));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('그림을 누르면 크게 보고, 닫으면 같은 쪽으로 돌아온다', (tester) async {
+    await openBooks(tester);
+    await openBook(tester, '다이어리');
+    await next(tester);
+    expect(find.text('2 / 2'), findsOneWidget);
+
+    await tester.tap(
+      find.bySemanticsLabel(RegExp('^${DiaryPage.openPictureLabel}')),
+    );
+    await settle(tester);
+    expect(find.byType(PictureZoomScreen), findsOneWidget);
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+
+    await tester.tap(find.byTooltip(PictureZoomScreen.closeLabel));
+    await settle(tester);
+    expect(find.byType(PictureZoomScreen), findsNothing);
+    expect(find.text('2 / 2'), findsOneWidget);
+
+    // 뒤로 가기로도 닫힌다.
+    await tester.tap(
+      find.bySemanticsLabel(RegExp('^${DiaryPage.openPictureLabel}')),
+    );
+    await settle(tester);
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator).last);
+    navigator.pop();
+    await settle(tester);
+    expect(find.byType(PictureZoomScreen), findsNothing);
+    expect(find.byType(DiaryBookScreen), findsOneWidget);
+  });
+
+  testWidgets('설정에서 고른 커버는 바로 바뀌고 이 브라우저에 남는다', (tester) async {
+    await openBooks(tester);
+    await tester.tap(find.byTooltip(DiarySettingsScreen.title));
+    await settle(tester);
+    await pressText(tester, BookKind.heartLock.title);
+    expect(library.diaryCover, BookKind.heartLock);
+    expect(Library(store).diaryCover, BookKind.heartLock);
+
+    await tester.tap(find.byTooltip('다이어리로'));
+    await settle(tester);
+    final photos = {
+      for (final image in tester.widgetList<Image>(find.byType(Image)))
+        if (image.image case AssetImage(:final assetName)
+            when assetName.startsWith('assets/books/'))
+          assetName,
+    };
+    expect(photos, {'assets/books/diary_heart_lock.webp'});
+  });
+
+  testWidgets('다이어리에서 지금 그림을 PNG 원본 크기로 내려받고, 실패하면 알린다', (tester) async {
     tester.view.physicalSize = const Size(1100, 1500);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -244,7 +295,7 @@ void main() {
     addTearDown(() => FileDownload.save = original);
 
     await openBooks(tester);
-    await openBook(tester, '그림');
+    await openBook(tester, '다이어리');
 
     Future<void> download() async {
       await tester.ensureVisible(find.text(PictureDownloadButton.label));
@@ -298,11 +349,10 @@ void main() {
     final before = library.records.first.page;
     await openBooks(tester);
     // 책을 열면 첫 페이지가 펼쳐진다.
-    await openBook(tester, '그림');
+    await openBook(tester, '다이어리');
     expect(find.bySemanticsLabel(RegExp('털실 그림')), findsOneWidget);
 
-    await tester.tap(find.text('자수'));
-    await settle(tester);
+    await pressText(tester, '자수');
 
     final after = library.records.first.page;
     expect(after.style, PictureStyle.cross);
@@ -314,11 +364,11 @@ void main() {
     expect(ai.sceneRequests, isEmpty);
   });
 
-  testWidgets('그림책에서 고친 글이 일기책에 반영되고 그림은 그대로다', (tester) async {
+  testWidgets('고친 글이 다이어리에 반영되고 그림은 그대로다', (tester) async {
     await showSummaries();
     final seed = library.records.first.page.seed;
     await openBooks(tester);
-    await openBook(tester, '그림');
+    await openBook(tester, '다이어리');
 
     await edit(tester, title: '라떼 사건');
 
@@ -327,20 +377,15 @@ void main() {
     expect(library.records.first.page.seed, seed);
     expect(ai.sceneRequests, isEmpty);
 
-    await tester.tap(find.byTooltip('다이어리로'));
-    await settle(tester);
-    await openBook(tester, '일지');
-    expect(find.text('라떼 사건'), findsOneWidget);
     expect(Library(store).records.first.page.title, '라떼 사건');
   });
 
   testWidgets('그림 다시 만들기는 꾸미기 패널을 열고, 실패하거나 취소하면 그림이 그대로다', (tester) async {
     final first = library.records.first;
-    await library.setShowText(first.id, true);
     await openBooks(tester);
-    await openBook(tester, '그림');
+    await openBook(tester, '다이어리');
 
-    await pressText(tester, PictureBookScreen.redrawLabel);
+    await pressText(tester, DiaryBookScreen.redrawLabel);
     expect(find.text(DecorPanel.title), findsOneWidget);
     await pressText(tester, '밤하늘');
     await pressText(tester, DecorPanel.drawLabel);
@@ -361,7 +406,7 @@ void main() {
   testWidgets('글이 많이 바뀌면 묻고, 고른 때에만 그림을 만든다', (tester) async {
     final seed = library.records.first.page.seed;
     await openBooks(tester);
-    await openBook(tester, '그림');
+    await openBook(tester, '다이어리');
 
     await edit(tester, body: '비 오는 길에서 낯선 사람이 우산을 씌워 주었다.');
     expect(find.textContaining('그림도 새 글에 맞춰'), findsOneWidget);
@@ -382,7 +427,7 @@ void main() {
   testWidgets('수정을 취소하면 저장된 글이 남는다', (tester) async {
     await showSummaries();
     await openBooks(tester);
-    await openBook(tester, '일지');
+    await openBook(tester, '다이어리');
 
     await press(tester, DiaryBookScreen.editLabel);
     await tester.enterText(find.byType(TextField).first, '버릴 제목');
@@ -394,9 +439,9 @@ void main() {
     expect(library.records.first.page.title, '쏟아진 라떼');
   });
 
-  testWidgets('페이지를 지우면 두 책에서 사라진다', (tester) async {
+  testWidgets('페이지를 지우면 다이어리에서 사라진다', (tester) async {
     await openBooks(tester);
-    await openBook(tester, '일지');
+    await openBook(tester, '다이어리');
 
     await press(tester, DiaryBookScreen.deleteLabel);
     await tester.tap(find.text('삭제'));
@@ -405,10 +450,10 @@ void main() {
     expect(library.records.single.page.title, '작은 선물');
     await tester.tap(find.byTooltip('다이어리로'));
     await settle(tester);
-    expect(find.textContaining('1쪽'), findsNWidgets(2));
+    expect(find.textContaining('1쪽'), findsOneWidget);
   });
 
-  testWidgets('일지와 그림의 글자는 에이투지체다', (tester) async {
+  testWidgets('다이어리의 글자는 에이투지체다', (tester) async {
     Set<String?> fonts(Type screen) => {
       for (final text in tester.widgetList<RichText>(
         find.descendant(
@@ -420,13 +465,8 @@ void main() {
     }..remove('MaterialIcons');
 
     await openBooks(tester);
-    await openBook(tester, '일지');
+    await openBook(tester, '다이어리');
     expect(fonts(DiaryBookScreen), {NCFonts.chat});
-    await tester.tap(find.byTooltip('다이어리로'));
-    await settle(tester);
-
-    await openBook(tester, '그림');
-    expect(fonts(PictureBookScreen), {NCFonts.chat});
   });
 
   testWidgets('모든 기록을 지울 수 있다', (tester) async {
@@ -449,7 +489,7 @@ void main() {
 
     await tester.tap(find.byTooltip('다이어리로'));
     await settle(tester);
-    expect(find.textContaining('0쪽'), findsNWidgets(2));
+    expect(find.textContaining('0쪽'), findsOneWidget);
   });
 
   testWidgets('좁은 화면에서도 책이 넘치지 않는다', (tester) async {
@@ -458,7 +498,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     await openBooks(tester);
-    await openBook(tester, '그림');
+    await openBook(tester, '다이어리');
 
     expect(tester.takeException(), isNull);
   });

@@ -2,52 +2,17 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../models/look.dart';
 import '../../models/story.dart';
+
+export '../../models/look.dart' show BookKind;
 import '../../services/library.dart';
 import '../../widgets/paper_page.dart';
 
-/// 두 권은 서로 다른 실물 다이어리 사진을 표지로 쓴다.
-/// 일기책은 빈티지 갈색 가죽, 그림책은 하트 자물쇠가 달린 분홍 다이어리다.
-enum BookKind {
-  diary(
-    '일지',
-    Color(0xFF6A4330),
-    Color(0xFF4A2D20),
-    'assets/books/diary_leather.webp',
-    653 / 728,
-  ),
-  pictures(
-    '그림',
-    Color(0xFFCB3E86),
-    Color(0xFF9C2A63),
-    'assets/books/diary_heart_lock.webp',
-    423 / 447,
-  );
-
-  const BookKind(
-    this.title,
-    this.cloth,
-    this.spine,
-    this.photo,
-    this.photoAspect,
-  );
-
-  final String title;
-
-  /// 표지 사진의 가죽 색과 책등 색. 책을 펼치는 장면에 쓴다.
-  final Color cloth;
-  final Color spine;
-
-  /// 배경을 지운 표지 사진과 그 가로세로 비율.
-  final String photo;
-  final double photoAspect;
-}
-
-/// 다이어리 설정에서 정한 이 보기의 이름. 내부 식별자는 [BookKind] 그대로다.
-String viewLabel(Library library, BookKind kind) => switch (kind) {
-  BookKind.diary => library.journalLabel,
-  BookKind.pictures => library.pictureLabel,
-};
+/// 다이어리 표지는 날짜마다 글과 그림이 한 쪽에 담기는 한 권이다(2026-12-04 사용자 요청으로
+/// 일지·그림 두 권을 합쳤다). 커버 사진은 설정에서 고른다([BookKind], [Library.diaryCover]).
+/// 다이어리 설정에서 정한 이름. 내부 식별자는 [BookKind] 그대로다.
+String viewLabel(Library library, BookKind kind) => library.diaryLabel;
 
 /// 기록이 담긴 기간. 예: 2026, 2026–2027
 String bookYears(List<DailyRecord> records) {
@@ -66,6 +31,7 @@ class FloatingBook extends StatefulWidget {
     required this.records,
     required this.onOpen,
     this.phase = 0,
+    this.coverHeight = photoHeight,
   });
 
   final BookKind kind;
@@ -82,6 +48,9 @@ class FloatingBook extends StatefulWidget {
 
   /// 표지 사진이 놓이는 높이. 두 권의 제목이 같은 줄에 오도록 같게 둔다.
   static const photoHeight = 200.0;
+
+  /// 이 책의 표지 사진 칸 높이. 위아래로 쌓을 때는 조금 작게 둔다.
+  final double coverHeight;
 
   @override
   State<FloatingBook> createState() => _FloatingBookState();
@@ -124,7 +93,7 @@ class _FloatingBookState extends State<FloatingBook>
 
   @override
   Widget build(BuildContext context) {
-    final cover = _PhotoCover(kind: widget.kind);
+    final cover = _PhotoCover(kind: widget.kind, height: widget.coverHeight);
     return Semantics(
       button: true,
       label: '${widget.label} 펼쳐보기',
@@ -199,15 +168,15 @@ class _FloatingBookState extends State<FloatingBook>
 /// 실물 다이어리 사진 표지. 비율을 지키며 같은 높이의 칸에 놓고,
 /// 두 권이 같은 바닥선에 서도록 아래쪽 가운데에 맞춘다(그림자가 책 바로 아래에 온다).
 class _PhotoCover extends StatelessWidget {
-  const _PhotoCover({required this.kind});
+  const _PhotoCover({required this.kind, required this.height});
 
   final BookKind kind;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, box) {
-        const height = FloatingBook.photoHeight;
         final width = math.min(box.maxWidth, height * kind.photoAspect);
         return SizedBox(
           width: box.maxWidth.isFinite ? box.maxWidth : width,

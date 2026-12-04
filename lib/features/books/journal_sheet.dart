@@ -22,6 +22,8 @@ class JournalSheet extends StatelessWidget {
     this.number,
     this.liveStroke,
     this.photoOverlay,
+    this.framed = true,
+    this.showDate = true,
   });
 
   /// 종이 위쪽 여백, 줄 간격, 좌우 여백, 글자 크기(모두 종이 너비 기준).
@@ -44,6 +46,32 @@ class JournalSheet extends StatelessWidget {
   /// 편집 화면이 사진 위에 손잡이를 얹을 때 쓴다. 종이 너비를 받는다.
   final Widget Function(double width)? photoOverlay;
 
+  /// false 면 종이 테두리·그림자 없이 그린다. 날짜·그림과 한 장으로 이어 붙일 때 쓴다.
+  final bool framed;
+
+  /// false 면 위쪽 날짜를 쓰지 않는다(날짜를 그림 위에 따로 둘 때). 줄과 글의 자리는 그대로라
+  /// 저장해 둔 사진·손글씨 자리가 어긋나지 않는다.
+  final bool showDate;
+
+  static const paperColor = Color(0xFFFFFDF8);
+
+  /// 다이어리 한 쪽의 종이: 미색 바탕, 얇은 테두리, 옅은 그림자.
+  static final paperDecoration = BoxDecoration(
+    color: paperColor,
+    borderRadius: BorderRadius.circular(10),
+    border: Border.all(color: NCColors.botEdge),
+    boxShadow: const [
+      BoxShadow(color: Color(0x244A3A28), blurRadius: 12, offset: Offset(0, 5)),
+    ],
+  );
+
+  /// 쪽 위의 날짜 글자. [width] 는 종이 너비.
+  static TextStyle dateStyle(double width) => TextStyle(
+    fontFamily: NCFonts.chat,
+    fontSize: 0.032 * width,
+    color: NCColors.mutedInk,
+  );
+
   /// 글 배치 결과로 정해지는 종이 높이(너비 기준 비율).
   static double heightFor(
     double width,
@@ -65,20 +93,11 @@ class JournalSheet extends StatelessWidget {
           width: w,
           height: h,
           child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFFDF8),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: NCColors.botEdge),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x244A3A28),
-                  blurRadius: 12,
-                  offset: Offset(0, 5),
-                ),
-              ],
-            ),
+            decoration: framed
+                ? paperDecoration
+                : const BoxDecoration(color: paperColor),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(framed ? 10 : 0),
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
@@ -87,52 +106,17 @@ class JournalSheet extends StatelessWidget {
                   ),
                   Positioned.fill(
                     child: CustomPaint(
-                      painter: _InkPainter(strokes, highlighter: true),
+                      painter: InkPainter(strokes, highlighter: true),
                     ),
                   ),
                   if (p != null && photo != null)
+                    PhotoSticker(placement: p, photo: photo!, width: w),
+                  if (showDate)
                     Positioned(
-                      left: p.x * w,
-                      top: p.y * w,
-                      width: p.width * w,
-                      height: p.height * w,
-                      child: Transform.rotate(
-                        angle: p.rotation,
-                        child: DecoratedBox(
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
-                            boxShadow: [
-                              BoxShadow(
-                                color: Color(0x33302018),
-                                blurRadius: 6,
-                                offset: Offset(1, 3),
-                              ),
-                            ],
-                          ),
-                          child: Padding(
-                            padding: EdgeInsets.all(w * 0.008),
-                            child: Image.memory(
-                              photo!,
-                              fit: BoxFit.cover,
-                              gaplessPlayback: true,
-                              semanticLabel: '이 날짜의 사진',
-                            ),
-                          ),
-                        ),
-                      ),
+                      left: margin * w,
+                      top: 0.045 * w,
+                      child: Text(date, style: dateStyle(w)),
                     ),
-                  Positioned(
-                    left: margin * w,
-                    top: 0.045 * w,
-                    child: Text(
-                      date,
-                      style: TextStyle(
-                        fontFamily: NCFonts.chat,
-                        fontSize: 0.032 * w,
-                        color: NCColors.mutedInk,
-                      ),
-                    ),
-                  ),
                   // 화면 읽기는 줄 조각이 아니라 글 전체를 한 번에 읽는다.
                   Positioned.fill(
                     child: Semantics(
@@ -170,7 +154,7 @@ class JournalSheet extends StatelessWidget {
                   Positioned.fill(
                     child: IgnorePointer(
                       child: CustomPaint(
-                        painter: _InkPainter(strokes, highlighter: false),
+                        painter: InkPainter(strokes, highlighter: false),
                       ),
                     ),
                   ),
@@ -382,8 +366,8 @@ class _RulesPainter extends CustomPainter {
 }
 
 /// 손글씨 펜 또는 형광펜 획들.
-class _InkPainter extends CustomPainter {
-  const _InkPainter(this.strokes, {required this.highlighter});
+class InkPainter extends CustomPainter {
+  const InkPainter(this.strokes, {required this.highlighter});
 
   final List<InkStroke> strokes;
   final bool highlighter;
@@ -415,6 +399,113 @@ class _InkPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_InkPainter old) =>
+  bool shouldRepaint(InkPainter old) =>
       old.strokes != strokes || old.strokes.length != strokes.length;
+}
+
+/// 그림 위에 얹는 손글씨·형광펜 층. 형광펜을 먼저, 펜을 위에 그린다.
+/// 좌표는 이 층의 너비를 1로 잰 값이다.
+class InkLayer extends StatelessWidget {
+  const InkLayer({super.key, required this.strokes});
+
+  final List<InkStroke> strokes;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          CustomPaint(painter: InkPainter(strokes, highlighter: true)),
+          CustomPaint(painter: InkPainter(strokes, highlighter: false)),
+        ],
+      ),
+    );
+  }
+}
+
+/// 종이·그림 위에 붙인 사진 한 장. 흰 테두리와 옅은 그림자가 있는 스티커 모양이다.
+/// [width] 는 놓이는 곳(종이 또는 그림 칸)의 너비, 자리는 [placement] 를 그 너비로 잰다.
+class PhotoSticker extends StatelessWidget {
+  const PhotoSticker({
+    super.key,
+    required this.placement,
+    required this.photo,
+    required this.width,
+  });
+
+  final PhotoPlacement placement;
+  final Uint8List photo;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = placement;
+    return Positioned(
+      left: p.x * width,
+      top: p.y * width,
+      width: p.width * width,
+      height: p.height * width,
+      child: Transform.rotate(
+        angle: p.rotation,
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            boxShadow: [
+              BoxShadow(
+                color: Color(0x33302018),
+                blurRadius: 6,
+                offset: Offset(1, 3),
+              ),
+            ],
+          ),
+          child: Padding(
+            padding: EdgeInsets.all(width * 0.008),
+            child: Image.memory(
+              photo,
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+              semanticLabel: '이 날짜의 사진',
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 그림 위의 꾸밈 전체: 사진 스티커, 형광펜, 펜 순서로 얹는다. 그림 자체는 건드리지 않는다.
+class PictureDecorLayer extends StatelessWidget {
+  const PictureDecorLayer({
+    super.key,
+    required this.decor,
+    this.photo,
+    this.liveStroke,
+  });
+
+  final JournalLayout decor;
+  final Uint8List? photo;
+  final InkStroke? liveStroke;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final w = box.maxWidth;
+          final strokes = [...decor.strokes, ?liveStroke];
+          return Stack(
+            fit: StackFit.expand,
+            clipBehavior: Clip.hardEdge,
+            children: [
+              if (decor.photo case final p? when photo != null)
+                PhotoSticker(placement: p, photo: photo!, width: w),
+              CustomPaint(painter: InkPainter(strokes, highlighter: true)),
+              CustomPaint(painter: InkPainter(strokes, highlighter: false)),
+            ],
+          );
+        },
+      ),
+    );
+  }
 }

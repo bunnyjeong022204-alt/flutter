@@ -22,7 +22,8 @@ def call(port, path, payload=None, raw=None):
 
 def start(port, env):
     e = {k: v for k, v in os.environ.items() if not k.startswith(("ANTHROPIC_", "OPENAI_", "NIGHTCALL_"))}
-    e.update({"NIGHTCALL_OLLAMA_URL": FAKE_OLLAMA}, **env, PORT=str(port))
+    # 모델 미리 올리기는 따로 점검한다. 다른 점검의 fake_seen 순서를 흐트러뜨리지 않게 끈다.
+    e.update({"NIGHTCALL_OLLAMA_URL": FAKE_OLLAMA, "NIGHTCALL_WARMUP": "0"}, **env, PORT=str(port))
     p = subprocess.Popen([sys.executable, "app.py"], cwd=ROOT, env=e, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(50):
         try:
@@ -298,6 +299,55 @@ try:
     st, j = call(18110, "/api/page", {"messages": ENDED}); check("page still works without Ollama", st == 200)
 finally:
     p.terminate()
+
+# 4) 답을 만들어지는 대로 보낸다(NDJSON). 앱을 열면 로컬 AI 모델을 뒤에서 미리 올린다.
+def stream_lines(port, payload):
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/api/chat", data=json.dumps(payload).encode(),
+                                 headers={"content-type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.status, r.headers.get("content-type", ""), [json.loads(l) for l in r if l.strip()]
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers.get("content-type", ""), [json.loads(e.read())]
+
+
+seen = len(fake_seen)
+# start() 가 서버를 기다리며 /api/health 를 부르므로, 미리 올리기는 그때 시작된다.
+p = start(18112, {"NIGHTCALL_WARMUP": "1"})
+try:
+    st, j = call(18112, "/api/health")
+    for _ in range(50):
+        if len(fake_seen) > seen:
+            break
+        time.sleep(0.1)
+    warm = fake_seen[seen] if len(fake_seen) > seen else {}
+    check("health warms the local model up once in the background",
+          st == 200 and warm.get("options", {}).get("num_predict") == 1 and warm.get("stream") is False
+          and warm["messages"][0]["content"] == _providers.SYSTEM_PROMPT)
+    call(18112, "/api/health"); time.sleep(0.3)
+    check("warm-up is not repeated right away", len(fake_seen) == seen + 1)
+    st, kind, lines = stream_lines(18112, {"session_id": "s-9", "messages": HIST, "stream": True})
+    last = lines[-1] if lines else {}
+    check("stream sends deltas then the final reply",
+          st == 200 and "ndjson" in kind and any("delta" in l for l in lines)
+          and last.get("session_id") == "s-9" and last.get("mode") == "local"
+          and last.get("reply") == "".join(l["delta"] for l in lines if "delta" in l).strip()
+          and fake_seen[-1]["stream"] is True)
+    st, kind, lines = stream_lines(18112, {"messages": [{"role": "user", "content": "죽고 싶어요"}], "stream": True})
+    check("streamed crisis reply still ends with 109", st == 200 and "109" in lines[-1].get("reply", ""))
+    st, kind, lines = stream_lines(18112, {"messages": [], "stream": True})
+    check("stream with bad input -> 400 json", st == 400 and "error" in lines[0])
+    st, j = call(18112, "/api/chat", {"messages": HIST})
+    check("without stream the reply comes at once as before", st == 200 and j["reply"])
+finally:
+    p.terminate()
+p = start(18113, {"NIGHTCALL_OLLAMA_URL": "http://127.0.0.1:9/api/chat", "NIGHTCALL_WARMUP": "1"})
+try:
+    st, kind, lines = stream_lines(18113, {"messages": HIST, "stream": True})
+    check("stream without Ollama -> 503 with a Korean notice", st == 503 and "Ollama" in lines[0]["error"])
+finally:
+    p.terminate()
+
 import os as _os
 _os.environ["NIGHTCALL_OLLAMA_URL"] = "http://example.com/api/chat"
 check("remote Ollama address is refused", _providers.ollama_url() == "http://localhost:11434/api/chat")

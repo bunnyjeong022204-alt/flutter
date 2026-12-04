@@ -118,6 +118,7 @@ class PictureSpread extends StatelessWidget {
     this.animate = false,
     this.onCompleted,
     this.label = '실뜨기 그림',
+    this.overlay,
   });
 
   /// 이보다 좁으면 글을 책 아래에 둔다.
@@ -135,6 +136,10 @@ class PictureSpread extends StatelessWidget {
   final VoidCallback? onCompleted;
   final String label;
 
+  /// 그림 위에 얹는 꾸밈(손글씨·형광펜). 그림 자체는 건드리지 않고 그 위에만 그린다.
+  /// 그림 칸과 같은 크기로 놓인다.
+  final Widget? overlay;
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
@@ -150,11 +155,13 @@ class PictureSpread extends StatelessWidget {
           label: label,
         );
         return Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
             OpenBook(
               child: Stack(
                 children: [
                   painting,
+                  if (overlay case final layer?) Positioned.fill(child: layer),
                   if (inside)
                     Positioned.fromRect(
                       rect: Rect.fromLTRB(

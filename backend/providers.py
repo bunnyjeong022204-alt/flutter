@@ -56,19 +56,47 @@ class Provider:
     def reply(self, messages, omitted=0, memories=None, today=None):
         """omitted: 통화가 길어 클라이언트가 처음 이야기와 최근 대화 사이에서 덜어낸 말의 수.
         memories: 앱이 브라우저의 기록에서 골라 보낸 관련 기록. today: 이 대화의 날짜(YYYY-MM-DD)."""
+        system, msgs, crisis = self._prepare(messages, omitted, memories, today)
+        return self._finish(self._reply(system, msgs), crisis)
+
+    def reply_stream(self, messages, omitted=0, memories=None, today=None):
+        """reply 와 같지만 답이 만들어지는 대로 조각을 낸다.
+
+        ("delta", 조각) 을 차례로 내고, 마지막에 ("reply", 다듬은 전체 답) 을 한 번 낸다.
+        조각은 미리 보여 주기용이고, 저장·읽어 주기는 마지막 답을 쓴다."""
+        system, msgs, crisis = self._prepare(messages, omitted, memories, today)
+        parts = []
+        for piece in self._reply_stream(system, msgs):
+            parts.append(piece)
+            yield "delta", piece
+        yield "reply", self._finish(_clean_reply("".join(parts)), crisis)
+
+    def _prepare(self, messages, omitted, memories, today):
         msgs = normalize(messages)
         crisis = bool(msgs) and is_crisis(msgs[-1]["content"])
         # 덜어낸 말의 절반쯤은 사용자 말이다.
         turns = sum(m["role"] == "user" for m in msgs) + omitted // 2
         guidance = "" if crisis else self._conversation_guidance(turns)
+        # 늘 같은 SYSTEM_PROMPT 를 맨 앞에 둬서, Ollama 가 앞부분 계산을 다시 쓰게 한다.
         system = (SYSTEM_PROMPT + (omitted_note(omitted) if omitted else "")
                   + memory_note(memories, today) + guidance)
-        text = self._reply(system + (CRISIS_NOTE if crisis else ""), msgs).strip()
+        return system + (CRISIS_NOTE if crisis else ""), msgs, crisis
+
+    @staticmethod
+    def _finish(text, crisis):
+        text = text.strip()
         if not text:
             raise ProviderError("빈 응답이 왔어요. 다시 시도해 주세요.")
         if crisis and "109" not in text:
             text = text + "\n\n" + CRISIS_FOOTER
         return text
+
+    def _reply_stream(self, system, messages):
+        """조각으로 나눠 만들 수 없는 제공자는 한 번에 낸다."""
+        yield self._reply(system, messages)
+
+    def warm_up(self):
+        """대화 전에 미리 준비할 것이 있으면 한다(기본은 없음)."""
 
     @staticmethod
     def _conversation_guidance(user_turns):
@@ -181,6 +209,8 @@ OLLAMA_DOWN = ("로컬 AI(Ollama)에 연결하지 못했어요. 이 컴퓨터에
 OLLAMA_NO_MODEL = (f"로컬 AI 모델({OLLAMA_MODEL})이 없어요. 터미널에서 "
                    f"ollama pull {OLLAMA_MODEL} 를 실행한 뒤 다시 보내 주세요.")
 OLLAMA_OFF = "로컬 AI(Ollama)가 꺼져 있어요. 이 컴퓨터에서 Ollama를 켠 뒤 이야기를 보내 주세요."
+# 대화가 잠시 끊겨도 모델을 내리지 않는다. 다시 올리는 데 CPU 에서 수십 초가 걸린다.
+KEEP_ALIVE = "30m"
 OLLAMA_SLOW = "로컬 AI의 답이 너무 오래 걸려요. 잠시 뒤에 다시 보내 주세요."
 
 
@@ -211,19 +241,20 @@ class OllamaProvider(MockProvider):
         self.model = model
         self.timeout = timeout
 
-    def _reply(self, system, messages):
-        body = json.dumps({
+    def _body(self, system, messages, stream, num_predict=300):
+        return json.dumps({
             "model": self.model,
             "messages": [{"role": "system", "content": system}, *messages],
-            "stream": False,
-            "keep_alive": "30m",
-            "options": {"temperature": 0.7, "num_predict": 300, "num_ctx": 4096},
+            "stream": stream,
+            "keep_alive": KEEP_ALIVE,
+            "options": {"temperature": 0.7, "num_predict": num_predict, "num_ctx": 4096},
         }).encode("utf-8")
+
+    def _open(self, body, timeout=None):
         req = urllib.request.Request(self.url, data=body, method="POST",
                                      headers={"content-type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as r:
-                data = json.loads(r.read().decode("utf-8"))
+            return urllib.request.urlopen(req, timeout=timeout or self.timeout)
         except urllib.error.HTTPError as e:
             detail = e.read().decode("utf-8", "replace")
             if e.code == 404 and "not found" in detail:
@@ -235,11 +266,42 @@ class OllamaProvider(MockProvider):
             if isinstance(getattr(e, "reason", None), (TimeoutError, socket.timeout)):
                 raise ProviderError(OLLAMA_SLOW, status=504) from None
             raise ProviderError(OLLAMA_DOWN, status=503) from None
-        message = data.get("message") if isinstance(data, dict) else None
-        content = message.get("content") if isinstance(message, dict) else None
-        if not isinstance(content, str):
+
+    def _reply(self, system, messages):
+        return _clean_reply("".join(self._reply_stream(system, messages)))
+
+    def _reply_stream(self, system, messages):
+        """Ollama 의 stream 응답(한 줄에 JSON 하나)을 읽어 답 조각을 낸다."""
+        got = False
+        with self._open(self._body(system, messages, stream=True)) as r:
+            try:
+                for line in r:
+                    if not line.strip():
+                        continue
+                    data = json.loads(line.decode("utf-8"))
+                    if isinstance(data, dict) and data.get("error"):
+                        raise ProviderError(OLLAMA_DOWN, status=503)
+                    message = data.get("message") if isinstance(data, dict) else None
+                    content = message.get("content") if isinstance(message, dict) else None
+                    if not isinstance(content, str):
+                        raise ProviderError(OLLAMA_DOWN, status=503)
+                    got = True
+                    if content:
+                        yield content
+            except (TimeoutError, socket.timeout):
+                raise ProviderError(OLLAMA_SLOW, status=504) from None
+            except (OSError, ValueError):
+                raise ProviderError(OLLAMA_DOWN, status=503) from None
+        if not got:
             raise ProviderError(OLLAMA_DOWN, status=503)
-        return _clean_reply(content)
+
+    def warm_up(self):
+        """모델을 미리 메모리에 올리고 늘 같은 SYSTEM_PROMPT 앞부분을 계산해 둔다.
+        CPU 에서 모델을 처음 올리는 데 수십 초가 걸려서, 앱을 열 때 미리 한다. 답은 버린다."""
+        body = self._body(SYSTEM_PROMPT, [{"role": "user", "content": "안녕"}],
+                          stream=False, num_predict=1)
+        with self._open(body):
+            pass
 
     def status(self):
         """첫 화면에서 미리 알려 줄 안내. 문제가 없으면 None."""

@@ -6,7 +6,7 @@ import '../../models/story.dart';
 import '../../services/ai_service.dart';
 import '../../services/library.dart';
 import '../../widgets/open_book.dart';
-import '../books/picture_book_screen.dart' show StyleSwitch;
+import '../books/diary_book_screen.dart' show StyleSwitch;
 import '../../widgets/paper_page.dart';
 import '../../widgets/picture_download_button.dart';
 import '../../widgets/stud_line.dart';
@@ -43,7 +43,7 @@ class StoryPreviewScreen extends StatefulWidget {
   static const samePictureHint =
       '이 날짜에는 이미 그림이 있어요. 날짜마다 그림은 한 장이라, 고른 그림만 남아요. '
       '‘그림 고르기’에서 새 그림을 볼 수 있어요.';
-  static const savedNotice = '저장했어요. 일지와 그림에 담겼어요.';
+  static const savedNotice = '저장했어요. 다이어리에 담겼어요.';
   static const appendedNotice = '기존 기록에 이어서 추가했어요.';
   static const appendTooLong = '이어 붙이면 본문이 너무 길어요. 이 페이지의 본문을 줄여 주세요.';
 

@@ -4,7 +4,10 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/typography.dart';
+import '../../app/look_scope.dart';
 import '../../models/chat_message.dart';
+import '../../models/look.dart';
+import '../stitch/figures.dart' as figures;
 import '../stitch/yarn.dart';
 
 /// 통화 화면의 바탕: 안개 낀 저녁 하늘, 필름 입자, 어두운 가장자리.
@@ -18,7 +21,9 @@ class FogBackground extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        const RepaintBoundary(child: CustomPaint(painter: _FogPainter())),
+        RepaintBoundary(
+          child: CustomPaint(painter: _FogPainter(LookScope.skyOf(context))),
+        ),
         child,
       ],
     );
@@ -26,7 +31,10 @@ class FogBackground extends StatelessWidget {
 }
 
 class _FogPainter extends CustomPainter {
-  const _FogPainter();
+  const _FogPainter(this.sky);
+
+  /// 설정에서 고른 하늘.
+  final ChatSky sky;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -34,16 +42,11 @@ class _FogPainter extends CustomPainter {
     canvas.drawRect(
       area,
       Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [
-            Color(0xFF6F7896),
-            Color(0xFF8C93AB),
-            Color(0xFFB3B6C1),
-            Color(0xFFC6C3C1),
-          ],
-          stops: [0, 0.35, 0.72, 1],
+          colors: sky.colors,
+          stops: const [0, 0.35, 0.72, 1],
         ).createShader(area),
     );
     // 아래에서 피어오르는 옅은 안개
@@ -102,7 +105,8 @@ class _FogPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _FogPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _FogPainter oldDelegate) =>
+      oldDelegate.sky != sky;
 }
 
 /// 언덕 위 바위 곁에 선 사람. 언덕과 바위는 털실로 그리고, 사람은 사용자가 준
@@ -165,8 +169,38 @@ class StandingFigure extends StatelessWidget {
     return recorder.endRecording();
   }();
 
+  /// 털실로 그린 캐릭터. 캐릭터 그림 자리에 발이 닿게, 같은 높이로 세운다. 한 번만 그린다.
+  static final _drawn = <Companion, ui.Picture>{};
+
+  static ui.Picture _companion(Companion companion) =>
+      _drawn.putIfAbsent(companion, () {
+        final y = Yarn(23);
+        final feet = Offset(character.center.dx, character.bottom);
+        switch (companion) {
+          case Companion.person:
+            // 사람 그림은 머리까지 약 205 높이다.
+            y.place(feet, character.height / 205, () {
+              figures.personFront(y, 3, expression: 'smile');
+            });
+          case Companion.rabbit:
+            y.place(feet, 0.78, () => figures.rabbit(y, 1));
+          case Companion.cat:
+            y.place(feet, 0.95, () => figures.cat(y, 0));
+          case Companion.girl:
+            break;
+        }
+        final recorder = ui.PictureRecorder();
+        final canvas = Canvas(recorder);
+        for (final stitch in y.stitches) {
+          stitch(canvas);
+        }
+        return recorder.endRecording();
+      });
+
   @override
   Widget build(BuildContext context) {
+    // 설정에서 고른 캐릭터. 기본은 사용자가 준 책 든 소녀 그림이다.
+    final companion = LookScope.companionOf(context);
     return ExcludeSemantics(
       child: AspectRatio(
         aspectRatio: design.aspectRatio,
@@ -178,17 +212,25 @@ class StandingFigure extends StatelessWidget {
                 Positioned.fill(
                   child: CustomPaint(painter: _FigurePainter(_picture)),
                 ),
-                Positioned(
-                  left: character.left * unit,
-                  top: character.top * unit,
-                  width: character.width * unit,
-                  height: character.height * unit,
-                  child: Image.asset(
-                    characterAsset,
-                    fit: BoxFit.contain,
-                    filterQuality: FilterQuality.medium,
+                if (companion == Companion.girl)
+                  Positioned(
+                    left: character.left * unit,
+                    top: character.top * unit,
+                    width: character.width * unit,
+                    height: character.height * unit,
+                    child: Image.asset(
+                      characterAsset,
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.medium,
+                    ),
+                  )
+                else
+                  Positioned.fill(
+                    child: CustomPaint(
+                      key: ValueKey(companion),
+                      painter: _FigurePainter(_companion(companion)),
+                    ),
                   ),
-                ),
               ],
             );
           },
@@ -213,7 +255,8 @@ class _FigurePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _FigurePainter oldDelegate) => false;
+  bool shouldRepaint(covariant _FigurePainter oldDelegate) =>
+      oldDelegate.picture != picture;
 }
 
 /// 대화가 머리 위로 피어올라 연기처럼 흩어진다.
@@ -229,7 +272,9 @@ class RisingWords extends StatefulWidget {
     Color(0xFFA6E6EE),
     Color(0xFFF5B3CF),
   ];
-  static const voiceColor = Color(0xA6E3E4E9);
+
+  /// AI 의 말. 회색 계열을 지키되 불투명하게 해서 밝은 하늘에서도 또렷하게 읽힌다.
+  static const voiceColor = Color(0xFFE9EAEE);
 
   @override
   State<RisingWords> createState() => _RisingWordsState();
@@ -271,6 +316,18 @@ class _RisingWordsState extends State<RisingWords>
   void didUpdateWidget(RisingWords oldWidget) {
     super.didUpdateWidget(oldWidget);
     final current = widget.messages;
+    // 만들어지는 중인 답은 같은 자리에서 글만 늘어난다(다시 떠오르지 않는다).
+    if (_shown.isNotEmpty && current.isNotEmpty) {
+      final (n, newest) = _shown.first;
+      final last = current.last;
+      if (newest.role == ChatRole.assistant &&
+          last.role == ChatRole.assistant &&
+          !identical(newest, last) &&
+          !current.any((m) => identical(m, newest)) &&
+          !_shown.any((s) => identical(s.$2, last))) {
+        _shown[0] = (n, last);
+      }
+    }
     // 보내지 못해 거둬진 말은 연기처럼 사라진다.
     for (var i = _shown.length - 1; i >= 0; i--) {
       final (n, message) = _shown[i];
@@ -354,7 +411,10 @@ class _RisingWordsState extends State<RisingWords>
             ),
           ),
         ),
-        if (widget.waiting)
+        // 답이 보이기 시작하면 숨 고르는 표시는 거둔다.
+        if (widget.waiting &&
+            (widget.messages.isEmpty ||
+                widget.messages.last.role == ChatRole.user))
           const Positioned(
             left: 0,
             right: 0,
@@ -392,21 +452,28 @@ class RisingLine extends StatelessWidget {
       textAlign: TextAlign.center,
       style: TextStyle(
         fontFamily: NCFonts.chat,
-        fontSize: mine ? 20 : 16,
+        fontSize: mine ? 20 : 17,
         height: 1.45,
         fontWeight: mine ? FontWeight.w700 : FontWeight.w400,
         color: color,
-        shadows: [
-          Shadow(
-            color: color.withValues(alpha: mine ? 0.55 : 0.3),
-            blurRadius: 14,
-          ),
-          const Shadow(
-            color: Color(0x33201828),
-            blurRadius: 3,
-            offset: Offset(0, 1),
-          ),
-        ],
+        // 사용자의 말은 제 빛으로 번지고, AI 의 말은 어두운 그늘을 둘러 배경과 떨어져 보이게 한다.
+        shadows: mine
+            ? [
+                Shadow(color: color.withValues(alpha: 0.55), blurRadius: 14),
+                const Shadow(
+                  color: Color(0x33201828),
+                  blurRadius: 3,
+                  offset: Offset(0, 1),
+                ),
+              ]
+            : const [
+                Shadow(color: Color(0x8C1E1A26), blurRadius: 10),
+                Shadow(
+                  color: Color(0x991E1A26),
+                  blurRadius: 2,
+                  offset: Offset(0, 1),
+                ),
+              ],
       ),
     );
     // 말마다 실을 따라 좌우로 엇갈린다.

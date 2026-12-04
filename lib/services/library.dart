@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/look.dart';
 import '../models/story.dart';
 import '../models/volume.dart';
 
@@ -71,10 +72,10 @@ class Library extends ChangeNotifier {
   static const _soundKey = 'app.sound.v1';
   static const _photoPrefix = 'journal.photo.v1.';
   static const _gardenKey = 'garden.volume.v1';
+  static const _lookKey = 'app.look.v1';
 
-  /// 다이어리 안 두 보기의 기본 이름.
-  static const defaultJournalLabel = '일지';
-  static const defaultPictureLabel = '그림';
+  /// 다이어리 책의 기본 이름(2026-12-04 사용자 요청: 일지·그림을 한 권의 다이어리로 합쳤다).
+  static const defaultDiaryLabel = '다이어리';
   static const maxDrafts = 10;
 
   final KeyValueStore _store;
@@ -91,11 +92,9 @@ class Library extends ChangeNotifier {
   /// 기기의 지금 시각. 권의 완성은 이 시각의 현지 날짜로 정한다.
   final DateTime Function() now;
 
-  /// 설정에서 바꾼 일지 보기의 이름. 내부 식별자는 바뀌지 않는다.
-  String get journalLabel => _label('journal', defaultJournalLabel);
-
-  /// 설정에서 바꾼 그림 보기의 이름.
-  String get pictureLabel => _label('picture', defaultPictureLabel);
+  /// 설정에서 바꾼 다이어리의 이름. 내부 식별자는 바뀌지 않는다.
+  /// 예전에 정한 일지·그림 이름은 저장소에 그대로 남겨 두지만 더는 보이지 않는다.
+  String get diaryLabel => _label('diary', defaultDiaryLabel);
 
   /// 일지에 사용자의 원문만 보여 줄지(기본), AI 정리글을 보여 줄지. 보기 설정일 뿐 글은 그대로다.
   bool get journalShowsOriginal => _settings['journalSource'] != 'ai';
@@ -103,6 +102,37 @@ class Library extends ChangeNotifier {
   String _label(String key, String fallback) {
     final value = _settings[key];
     return value is String && value.trim().isNotEmpty ? value.trim() : fallback;
+  }
+
+  /// 설정에서 고른 다이어리 커버, 대화창 배경, 캐릭터. 고른 적이 없으면 처음 모습이다.
+  BookKind get diaryCover => BookKind.fromKey(_look['cover']);
+  ChatSky get chatSky => ChatSky.fromKey(_look['sky']);
+  Companion get companion => Companion.fromKey(_look['companion']);
+
+  Map<String, Object?> get _look {
+    try {
+      final raw = _store.read(_lookKey);
+      if (raw == null || raw.isEmpty) return const {};
+      return (jsonDecode(raw) as Map).cast<String, Object?>();
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  /// 고른 겉모습을 바로 이 브라우저에 저장한다. 기록은 건드리지 않는다.
+  Future<bool> setLook({
+    BookKind? cover,
+    ChatSky? sky,
+    Companion? companion,
+  }) async {
+    final next = {
+      'cover': (cover ?? diaryCover).key,
+      'sky': (sky ?? chatSky).key,
+      'companion': (companion ?? this.companion).key,
+    };
+    final ok = await _store.write(_lookKey, jsonEncode(next));
+    if (ok) notifyListeners();
+    return ok;
   }
 
   /// 효과음을 켜 두었는지. 고른 적이 없으면 켜져 있다(사용자 결정, 2026-12-03).
@@ -114,13 +144,12 @@ class Library extends ChangeNotifier {
 
   /// 다이어리 설정을 저장한다. 이름을 비우면 기본 이름으로 돌아간다.
   Future<bool> saveSettings({
-    required String journalLabel,
-    required String pictureLabel,
+    required String diaryLabel,
     required bool journalShowsOriginal,
   }) async {
     final next = {
-      'journal': journalLabel.trim(),
-      'picture': pictureLabel.trim(),
+      ..._settings,
+      'diary': diaryLabel.trim(),
       'journalSource': journalShowsOriginal ? 'original' : 'ai',
     };
     final ok = await _store.write(_settingsKey, jsonEncode(next));

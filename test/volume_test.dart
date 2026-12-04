@@ -236,6 +236,72 @@ void main() {
             .selected,
         isTrue,
       );
+      // 시작일·지금 기준·예상 완성일과, 바꾼 기준으로 다음 권이 언제 완성될지 함께 보인다.
+      expect(find.text(DiarySettingsScreen.volumeCardTitle), findsOneWidget);
+      expect(find.text('2026년 12월 1일 (1권)'), findsOneWidget);
+      expect(find.text('2026년 12월 31일 (2026년 12월 30일까지 기록)'), findsOneWidget);
+      expect(
+        find.text('2권을 2026년 12월 31일에 시작하면 2027년 12월 31일에 완성돼요.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('시작일이 없으면 설정 카드에서도 시작일을 고를 수 있다', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(home: DiarySettingsScreen(library: library)),
+      );
+      expect(find.text(DiarySettingsScreen.noVolumeNote), findsOneWidget);
+
+      await tester.ensureVisible(find.text(DiarySettingsScreen.pickStartLabel));
+      await tester.tap(find.text(DiarySettingsScreen.pickStartLabel));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      expect(library.volume!.start, DateTime(2026, 12, 4));
+      expect(library.volume!.period, VolumePeriod.days30);
+      expect(find.text('2026년 12월 4일 (1권)'), findsOneWidget);
+    });
+
+    testWidgets('오프닝의 안내는 철문 바로 아래의 글이고 눌러도 열리지 않는다', (tester) async {
+      var entered = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: GateScreen(
+              sound: SoundController(FakeSound()),
+              library: library,
+              onEntered: () => entered++,
+              onOpenBooks: () {},
+              onOpenSettings: () {},
+            ),
+          ),
+        ),
+      );
+      final invite = find.text(GateScreen.inviteLabel);
+      expect(invite, findsOneWidget);
+      // 단추나 링크가 아니다.
+      expect(
+        find.ancestor(
+          of: invite,
+          matching: find.byWidgetPredicate(
+            (w) => w is ButtonStyleButton || w is InkWell,
+          ),
+        ),
+        findsNothing,
+      );
+      // 철문 바로 아래에 있고, 기존보다 크게 쓴다.
+      final gateBottom = tester.getRect(find.byType(GardenGate)).bottom;
+      final text = tester.getRect(invite);
+      expect(text.top, greaterThan(gateBottom));
+      expect(text.top - gateBottom, lessThan(30));
+      expect(tester.widget<Text>(invite).style!.fontSize, greaterThan(16));
+
+      await tester.tap(invite, warnIfMissed: false);
+      await tester.pump();
+      await tester.pump(GateScreen.enterDuration);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(entered, 0);
     });
   });
 }

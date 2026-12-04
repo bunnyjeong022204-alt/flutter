@@ -2,13 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'colors.dart';
 
-/// 글꼴은 두 가지만 쓴다.
+/// 앱 전체가 에이투지체(A2Z) 하나만 쓴다(2026-12-04 사용자 요청). ThemeData 기본 글꼴이다.
 abstract final class NCFonts {
-  /// 에이투지체. 대화창의 모든 글자와 다이어리의 일지·그림·사진·꾸미기 화면([A2zScope])에 쓴다.
   static const chat = 'A2Z';
-
-  /// 느좋체. 그 밖의 화면(오늘의 페이지, 다이어리 목록, 설정 등)에 쓴다. ThemeData 기본 글꼴이다.
-  static const ui = 'Neujot';
 }
 
 /// 통화 화면의 글자 모양.

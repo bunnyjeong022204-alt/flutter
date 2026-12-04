@@ -13,6 +13,23 @@ import '../call/call_screen.dart';
 import 'gate_blooms.dart';
 import 'garden_gate.dart';
 
+/// 첫 권의 시작일을 사용자에게 묻는다(오늘 이후는 고를 수 없다). 정원문과 설정이 함께 쓴다.
+/// 고르지 않으면 아무것도 정하지 않는다.
+Future<void> pickFirstVolumeStart(BuildContext context, Library library) async {
+  final today = dateOnly(library.now());
+  final records = library.records;
+  final earliest = records.isEmpty ? today : dateOnly(records.first.date);
+  final picked = await showDatePicker(
+    context: context,
+    initialDate: earliest.isAfter(today) ? today : earliest,
+    firstDate: DateTime(1900),
+    lastDate: today,
+    helpText: GateScreen.startDateHelp,
+  );
+  if (picked == null) return;
+  await library.startFirstVolume(picked);
+}
+
 /// 첫 화면: 안개 속의 닫힌 정원 대문. 누르면 두 문짝이 열리며 정원 안으로 들어간다.
 class GateScreen extends StatefulWidget {
   const GateScreen({
@@ -27,6 +44,9 @@ class GateScreen extends StatefulWidget {
   static const gateLabel = '대문을 열고 정원으로 들어가기';
   static const booksLabel = '다이어리';
   static const settingsLabel = '설정';
+
+  /// 철문 바로 아래의 안내 문구. 글자일 뿐 누르는 곳이 아니다(대문을 누르면 열린다).
+  static const inviteLabel = '오늘 하루를 말하거나 적어주세요';
 
   /// 첫 권의 시작일을 아직 고르지 않았을 때. 임의로 정하지 않고 사용자에게 묻는다.
   static const startDateLabel = '다이어리 시작일 정하기';
@@ -124,20 +144,7 @@ class _GateScreenState extends State<GateScreen> with TickerProviderStateMixin {
     );
   }
 
-  Future<void> _pickStart() async {
-    final today = dateOnly(widget.library.now());
-    final records = widget.library.records;
-    final earliest = records.isEmpty ? today : dateOnly(records.first.date);
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: earliest.isAfter(today) ? today : earliest,
-      firstDate: DateTime(1900),
-      lastDate: today,
-      helpText: GateScreen.startDateHelp,
-    );
-    if (picked == null || !mounted) return;
-    await widget.library.startFirstVolume(picked);
-  }
+  Future<void> _pickStart() => pickFirstVolumeStart(context, widget.library);
 
   Future<void> _startNext() async {
     final done = widget.library.volume;
@@ -244,11 +251,7 @@ class _GateScreenState extends State<GateScreen> with TickerProviderStateMixin {
             ),
             child: LayoutBuilder(
               builder: (context, box) {
-                final width = math.min(box.maxWidth * 0.86, 380.0);
-                final height = math.min(
-                  width / GardenGate.design.aspectRatio,
-                  box.maxHeight * 0.66,
-                );
+                final height = _gateHeight(box.biggest);
                 return Center(
                   child: SizedBox(
                     width: height * GardenGate.design.aspectRatio,
@@ -264,7 +267,60 @@ class _GateScreenState extends State<GateScreen> with TickerProviderStateMixin {
     );
   }
 
+  /// 화면 크기에 맞춘 철문의 높이. 안내 문구를 철문 바로 아래에 두는 데도 쓴다.
+  /// 철문 아래에 안내 문구와 아래 단추들이 들어갈 자리를 남긴다.
+  static double _gateHeight(Size box) {
+    final width = math.min(box.width * 0.86, 380.0);
+    return math.max(
+      math.min(
+        math.min(width / GardenGate.design.aspectRatio, box.height * 0.66),
+        box.height - 300,
+      ),
+      box.height * 0.4,
+    );
+  }
+
   List<Widget> _buildChrome() => [
+    // 철문 바로 아래의 안내 문구(2026-12-04 사용자 요청). 단추처럼 보이거나 눌리지 않는다.
+    // 글자 위를 눌러도 대문이 열리지 않게 손길을 여기서 멈춘다.
+    Positioned.fill(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final gateHeight = _gateHeight(box.biggest);
+          final top = math.min(
+            box.maxHeight / 2 + gateHeight / 2 + 14,
+            box.maxHeight - 132,
+          );
+          return Stack(
+            children: [
+              Positioned(
+                left: 24,
+                right: 24,
+                top: top,
+                child: AbsorbPointer(
+                  child: Text(
+                    GateScreen.inviteLabel,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 22,
+                      height: 1.35,
+                      color: const Color(0xFF4E3C47),
+                      shadows: [
+                        for (final blur in const [3.0, 10.0])
+                          Shadow(
+                            color: const Color(0xE6FFFBF8),
+                            blurRadius: blur,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
     Positioned(
       left: 19,
       bottom: 20,

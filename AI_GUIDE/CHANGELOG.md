@@ -539,3 +539,145 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
   - Browser (:8000): plain gate with ‘다이어리 시작일 정하기’. A temporary volume key showed the two existing record dates growing at the post bases. The temporary key was removed, so the user still picks the real start date.
   - Offline render of 15일, 30일 and 1년 volumes (partly and fully recorded) checked by eye.
 - Not committed or pushed.
+
+## 2026-12-04 15:04 KST — 설정 카드, 오프닝 안내, A2Z 통일, 답장 스트리밍, 다이어리 세로 배치
+
+- Request: five changes in one batch.
+  1. Start date and 한 권 완성 기준 in one settings card.
+  2. An 오프닝 invitation that opens 대화창.
+  3. One font (A2Z) for the whole app, with Neujot removed, and clearer grey AI text.
+  4. Faster local AI replies without paid APIs.
+  5. A diary line and stacked diary items.
+- Chat pipeline found: Flutter → `POST /api/chat` → `OllamaProvider` → local Ollama `gemma3:4b` on CPU only (size_vram 0). Settings: `stream: false`, `num_ctx` 4096, up to 300 tokens, `keep_alive` 30m. The system prompt is 2,071 characters (1,151 tokens).
+- Causes of slowness:
+  - After 30 idle minutes the model unloads. The next reply then waits about a minute for the model to load.
+  - The full answer was awaited before anything showed.
+  - Measured warm: prompt evaluation 2.2 s (0.16 s with prefix cache), generation about 10 tokens/s, 5.5–8 s per reply.
+  - No duplicate chat requests were found.
+- Files:
+  - backend/providers.py:
+    - `reply_stream` (delta events, then the cleaned final reply). `_prepare` and `_finish` are shared with `reply`.
+    - Ollama is read with `stream: true`.
+    - `warm_up()` loads the model and computes the fixed SYSTEM_PROMPT prefix with `num_predict` 1.
+    - `KEEP_ALIVE` constant.
+  - backend/app.py:
+    - `/api/chat` with `"stream": true` returns NDJSON (`{"delta"}` lines, then `{"reply","mode","session_id"}`, or `{"error"}`). Errors before the first piece keep the old JSON status codes.
+    - Warm-up runs at server start (lifespan) and on `/api/health`, at most once per 10 minutes. `NIGHTCALL_WARMUP=0` turns it off.
+  - backend/tests/smoke_test.py: warm-up is off by default. New checks: warm-up once, streaming order, crisis 109, bad input 400, no-stream path, stream without Ollama 503.
+  - lib/services/ai_service.dart: `sendMessage(..., onPartial)` streams through `http.Client.send`. http 1.6's BrowserClient streams over fetch. `previewText` strips `**`.
+  - lib/features/call/call_controller.dart: the in-progress reply is shown in place, left out of `snapshot()` (not kept or saved), and replaced by the final reply or removed on error.
+  - lib/features/call/rising_words.dart:
+    - Streaming updates replace the newest line in place.
+    - The breathing dots hide once text appears.
+    - AI text is opaque grey #E9EAEE, 17 px, with a dark halo instead of a light glow.
+  - lib/app/call_flow.dart: pings `/api/health` when the 오프닝 opens (warm-up). The notice font is A2Z.
+  - Fonts:
+    - lib/app/theme/typography.dart (`NCFonts.ui` removed), lib/app/app.dart (theme font A2Z), lib/widgets/paper_page.dart (comment).
+    - pubspec.yaml: Neujot family removed. Deleted assets/fonts/neujot_regular.ttf and assets/fonts/neujot_bold.ttf.
+  - lib/features/garden/gate_screen.dart: ‘오늘 하루를 말하거나 적어주세요’ button above the gate (opens the gate into 대화창). Shared `pickFirstVolumeStart`.
+  - lib/features/books/diary_settings_screen.dart: ‘다이어리 시작일과 완성 기준’ card.
+    - Shows the start date (volume number), the current period, the expected completion date (and the last recordable day), and the six-option chips for the next volume.
+    - Shows the next volume's completion if it starts on this one's completion day, and the archived volumes.
+    - Has a ‘시작일 정하기’ button when there is no volume.
+  - lib/features/books/my_books_screen.dart and book_cover.dart: ‘나의 챕터를 완성해요’. Books are stacked (max width 300, `coverHeight` 160).
+  - Tests:
+    - New test/streaming_reply_test.dart (4 tests).
+    - test/volume_test.dart: card details, picking a start date in settings, gate invitation.
+    - test/books_test.dart: stacked layout.
+    - test/support/fakes.dart: `onPartial`.
+  - Docs: FEATURE_CATALOG, PRD §5.7, PROJECT_RULES, DESIGN_SYSTEM, design_tokens.json, README, HANDOFF (font line).
+- Checks:
+  - `flutter analyze` clean.
+  - `flutter test` 152 passed.
+  - Backend smoke 85 passed (3 runs, after fixing a warm-up timing race in the test).
+  - `flutter build web` OK.
+  - Browser (:8000, real Ollama):
+    - The invitation opened 대화창. Diary stacked at 764 and 320 px wide with no overflow. Settings card shown.
+    - AI text readable.
+    - After unloading the model, the server start warmed it in about 15 s.
+    - First reply: first text 16.4 s, full 22 s. Next reply: first text 5.2 s, full 12.2 s.
+    - Direct stream call: first piece 2.4 s, full 7.7 s.
+  - The browser marks finished stream requests as ERR_ABORTED: the client stops reading after the final line. The reply was shown correctly.
+- Remaining limits:
+  - The speed depends on this PC's CPU (no GPU use).
+  - Ollama handles one request at a time.
+  - The browser pane still has test data from earlier checks: volume 2 plus a fake archived volume 1, and a test chat draft.
+- Not committed or pushed.
+
+## 2026-12-04 15:40 KST — 오프닝 문구 위치, 다이어리 한 권(글+그림), 그림 위 꾸미기
+
+- Request (user): put “오늘 하루를 말하거나 적어주세요” directly under the iron gate, larger, not looking or acting like a button. Merge 일지 and 그림 into one date page with text and picture together; keep per-date records and the edit flow; let the journal decoration tools work on the picture, saved separately without touching the picture and kept when reopened; never lose existing photos or decorations. Call it 다이어리 (not 일지/그림) and keep its name editable in 설정.
+- Files:
+  - lib/features/garden/gate_screen.dart: the invitation is plain 22 px text right under the gate (`AbsorbPointer`, so tapping it does nothing and does not open the gate). Shared `_gateHeight` leaves room under the gate for the text and the bottom buttons on short screens.
+  - lib/models/story.dart: `DailyRecord.pictureDecor` (JournalLayout, strokes only), saved as `pictureDecor` only when not empty. Old records load unchanged.
+  - lib/features/books/diary_book_screen.dart: one date page = JournalSheet (text, photo, ink) + PictureSpread with an ink overlay, style switch, picture download (original picture only), and 글 수정 · 사진·꾸미기 · 그림 다시 만들기 · 페이지 삭제. `StyleSwitch` moved here.
+  - lib/features/books/picture_book_screen.dart: removed (its features moved to the date page). The per-page ‘글 보기’ switch is gone; its saved values are left in storage.
+  - lib/features/books/journal_editor_screen.dart: ‘글 쪽’ / ‘그림’ target. On the picture: pen, highlighter, eraser, undo; the photo tool is only on the text sheet (one photo per date). Saves `journal` and `pictureDecor` together.
+  - lib/features/books/journal_sheet.dart: `InkPainter` made public; new `InkLayer`.
+  - lib/widgets/open_book.dart: `PictureSpread.overlay` drawn over the picture.
+  - lib/services/library.dart: `diaryLabel` (key `diary`, default ‘다이어리’) replaces journal/picture labels. `saveSettings` keeps the other stored settings, so old 일지/그림 names stay in storage.
+  - lib/features/books/diary_settings_screen.dart: one ‘다이어리 이름’ field; ‘다이어리에 보여 줄 글’.
+  - lib/features/books/book_cover.dart, my_books_screen.dart: one book (brown leather cover) named by `diaryLabel`.
+  - lib/features/books/page_actions.dart, lib/features/preview/story_preview_screen.dart: notices say 다이어리.
+  - Tests: books_test, journal_test (picture decorations saved apart and kept, eraser/undo on the picture, single name field, old names kept), volume_test (invitation is plain text under the gate), app_flow_test.
+  - Docs: AI_GUIDE/PROJECT_RULES.md, AI_GUIDE/PRODUCT_TERMS.md (다이어리, 글 쪽, 그림), docs/FEATURE_CATALOG.md.
+- Checks:
+  - `flutter analyze` clean.
+  - `flutter test` 156 passed.
+  - `flutter build web --base-href /app/` OK.
+  - Browser (:8000, 430×900):
+    - The text sits under the gate.
+    - The diary shows one book. The existing 12/4 page shows text, its saved highlighter and the picture together.
+    - In 사진·꾸미기 → 그림, a pen line drew over the picture.
+    - Discarded without saving. The stored record was unchanged (no `pictureDecor`, journal kept).
+- Not committed or pushed.
+
+## 2026-12-04 16:57 KST — 그림 위·글 아래 한 쪽, 그림 크게 보기, 사진 스티커, 모양 바꾸기
+
+- Request (user, with a reference image):
+  - Call the screen ‘꾸미기’.
+  - Show “그림은 하루에 한 장만 저장할 수 있어요” and keep one picture per date.
+  - Each date page has the date, the picture (large, on top) and the journal below.
+  - Tap the picture to enlarge it; closing or going back returns to the page.
+  - In 꾸미기, put the photo on the picture as a sticker. Keep one photo per day; the photo does not count as a picture.
+  - Let users change the diary cover, the 대화창 background and the character, saved in this browser.
+- Files:
+  - lib/features/books/diary_book_screen.dart:
+    - New `DiaryPage`: one paper with the date, the picture with `PictureDecorLayer` (tap opens `showPictureZoom`), the note, then `JournalSheet(framed: false, showDate: false)`.
+    - New `PictureZoomScreen` (InteractiveViewer, ‘닫기’, tap outside or back closes).
+  - lib/features/books/journal_sheet.dart:
+    - `framed`/`showDate` options. Line and photo coordinates are unchanged, so saved ink and photos stay aligned.
+    - Shared `paperDecoration`, `dateStyle`, `PhotoSticker`, `PictureDecorLayer`.
+  - lib/features/books/journal_editor_screen.dart:
+    - Title ‘꾸미기’.
+    - The photo tool also works on the picture: add, move, resize and rotate, kept inside the picture.
+    - With one photo per date, ‘그림 위로 옮기기’ / ‘글 쪽으로 옮기기’ moves it between the two; removing it clears both.
+  - lib/widgets/open_book.dart: `PictureSpread` column takes only its height (needed to center the enlarged picture).
+  - lib/models/look.dart (new):
+    - `BookKind` moved here and re-exported from book_cover.dart. Covers: `diary` (갈색 가죽, key `leather`) and `heartLock`.
+    - `ChatSky`: evening (default), dawn, night.
+    - `Companion`: girl (default), person, rabbit, cat.
+  - lib/services/library.dart: `diaryCover`, `chatSky`, `companion` and `setLook`, stored in `app.look.v1`. Unknown values fall back to the defaults. Not cleared by 모든 기록 삭제.
+  - lib/app/look_scope.dart (new) and lib/app/app.dart: `LookScope` passes the chosen look down the screens.
+  - lib/features/call/rising_words.dart:
+    - `FogBackground` paints the chosen sky.
+    - `StandingFigure` shows the girl image, or a yarn figure (`personFront`, `rabbit`, `cat`) cached per choice.
+  - lib/features/books/diary_settings_screen.dart: ‘모양 바꾸기’ card with chips. Choices save at once.
+  - lib/features/books/my_books_screen.dart: shows the chosen cover.
+  - Tests:
+    - books_test: page order, zoom open/close/back, cover choice.
+    - journal_test: photo sticker on the picture, moving the photo, one photo kept.
+    - New look_test: defaults, persistence, bad values, survives delete-all, character and sky switch.
+  - Docs: PROJECT_RULES, PRODUCT_TERMS (꾸미기, 모양 바꾸기), FEATURE_CATALOG, DESIGN_SYSTEM.
+- Choices made without asking (the user may change them):
+  - The look options use only existing assets and yarn drawing code. No downloads or generated images.
+  - The three sky colour sets and the yarn characters were picked by the AI.
+- Checks:
+  - `flutter analyze` clean. `flutter test` 165 passed. `flutter build web` OK.
+  - Browser (:8000, 430×900):
+    - The 12/3 page shows the date, the picture, the note and the text, as in the reference.
+    - The picture enlarged centered, and ‘닫기’ returned to the same page.
+    - The settings card was shown. 깊은 밤 + 털실 토끼 applied in 대화창 and the text stayed readable.
+    - Then set back to 안개 낀 저녁 + 책 든 소녀 (the `app.look.v1` key now exists with the default values).
+  - No records were edited and no messages were sent.
+- Not committed or pushed.

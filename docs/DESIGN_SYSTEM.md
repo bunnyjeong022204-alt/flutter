@@ -108,20 +108,19 @@
 | 대화창(모든 글자) | **A2Z(에이투지체)** | `NCFonts.chat`, `NCText.*` |
 | **일지** 화면(일지 종이 포함) | **A2Z** | `A2zScope` (diary_book_screen) |
 | **그림** 화면 | **A2Z** | `A2zScope` (picture_book_screen) |
-| 사진·꾸미기 화면 | **A2Z** | `A2zScope` (journal_editor_screen) |
-| 그 밖의 앱 화면(오프닝 이후 미리보기, 다이어리, 설정 등) | 느좋체(Neujot) | `ThemeData.fontFamily = NCFonts.ui` |
+| 꾸미기 화면 | **A2Z** | `A2zScope` (journal_editor_screen) |
+| 그 밖의 앱 화면(오프닝, 오늘의 페이지, 다이어리, 설정 등) | **A2Z** (2026-12-04 사용자 요청으로 통일, 느좋체 제거) | `ThemeData.fontFamily = NCFonts.chat` |
 | 포트폴리오 페이지 | 제목·강조 A2Z, **본문·캡션 Pretendard** | 사용자 결정(2026-12-03) |
 | 슬라이드 | 제목 A2Z Bold, **본문 Pretendard** | 같은 기준 |
 
 ### 3.2 대체 글꼴(순서대로)
 
 - A2Z → `Pretendard` → `Apple SD Gothic Neo` → `Noto Sans KR` → `Malgun Gothic` → `sans-serif`
-- Neujot → A2Z → 위와 같은 순서
 - 숫자 표 맞춤이 필요하면 `tabular-nums`(Flutter는 `FontFeature.tabularFigures()`)를 쓴다.
 
 ### 3.3 라이선스
 
-- **A2Z(에이투지체)·느좋체(Neujot):** 사용자 확인으로는 **상업적 이용이 가능한 무료 글꼴**이다(2026-12-03). 다만 라이선스 원문은 사용자도 갖고 있지 않고 저장소에도 없다. ⚠ 웹폰트 재배포나 글꼴 파일 동봉처럼 ‘파일을 다시 나눠 주는’ 경우의 조건은 원문으로 한 번 더 확인하는 것을 권한다. 원문을 구하면 `assets/fonts/`에 함께 둔다.
+- **A2Z(에이투지체):** 사용자 확인으로는 **상업적 이용이 가능한 무료 글꼴**이다(2026-12-03). 다만 라이선스 원문은 사용자도 갖고 있지 않고 저장소에도 없다. ⚠ 웹폰트 재배포나 글꼴 파일 동봉처럼 ‘파일을 다시 나눠 주는’ 경우의 조건은 원문으로 한 번 더 확인하는 것을 권한다. 원문을 구하면 `assets/fonts/`에 함께 둔다.
 - **Pretendard:** SIL Open Font License 1.1로 배포되는 무료 글꼴이다(상업적 이용·재배포 가능, 글꼴 단독 판매 금지). 앱에는 아직 포함하지 않았다.
 
 ### 3.4 글자 위계(앱 기준, 단위 px = Flutter 논리 픽셀)
@@ -268,7 +267,7 @@
 | | 앱 | 포트폴리오 페이지 | 슬라이드 |
 |---|---|---|---|
 | 바탕 | 대화·다이어리 mint, 바깥 backdrop | backdrop 위 cream 구역 | backdrop 또는 cream 단색 |
-| 글꼴 | 대화창·일지·그림·사진꾸미기 A2Z, 나머지 Neujot | 제목 A2Z, 본문 Pretendard | 제목 A2Z, 본문 Pretendard |
+| 글꼴 | 앱 전체 A2Z | 제목 A2Z, 본문 Pretendard | 제목 A2Z, 본문 Pretendard |
 | 최소 글자 | 12 | 14 | 18pt(본문 24pt 이상 권장) |
 | 제목 크기 | 21 | 32–48 | 36–54pt |
 | 대표 이미지 | 화면마다 다름 | 다이어리 표지, 일지 종이, 자수 그림. **대문 금지** | 같음. 한 장에 이미지 1개 원칙 |
@@ -291,5 +290,5 @@
 ## 10. 열린 질문(사용자 결정 필요)
 
 - (해결) 위험 색 분리, 기본 UI 색 맞춤, 포트폴리오·슬라이드 본문 Pretendard — 0.2에 반영.
-1. A2Z·느좋체 라이선스 원문 확보(사용자 확인: 상업적 이용 가능한 무료 글꼴).
+1. A2Z 라이선스 원문 확보(사용자 확인: 상업적 이용 가능한 무료 글꼴).
 2. 앱 안에도 Pretendard를 쓸지(지금은 쓰지 않음).

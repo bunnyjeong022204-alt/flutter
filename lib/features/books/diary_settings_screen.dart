@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../models/look.dart';
 import '../../models/volume.dart';
 import '../../services/library.dart';
 import '../../services/sound_service.dart';
 import '../../widgets/paper_page.dart';
+import '../garden/gate_screen.dart' show pickFirstVolumeStart;
 
-/// 다이어리 안의 설정: 일지·그림의 표시 이름과, 일지에 보여 줄 글.
+/// 다이어리 안의 설정: 다이어리의 이름과, 다이어리에 보여 줄 글.
 /// 보기 설정만 바꾸고 기록의 글(원문·AI 정리글)은 건드리지 않는다.
 class DiarySettingsScreen extends StatefulWidget {
   const DiarySettingsScreen({
@@ -18,22 +20,35 @@ class DiarySettingsScreen extends StatefulWidget {
   static const title = '설정';
   static const saveLabel = '설정 저장';
   static const restoreLabel = '기본 이름으로';
+  static const nameTitle = '다이어리 이름';
+  static const lookTitle = '모양 바꾸기';
+  static const lookNote = '고르면 바로 바뀌고 이 브라우저에 저장돼요. 기록은 그대로예요.';
+  static const coverLabel = '다이어리 커버';
+  static const skyLabel = '대화창 배경';
+  static const companionLabel = '캐릭터';
   static const originalLabel = '내 원문만';
   static const aiLabel = 'AI 정리글 (음성 메모 시 편해요)';
   static const savedNotice = '설정을 저장했어요.';
   static const soundLabel = '효과음';
   static const soundNote = '대문이 열릴 때와 페이지를 만들 때 나는 소리예요. 바로 적용되고 이 브라우저에 저장돼요.';
   static const maxLabelLength = 12;
+  static const volumeCardTitle = '다이어리 시작일과 완성 기준';
+  static const startDateLabel = '다이어리 시작일';
+  static const pickStartLabel = '시작일 정하기';
   static const periodLabel = '한 권 완성 기준';
   static const periodNote = '고른 기준은 다음 권부터 적용돼요. 지금 권의 시작일과 완성일은 바뀌지 않아요.';
-  static const noVolumeNote =
-      '정원문에서 다이어리 시작일을 정하면 첫 권(30일)이 시작돼요. 고른 기준은 2권부터 적용돼요.';
+  static const noVolumeNote = '시작일을 정하면 첫 권(30일 기준)이 시작돼요. 고른 기준은 2권부터 적용돼요.';
 
   static String day(DateTime at) => '${at.year}년 ${at.month}월 ${at.day}일';
 
-  static String volumeSummary(DiaryVolume volume) =>
-      '지금 다이어리: ${volume.number}권 · ${volume.period.label} 기준\n'
-      '${day(volume.start)} 시작 · ${day(volume.end)} 완성';
+  /// 완성되는 날의 전날(이 권의 마지막 날).
+  static DateTime lastDay(DiaryVolume volume) =>
+      DateTime(volume.end.year, volume.end.month, volume.end.day - 1);
+
+  /// 지금 권이 끝나는 날 바로 다음 권을 시작한다고 할 때의 예상 완성일.
+  static String nextVolumeHint(DiaryVolume volume, VolumePeriod next) =>
+      '${volume.number + 1}권을 ${day(volume.end)}에 시작하면 '
+      '${day(next.endFrom(volume.end))}에 완성돼요.';
   static const deleteAllLabel = '모든 기록 삭제';
   static const deleteAllAction = '모두 삭제';
   static const deleteAllQuestion =
@@ -74,34 +89,26 @@ class DiarySettingsScreen extends StatefulWidget {
 }
 
 class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
-  late final _journal = TextEditingController(
-    text: widget.library.journalLabel,
-  );
-  late final _picture = TextEditingController(
-    text: widget.library.pictureLabel,
-  );
+  late final _name = TextEditingController(text: widget.library.diaryLabel);
   late bool _original = widget.library.journalShowsOriginal;
   bool _saving = false;
 
   @override
   void dispose() {
-    _journal.dispose();
-    _picture.dispose();
+    _name.dispose();
     super.dispose();
   }
 
   void _restore() {
     setState(() {
-      _journal.text = Library.defaultJournalLabel;
-      _picture.text = Library.defaultPictureLabel;
+      _name.text = Library.defaultDiaryLabel;
     });
   }
 
   Future<void> _save() async {
     setState(() => _saving = true);
     final ok = await widget.library.saveSettings(
-      journalLabel: _journal.text,
-      pictureLabel: _picture.text,
+      diaryLabel: _name.text,
       journalShowsOriginal: _original,
     );
     if (!mounted) return;
@@ -125,25 +132,65 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
     if (mounted) showNotice(context, deleted ? '모두 지웠어요.' : '지우지 못했어요.');
   }
 
-  /// 한 권 완성 기준. 고르면 바로 저장되고 다음 권부터 쓰인다.
-  Widget _periodPage() {
+  /// 다이어리 시작일과 한 권 완성 기준을 한 카드에서 보여 준다.
+  /// 기준은 고르면 바로 저장되고 다음 권부터 쓰인다.
+  Widget _volumeCard() {
     final library = widget.library;
     final volume = library.volume;
     final finished = library.finishedVolumes;
+    final next = library.nextPeriod;
+    Widget row(String label, String value) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: 96, child: Text(label, style: NCBookText.small)),
+          Expanded(child: Text(value, style: NCBookText.body)),
+        ],
+      ),
+    );
     return PaperPage(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(DiarySettingsScreen.periodLabel, style: NCBookText.title),
-          const SizedBox(height: 4),
-          Text(
-            volume == null
-                ? DiarySettingsScreen.noVolumeNote
-                : '${DiarySettingsScreen.volumeSummary(volume)}\n'
-                      '${DiarySettingsScreen.periodNote}',
-            style: NCBookText.small,
+          const Text(
+            DiarySettingsScreen.volumeCardTitle,
+            style: NCBookText.title,
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
+          if (volume == null) ...[
+            row(DiarySettingsScreen.startDateLabel, '아직 정하지 않았어요'),
+            const SizedBox(height: 4),
+            const Text(
+              DiarySettingsScreen.noVolumeNote,
+              style: NCBookText.small,
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: () => pickFirstVolumeStart(context, library),
+                icon: const Icon(Icons.event_outlined, size: 18),
+                label: const Text(DiarySettingsScreen.pickStartLabel),
+              ),
+            ),
+          ] else ...[
+            row(
+              DiarySettingsScreen.startDateLabel,
+              '${DiarySettingsScreen.day(volume.start)} (${volume.number}권)',
+            ),
+            row('지금 권 기준', volume.period.label),
+            row(
+              '예상 완성일',
+              '${DiarySettingsScreen.day(volume.end)} '
+                  '(${DiarySettingsScreen.day(DiarySettingsScreen.lastDay(volume))}까지 기록)',
+            ),
+          ],
+          const SizedBox(height: 14),
+          const Text(DiarySettingsScreen.periodLabel, style: NCBookText.body),
+          const SizedBox(height: 2),
+          const Text(DiarySettingsScreen.periodNote, style: NCBookText.small),
+          const SizedBox(height: 8),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -151,7 +198,7 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
               for (final period in VolumePeriod.values)
                 ChoiceChip(
                   label: Text(period.label),
-                  selected: library.nextPeriod == period,
+                  selected: next == period,
                   onSelected: (_) async {
                     final ok = await library.setNextPeriod(period);
                     if (!ok && mounted) {
@@ -161,17 +208,93 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
                 ),
             ],
           ),
+          if (volume != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              DiarySettingsScreen.nextVolumeHint(volume, next),
+              style: NCBookText.small,
+            ),
+          ],
           if (finished.isNotEmpty) ...[
             const SizedBox(height: 12),
             const Text('보관한 다이어리', style: NCBookText.body),
             for (final done in finished.reversed)
               Text(
                 '${done.number}권 · ${DiarySettingsScreen.day(done.start)} ~ '
-                '${DiarySettingsScreen.day(DateTime(done.end.year, done.end.month, done.end.day - 1))}'
+                '${DiarySettingsScreen.day(DiarySettingsScreen.lastDay(done))}'
                 ' · 기록한 날 ${library.decoratedDates(done).length}일',
                 style: NCBookText.small,
               ),
           ],
+        ],
+      ),
+    );
+  }
+
+  /// 다이어리 커버, 대화창 배경, 캐릭터. 고르면 바로 이 브라우저에 저장된다.
+  Widget _lookCard() {
+    final library = widget.library;
+    Widget group<T>(
+      String title,
+      List<T> values,
+      T selected,
+      String Function(T) label,
+      Future<bool> Function(T) pick,
+    ) => Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: NCBookText.body),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final value in values)
+                ChoiceChip(
+                  label: Text(label(value)),
+                  selected: value == selected,
+                  onSelected: (_) async {
+                    final ok = await pick(value);
+                    if (!ok && mounted) {
+                      showNotice(context, '고른 모양을 저장하지 못했어요.');
+                    }
+                  },
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+    return PaperPage(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(DiarySettingsScreen.lookTitle, style: NCBookText.title),
+          const SizedBox(height: 4),
+          const Text(DiarySettingsScreen.lookNote, style: NCBookText.small),
+          group<BookKind>(
+            DiarySettingsScreen.coverLabel,
+            BookKind.values,
+            library.diaryCover,
+            (v) => v.title,
+            (v) => library.setLook(cover: v),
+          ),
+          group<ChatSky>(
+            DiarySettingsScreen.skyLabel,
+            ChatSky.values,
+            library.chatSky,
+            (v) => v.label,
+            (v) => library.setLook(sky: v),
+          ),
+          group<Companion>(
+            DiarySettingsScreen.companionLabel,
+            Companion.values,
+            library.companion,
+            (v) => v.label,
+            (v) => library.setLook(companion: v),
+          ),
         ],
       ),
     );
@@ -234,15 +357,17 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('보기 이름', style: NCBookText.title),
+                  const Text(
+                    DiarySettingsScreen.nameTitle,
+                    style: NCBookText.title,
+                  ),
                   const SizedBox(height: 4),
                   const Text(
-                    '다이어리 안의 두 보기 이름을 원하는 대로 바꿀 수 있어요.',
+                    '날짜마다 글과 그림이 한 쪽에 담기는 다이어리의 이름을 바꿀 수 있어요.',
                     style: NCBookText.small,
                   ),
                   const SizedBox(height: 8),
-                  _nameField(_journal, '일지 이름'),
-                  _nameField(_picture, '그림 이름'),
+                  _nameField(_name, DiarySettingsScreen.nameTitle),
                   Align(
                     alignment: Alignment.centerRight,
                     child: TextButton(
@@ -258,7 +383,7 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('일지에 보여 줄 글', style: NCBookText.title),
+                  const Text('다이어리에 보여 줄 글', style: NCBookText.title),
                   const SizedBox(height: 4),
                   const Text(
                     '두 글은 모두 그대로 보관돼요. 보기만 바뀌어요.',
@@ -311,7 +436,12 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
             // 고르면 바로 저장되는 항목이라 '설정 저장' 단추 아래에 둔다.
             ListenableBuilder(
               listenable: widget.library,
-              builder: (context, _) => _periodPage(),
+              builder: (context, _) => _volumeCard(),
+            ),
+            const SizedBox(height: 18),
+            ListenableBuilder(
+              listenable: widget.library,
+              builder: (context, _) => _lookCard(),
             ),
             const SizedBox(height: 18),
             PaperPage(

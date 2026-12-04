@@ -1,10 +1,12 @@
 """Night Call 백엔드. 실행: python app.py  →  http://127.0.0.1:8000"""
 import collections
+import contextlib
 import json
 import logging
 import mimetypes
 import os
 import re
+import threading
 import time
 from pathlib import Path
 
@@ -29,7 +31,7 @@ from starlette.applications import Starlette  # noqa: E402
 from starlette.concurrency import run_in_threadpool  # noqa: E402
 from starlette.middleware import Middleware  # noqa: E402
 from starlette.middleware.cors import CORSMiddleware  # noqa: E402
-from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse  # noqa: E402
+from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse  # noqa: E402
 from starlette.routing import Mount, Route  # noqa: E402
 from starlette.staticfiles import StaticFiles  # noqa: E402
 
@@ -110,6 +112,32 @@ mimetypes.add_type("text/javascript", ".mjs")
 mimetypes.add_type("application/wasm", ".wasm")
 
 
+WARM_EVERY = 10 * 60  # 초. 앱을 자주 열어도 미리 준비는 이 간격으로 한 번만 한다.
+_warm = {"at": None}
+_warm_lock = threading.Lock()
+
+
+def warm_up_soon():
+    """로컬 AI 모델을 뒤에서 미리 올린다. 첫 답장을 기다리는 시간을 줄이려는 것이다."""
+    if os.environ.get("NIGHTCALL_WARMUP", "1") == "0":
+        return
+    with _warm_lock:
+        now = time.monotonic()
+        if _warm["at"] is not None and now - _warm["at"] < WARM_EVERY:
+            return
+        _warm["at"] = now
+
+    def run():
+        try:
+            provider.warm_up()
+        except Exception as e:  # 미리 준비하지 못해도 대화는 평소대로 된다.
+            log.info("warm-up skipped: %s", e)
+            with _warm_lock:
+                _warm["at"] = None
+
+    threading.Thread(target=run, daemon=True).start()
+
+
 async def health(request):
     out = {"ok": True, "provider": provider.name, "mode": provider.mode}
     status = getattr(provider, "status", None)
@@ -118,6 +146,8 @@ async def health(request):
         notice = await run_in_threadpool(status)
         if notice:
             out["notice"] = notice
+        else:
+            warm_up_soon()
     return JSONResponse(out)
 
 
@@ -199,9 +229,60 @@ def clean_chat(payload):
     return {"omitted": omitted, "memories": memories, "today": today}, None
 
 
+_DONE = object()
+
+
 async def chat(request):
-    return await run_provider(request, lambda messages, opts: provider.reply(messages, **opts),
-                              key="reply", last_must_be_user=True, options=clean_chat)
+    """stream 이 true 면 답을 만들어지는 대로 한 줄에 JSON 하나씩 보낸다(NDJSON).
+
+    {"delta": 조각} 들 뒤에 {"reply", "mode", "session_id"} 가 온다. 중간에 실패하면 {"error"} 가 온다.
+    첫 조각 전에 실패하면 stream 이 아닐 때와 같은 오류 응답을 준다."""
+    stream = {}
+
+    def call(messages, opts):
+        if not opts.pop("stream"):
+            return provider.reply(messages, **opts)
+        parts = provider.reply_stream(messages, **opts)
+        stream["first"] = next(parts)  # 여기서 난 오류는 평소처럼 오류 응답이 된다
+        stream["rest"] = parts
+        return ""
+
+    def options(payload):
+        value, err = clean_chat(payload)
+        if value is not None:
+            value["stream"] = payload.get("stream") is True
+        return value, err
+
+    response = await run_provider(request, call, key="reply", last_must_be_user=True, options=options)
+    if "first" not in stream:
+        return response
+    session_id = json.loads(response.body).get("session_id")
+
+    def lines():
+        events = [stream["first"]]
+        rest = stream["rest"]
+        while True:
+            for kind, text in events:
+                if kind == "delta":
+                    yield json.dumps({"delta": text}, ensure_ascii=False) + "\n"
+                else:
+                    yield json.dumps({"reply": text, "mode": provider.mode, "session_id": session_id},
+                                     ensure_ascii=False) + "\n"
+            try:
+                item = next(rest, _DONE)
+            except ProviderError as e:
+                yield json.dumps({"error": str(e)}, ensure_ascii=False) + "\n"
+                return
+            except Exception:
+                log.exception("unexpected error while streaming")
+                yield json.dumps({"error": "서버 내부 오류가 났어요."}, ensure_ascii=False) + "\n"
+                return
+            if item is _DONE:
+                return
+            events = [item]
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson",
+                             headers={"cache-control": "no-store", "x-accel-buffering": "no"})
 
 
 # 글과 장면은 대화 상대와 달리 아직 무료 규칙(mock)으로 만든다.
@@ -227,7 +308,14 @@ if (FLUTTER_WEB / "index.html").is_file():
     routes.append(Mount("/app", app=StaticFiles(directory=FLUTTER_WEB, html=True)))
 routes.append(Mount("/voice", app=StaticFiles(directory=VOICE_ASSETS, check_dir=False)))
 
-app = Starlette(routes=routes, middleware=middleware)
+@contextlib.asynccontextmanager
+async def lifespan(app):
+    # 서버를 켤 때도 모델을 미리 올린다(꺼 두려면 NIGHTCALL_WARMUP=0).
+    warm_up_soon()
+    yield
+
+
+app = Starlette(routes=routes, middleware=middleware, lifespan=lifespan)
 
 if __name__ == "__main__":
     import uvicorn

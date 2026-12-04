@@ -7,6 +7,7 @@ import 'package:night_call/features/books/diary_settings_screen.dart';
 import 'package:night_call/features/books/journal_editor_screen.dart';
 import 'package:night_call/features/books/journal_sheet.dart';
 import 'package:night_call/models/story.dart';
+import 'package:night_call/widgets/open_book.dart';
 import 'package:night_call/services/library.dart';
 
 import 'support/fakes.dart';
@@ -112,7 +113,7 @@ void main() {
       await settle(tester);
     }
 
-    testWidgets('보기 이름을 바꾸고, 기본 이름으로 되돌린다', (tester) async {
+    testWidgets('다이어리 이름을 바꾸고, 기본 이름으로 되돌린다', (tester) async {
       expect(library.journalShowsOriginal, isTrue);
       await openSettings(tester);
 
@@ -122,11 +123,10 @@ void main() {
       await tester.tap(find.text(DiarySettingsScreen.saveLabel));
       await settle(tester);
 
-      expect(library.journalLabel, '하루 노트');
-      expect(library.pictureLabel, Library.defaultPictureLabel);
+      expect(library.diaryLabel, '하루 노트');
       expect(library.journalShowsOriginal, isFalse);
       // 다시 열어도 기억한다.
-      expect(Library(store).journalLabel, '하루 노트');
+      expect(Library(store).diaryLabel, '하루 노트');
 
       await openSettings(tester);
       await tester.tap(find.text(DiarySettingsScreen.restoreLabel));
@@ -134,18 +134,36 @@ void main() {
       await settle(tester);
       await tester.tap(find.text(DiarySettingsScreen.saveLabel));
       await settle(tester);
-      expect(library.journalLabel, Library.defaultJournalLabel);
+      expect(library.diaryLabel, Library.defaultDiaryLabel);
+      expect(library.diaryLabel, '다이어리');
       expect(library.journalShowsOriginal, isTrue);
     });
 
+    testWidgets('설정에는 다이어리 이름 칸 하나만 있다', (tester) async {
+      await openSettings(tester);
+      expect(find.text(DiarySettingsScreen.nameTitle), findsWidgets);
+      expect(find.text('일지 이름'), findsNothing);
+      expect(find.text('그림 이름'), findsNothing);
+    });
+
     testWidgets('이름을 비우면 기본 이름이다', (tester) async {
-      await library.saveSettings(
-        journalLabel: '  ',
-        pictureLabel: '',
-        journalShowsOriginal: true,
+      await library.saveSettings(diaryLabel: '  ', journalShowsOriginal: true);
+      expect(library.diaryLabel, Library.defaultDiaryLabel);
+    });
+
+    test('예전에 저장한 일지·그림 이름은 지우지 않고 다이어리 이름만 더한다', () async {
+      await store.write(
+        'diary.settings.v1',
+        '{"journal":"하루 노트","picture":"수놓은 날","journalSource":"ai"}',
       );
-      expect(library.journalLabel, Library.defaultJournalLabel);
-      expect(library.pictureLabel, Library.defaultPictureLabel);
+      final old = Library(store);
+      expect(old.diaryLabel, Library.defaultDiaryLabel);
+      expect(old.journalShowsOriginal, isFalse);
+      await old.saveSettings(diaryLabel: '나의 여름', journalShowsOriginal: false);
+      final saved = store.read('diary.settings.v1')!;
+      expect(saved, contains('"journal":"하루 노트"'));
+      expect(saved, contains('"picture":"수놓은 날"'));
+      expect(Library(store).diaryLabel, '나의 여름');
     });
   });
 
@@ -287,7 +305,145 @@ void main() {
       expect(strokes.single.points.first.y * box.width, closeTo(400, 2));
     });
 
-    testWidgets('바꾼 것을 버리면 저장된 일지는 그대로다', (tester) async {
+    testWidgets('그림 위에 그린 꾸밈은 따로 저장되고, 그림·사진·글 쪽 꾸밈은 그대로다', (tester) async {
+      // 이미 붙인 사진과 글 쪽 손글씨가 있는 날.
+      const pageInk = InkStroke(
+        highlighter: false,
+        color: 0xFF2B2622,
+        size: 0.01,
+        points: [(x: 0.2, y: 0.3), (x: 0.4, y: 0.3)],
+      );
+      const layout = JournalLayout(
+        photo: PhotoPlacement(x: 0.5, y: 0.2, width: 0.4, aspect: 1.2),
+        strokes: [pageInk],
+      );
+      await library.setPhoto(day.id, _png);
+      await library.save(day.copyWith(journal: layout));
+      final before = library.recordById(day.id)!;
+
+      await openEditor(tester);
+      await tester.tap(find.text(JournalEditorScreen.pictureTargetLabel));
+      await settle(tester);
+      expect(find.text(JournalEditorScreen.pictureNote), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('글씨'));
+      await settle(tester);
+      final picture = tester.getRect(find.byType(PictureSpread));
+      await tester.dragFrom(
+        picture.topLeft + const Offset(40, 40),
+        const Offset(120, 20),
+      );
+      await settle(tester);
+      await tester.tap(find.text(JournalEditorScreen.saveLabel));
+      await settle(tester);
+
+      final after = Library(store).recordById(day.id)!;
+      final ink = after.pictureDecor.strokes.single;
+      expect(ink.highlighter, isFalse);
+      expect(ink.points.first.x, inInclusiveRange(0, 1));
+      // 원본 그림, 사진, 글 쪽 꾸밈은 바뀌지 않는다.
+      expect(after.page.scene.toJson(), before.page.scene.toJson());
+      expect(after.page.seed, before.page.seed);
+      expect(after.page.style, before.page.style);
+      expect(after.journal.toJson(), layout.toJson());
+      expect(Library(store).photoFor(day.id), _png);
+    });
+
+    testWidgets('사진은 그림 위에 스티커로 붙이고, 하루 한 장을 지킨다', (tester) async {
+      await openEditor(tester);
+      expect(find.text('꾸미기'), findsOneWidget);
+      await tester.tap(find.text(JournalEditorScreen.pictureTargetLabel));
+      await settle(tester);
+      await addPhoto(tester);
+      // 그림 위에 붙고, 글 쪽에는 없다.
+      expect(find.bySemanticsLabel('이 날짜의 사진'), findsOneWidget);
+      expect(find.text(JournalEditorScreen.addPhotoLabel), findsNothing);
+
+      // 사진 스티커를 끌어 옮긴다.
+      final sticker = tester.getRect(find.bySemanticsLabel('사진 옮기기'));
+      await tester.dragFrom(sticker.center, const Offset(-60, 30));
+      await settle(tester);
+
+      // 글 쪽에서는 새로 붙이지 않고 옮기기만 할 수 있다.
+      await tester.tap(find.text(JournalEditorScreen.pageTargetLabel));
+      await settle(tester);
+      expect(find.text(JournalEditorScreen.addPhotoLabel), findsNothing);
+      expect(find.text(JournalEditorScreen.toPageLabel), findsOneWidget);
+      expect(find.bySemanticsLabel('이 날짜의 사진'), findsNothing);
+
+      await tester.runAsync(() async {
+        await tester.tap(find.text(JournalEditorScreen.saveLabel));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await settle(tester);
+      final saved = Library(store).recordById(day.id)!;
+      final placed = saved.pictureDecor.photo!;
+      expect(placed.x, lessThan(0.62));
+      expect(saved.journal.photo, isNull);
+      expect(Library(store).photoFor(day.id), photo);
+      // 사진 스티커는 그림을 바꾸지 않는다(그림은 여전히 하루 한 장).
+      expect(saved.page.seed, day.page.seed);
+      expect(saved.page.scene.toJson(), day.page.scene.toJson());
+    });
+
+    testWidgets('글 쪽의 사진을 그림 위로 옮겨도 사진은 한 장이다', (tester) async {
+      await library.setPhoto(day.id, _png);
+      await library.save(
+        day.copyWith(
+          journal: const JournalLayout(
+            photo: PhotoPlacement(x: 0.5, y: 0.2, width: 0.4, aspect: 1),
+          ),
+        ),
+      );
+      await openEditor(tester);
+      await tester.tap(find.text(JournalEditorScreen.pictureTargetLabel));
+      await settle(tester);
+      await tester.tap(find.bySemanticsLabel('사진'));
+      await settle(tester);
+      await tester.tap(find.text(JournalEditorScreen.toPictureLabel));
+      await settle(tester);
+      await tester.tap(find.text(JournalEditorScreen.saveLabel));
+      await settle(tester);
+      final saved = library.recordById(day.id)!;
+      expect(saved.journal.photo, isNull);
+      expect(saved.pictureDecor.photo!.aspect, 1);
+      expect(library.photoFor(day.id), _png);
+    });
+
+    testWidgets('그림 위 꾸밈을 지우개로 지우고 되돌릴 수 있다', (tester) async {
+      await library.save(
+        day.copyWith(
+          pictureDecor: const JournalLayout(
+            strokes: [
+              InkStroke(
+                highlighter: true,
+                color: 0xFFFFE45C,
+                size: 0.034,
+                points: [(x: 0.1, y: 0.1), (x: 0.5, y: 0.1)],
+              ),
+            ],
+          ),
+        ),
+      );
+      await openEditor(tester);
+      await tester.tap(find.text(JournalEditorScreen.pictureTargetLabel));
+      await settle(tester);
+      await tester.tap(find.bySemanticsLabel('지우개'));
+      await settle(tester);
+      final picture = tester.getRect(find.byType(PictureSpread));
+      final y = picture.width * 0.1;
+      await tester.dragFrom(
+        picture.topLeft + Offset(picture.width * 0.3, y - 20),
+        const Offset(0, 40),
+      );
+      await settle(tester);
+      await tester.tap(find.byTooltip(JournalEditorScreen.undoLabel));
+      await settle(tester);
+      await tester.tap(find.text(JournalEditorScreen.saveLabel));
+      await settle(tester);
+      expect(library.recordById(day.id)!.pictureDecor.strokes, hasLength(1));
+    });
+
+    testWidgets('바꾼 것을 버리면 저장된 다이어리는 그대로다', (tester) async {
       await openEditor(tester);
       await addPhoto(tester);
       await tester.tap(find.byTooltip('취소'));
