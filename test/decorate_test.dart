@@ -257,4 +257,54 @@ void main() {
     expect(choices.extras, ['star']);
     expect(choices.wish, '여러 칸');
   });
+
+  test('대화 중 고른 그림 테마는 초안과 함께 보관되고 그대로 다시 열린다', () {
+    const theme = DecorChoices(
+      event: '우산을 같이 쓴 순간',
+      place: 'forest',
+      mood: 'calm',
+      palette: 'muted',
+      extras: ['star'],
+      wish: '따뜻하게',
+      dreamy: true,
+    );
+    final again = DecorChoices.fromData(theme.toData());
+    expect(again.toJson(), theme.toJson());
+
+    final draft = CallDraft(
+      sessionId: 's',
+      startedAt: DateTime(2026, 12, 4, 21),
+      messages: const [],
+      diaryDate: DateTime(2026, 12, 1),
+      theme: theme,
+    );
+    final read = CallDraft.fromJson(draft.toJson());
+    expect(read.theme!.toJson(), theme.toJson());
+    expect(read.targetDate, DateTime(2026, 12, 1));
+    expect(read.withDiaryDate(DateTime(2026, 12, 2)).theme, isNotNull);
+    expect(read.appendConfirmedFor(DateTime(2026, 12, 1)), isFalse);
+    final confirmed = CallDraft.fromJson({
+      ...draft.toJson(),
+      'appendConfirmedOn': '2026-12-01',
+    });
+    expect(confirmed.appendConfirmedFor(DateTime(2026, 12, 1, 9)), isTrue);
+    expect(confirmed.appendConfirmedFor(DateTime(2026, 12, 2)), isFalse);
+    expect(
+      confirmed.withDiaryDate(DateTime(2026, 12, 2)).appendConfirmedOn,
+      isNotNull,
+    );
+    // 예전 초안에는 테마가 없다.
+    final old = Map<String, dynamic>.from(draft.toJson())..remove('theme');
+    expect(CallDraft.fromJson(old).theme, isNull);
+
+    // 테마 패널은 같은 고르기 칸을 쓰고, 그리기·사진 칸은 없다.
+    final ids = [
+      for (final m in DecorPanel.messages(theme: true))
+        if (m['updateComponents'] case {'components': final List c})
+          for (final x in c) (x as Map)['id'],
+    ];
+    expect(ids, containsAll(['event', 'place', 'look', 'save', 'cancel']));
+    expect(ids, isNot(contains('draw')));
+    expect(ids, isNot(contains('photo')));
+  });
 }

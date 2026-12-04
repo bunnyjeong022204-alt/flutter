@@ -36,6 +36,7 @@ class DecorChoices {
     (value: 'vivid', label: '선명한 색'),
     (value: 'muted', label: '차분한 색'),
   ];
+
   /// 그림의 표현. 고르지 않으면 현실적인 일상 장면이다.
   static const looks = [(value: 'dreamy', label: '몽환적')];
 
@@ -100,6 +101,24 @@ class DecorChoices {
     'wish': '',
     'look': <String>[],
   };
+
+  /// 고른 값을 패널의 데이터 모델로 되돌린다. 저장해 둔 테마로 패널을 다시 열 때 쓴다.
+  Map<String, Object?> toData() => {
+    'event': event,
+    'place': [place],
+    'mood': [?mood],
+    'palette': [?palette],
+    'extras': [...extras],
+    'wish': wish,
+    'look': [if (dreamy) 'dreamy'],
+  };
+
+  /// 보관해 둔 테마를 읽는다. 목록에 없는 값은 [fromData] 처럼 버린다.
+  factory DecorChoices.fromJson(Map<String, dynamic> json) =>
+      DecorChoices.fromData({
+        ...json,
+        'look': json['dreamy'] == true ? 'dreamy' : null,
+      });
 
   Map<String, Object?> toJson() => {
     'event': event,

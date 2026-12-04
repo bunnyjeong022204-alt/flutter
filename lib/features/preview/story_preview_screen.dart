@@ -8,6 +8,7 @@ import '../../services/library.dart';
 import '../../widgets/open_book.dart';
 import '../books/picture_book_screen.dart' show StyleSwitch;
 import '../../widgets/paper_page.dart';
+import '../../widgets/picture_download_button.dart';
 import '../../widgets/stud_line.dart';
 import '../decorate/decorate_sheet.dart';
 
@@ -97,13 +98,34 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
         _draft.sessionId,
         _draft.messages,
       );
+      final title = made.title.trim().isEmpty
+          ? defaultTitle
+          : made.title.trim();
+      var scene = made.scene;
+      var isMock = made.isMock;
+      // 대화 중에 고른 그림 테마가 있으면 그 조건으로 장면을 다시 고른다.
+      // 무료 임시 응답(/api/scene)만 쓰고, 실패하면 기본 장면을 그대로 둔다.
+      if (_draft.theme case final theme?) {
+        try {
+          final themed = await widget.aiService.createScene(
+            _draft.sessionId,
+            title,
+            made.body,
+            decor: theme,
+          );
+          scene = themed.scene;
+          isMock = isMock || themed.isMock;
+        } on AiException {
+          // 테마는 오늘의 페이지에서 '그림 다시 만들기'로 다시 고를 수 있다.
+        }
+      }
       final page = StoryPage(
         // 제목을 받지 못해도 글은 버리지 않는다.
-        title: made.title.trim().isEmpty ? defaultTitle : made.title.trim(),
+        title: title,
         body: made.body,
-        scene: made.scene,
+        scene: scene,
         seed: 0,
-        isMock: made.isMock,
+        isMock: isMock,
       );
       final draft = _draft.withPage(page, supportNotice: made.supportNotice);
       // 화면을 이미 나갔어도 만든 페이지는 보관해 다시 만들지 않는다.
@@ -224,12 +246,15 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
   }
 
   Future<void> _appendTo(DailyRecord existing, String body) async {
-    final add = await confirmAction(
-      context,
-      message: StoryPreviewScreen.appendQuestion(existing.date),
-      action: StoryPreviewScreen.appendLabel,
-    );
-    if (!add || !mounted) return;
+    // 대화창에서 이 날짜를 고를 때 이미 '추가하기'를 골랐으면 다시 묻지 않는다.
+    if (!_draft.appendConfirmedFor(existing.date)) {
+      final add = await confirmAction(
+        context,
+        message: StoryPreviewScreen.appendQuestion(existing.date),
+        action: StoryPreviewScreen.appendLabel,
+      );
+      if (!add || !mounted) return;
+    }
     // 묻는 사이 지워졌거나 바뀌었을 수 있어 지금의 기록에 잇는다.
     final current = widget.library.recordById(existing.id);
     if (current == null) {
@@ -333,7 +358,16 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
               label: page == null ? '비어 있는 천' : '오늘의 실뜨기 그림',
               onCompleted: () => setState(() => _stitched = true),
             ),
-            const SizedBox(height: 14),
+            // 저장하기 전에도 지금 그림을 이 기기에 내려받을 수 있다.
+            Center(
+              child: PictureDownloadButton(
+                scene: page?.scene,
+                seed: page?.seed ?? 0,
+                style: page?.style ?? PictureStyle.yarn,
+                date: _draft.targetDate,
+              ),
+            ),
+            const SizedBox(height: 6),
             Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 640),

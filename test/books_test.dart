@@ -12,7 +12,9 @@ import 'package:night_call/features/books/page_actions.dart';
 import 'package:night_call/features/books/picture_book_screen.dart';
 import 'package:night_call/features/garden/gate_screen.dart';
 import 'package:night_call/models/story.dart';
+import 'package:night_call/services/file_download.dart';
 import 'package:night_call/services/library.dart';
+import 'package:night_call/widgets/picture_download_button.dart';
 
 import 'support/fakes.dart';
 
@@ -228,6 +230,66 @@ void main() {
     expect(find.text('친구와 카페에서 한참 웃었다.'), findsOneWidget);
   });
 
+  testWidgets('그림 화면에서 지금 그림을 PNG 원본 크기로 내려받고, 실패하면 알린다', (tester) async {
+    tester.view.physicalSize = const Size(1100, 1500);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final saved = <(List<int>, String, String)>[];
+    var succeed = true;
+    final original = FileDownload.save;
+    FileDownload.save = (bytes, name, type) async {
+      saved.add((bytes, name, type));
+      return succeed;
+    };
+    addTearDown(() => FileDownload.save = original);
+
+    await openBooks(tester);
+    await openBook(tester, '그림');
+
+    Future<void> download() async {
+      await tester.ensureVisible(find.text(PictureDownloadButton.label));
+      await settle(tester);
+      await tester.tap(find.text(PictureDownloadButton.label));
+      // 그림을 PNG 로 굽는 일은 실제 시간이 걸린다. 버튼이 다시 눌릴 때까지 기다린다.
+      for (var i = 0; i < 50; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+        final button = tester.widget<TextButton>(
+          find.ancestor(
+            of: find.text(PictureDownloadButton.label),
+            matching: find.byWidgetPredicate((w) => w is TextButton),
+          ),
+        );
+        if (button.onPressed != null) break;
+      }
+      await settle(tester);
+    }
+
+    await download();
+    final (bytes, name, type) = saved.single;
+    expect(name, '일필로_그림_2026-12-01.png');
+    expect(type, 'image/png');
+    // PNG 머리글
+    expect(bytes.take(8), [137, 80, 78, 71, 13, 10, 26, 10]);
+    // 가로 1200, 세로 800(IHDR) — 그림의 원래 크기
+    int word(int at) =>
+        (bytes[at] << 24) |
+        (bytes[at + 1] << 16) |
+        (bytes[at + 2] << 8) |
+        bytes[at + 3];
+    expect((word(16), word(20)), (1200, 800));
+    expect(find.text(PictureDownloadButton.startedNotice), findsOneWidget);
+    // 그림 데이터는 서버로 가지 않는다.
+    expect(ai.sceneRequests, isEmpty);
+    expect(ai.decorRequests, isEmpty);
+
+    succeed = false;
+    await download();
+    expect(find.text(PictureDownloadButton.failedNotice), findsOneWidget);
+  });
+
   testWidgets('화풍은 페이지마다 따로 바꾸고, 장면과 글은 그대로다', (tester) async {
     // 책이 한 화면에 다 보이도록 세로를 넉넉하게 둔다.
     tester.view.physicalSize = const Size(1100, 1500);
@@ -349,7 +411,10 @@ void main() {
   testWidgets('일지와 그림의 글자는 에이투지체다', (tester) async {
     Set<String?> fonts(Type screen) => {
       for (final text in tester.widgetList<RichText>(
-        find.descendant(of: find.byType(screen), matching: find.byType(RichText)),
+        find.descendant(
+          of: find.byType(screen),
+          matching: find.byType(RichText),
+        ),
       ))
         text.text.style?.fontFamily,
     }..remove('MaterialIcons');

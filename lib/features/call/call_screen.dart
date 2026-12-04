@@ -6,10 +6,12 @@ import '../../app/theme/typography.dart';
 import '../../models/chat_message.dart';
 import '../../models/story.dart';
 import '../../services/ai_service.dart';
+import '../../services/memory_recall.dart';
 import '../../services/sound_service.dart';
 import '../../services/voice_service.dart';
 import '../../services/voice_stub.dart';
 import '../../widgets/paper_page.dart';
+import '../decorate/decorate_sheet.dart';
 import 'call_controller.dart';
 import 'call_header.dart';
 import 'composer.dart';
@@ -23,7 +25,19 @@ class CallScreen extends StatefulWidget {
     required this.onProgress,
     required this.onHangUp,
     this.voice = const NoVoice(),
+    this.hasRecordOn = _noRecords,
+    this.clock = DateTime.now,
+    this.onOpenDiary,
+    this.recall,
   });
+
+  static bool _noRecords(DateTime _) => false;
+
+  static const appendLabel = '추가하기';
+
+  static String appendQuestion(DateTime date) =>
+      '이 날짜에는 이미 기록이 있어요. '
+      '${date.year}년 ${date.month}월 ${date.day}일 기록에 이어서 추가할까요?';
 
   static const unsupportedNotice = '이 브라우저는 음성 입력을 지원하지 않아요. 글로 적어 주세요.';
   static const deniedNotice = '마이크를 쓸 수 없어요. 브라우저에서 마이크를 허용하거나 글로 적어 주세요.';
@@ -41,22 +55,35 @@ class CallScreen extends StatefulWidget {
   final AiService aiService;
   final SoundController sound;
 
+  /// 저장된 기록에서 지금 대화와 관련 있는 것을 고른다. 답장을 받을 때 문맥으로 건넨다.
+  final List<MemorySnippet> Function(List<ChatMessage> conversation)? recall;
+
   /// 받아쓰기와 읽어 주기. 음성으로 보낸 말에 온 답만 소리 내어 읽는다.
   final VoiceService voice;
 
   /// 사용자의 말이 달라질 때마다 부른다. 통화 중에 화면이 닫혀도 내용이 남는다.
   final ValueChanged<CallDraft> onProgress;
 
-  /// 끊기를 누르면 그때까지의 통화를 넘긴다.
+  /// '페이지 만들기'를 누르면 그때까지의 대화를 넘긴다. 저장은 오늘의 페이지에서 한다.
   final ValueChanged<CallDraft> onHangUp;
+
+  /// 이 날짜에 저장한 기록이 있는지. 날짜를 고를 때 이어 쓸지 묻는 데 쓴다.
+  final bool Function(DateTime date) hasRecordOn;
+  final DateTime Function() clock;
+
+  /// 언덕 위의 사람을 누르면 사람 쪽으로 크게 다가간 뒤 부른다. 다이어리를 연다.
+  /// 다이어리에서 뒤로 가면 오프닝으로 간다.
+  final ValueChanged<CallDraft>? onOpenDiary;
 
   @override
   State<CallScreen> createState() => _CallScreenState();
 }
 
-class _CallScreenState extends State<CallScreen>
-    with SingleTickerProviderStateMixin {
-  late final CallController _call = CallController(widget.aiService);
+class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
+  late final CallController _call = CallController(
+    widget.aiService,
+    recall: widget.recall,
+  );
   final _input = TextEditingController();
   final _inputFocus = FocusNode();
 
@@ -77,6 +104,19 @@ class _CallScreenState extends State<CallScreen>
     vsync: this,
     duration: const Duration(milliseconds: 700),
   );
+
+  /// 사람을 눌렀을 때 사람 쪽으로 다가가는 움직임.
+  late final AnimationController _zoom = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 850),
+    reverseDuration: const Duration(milliseconds: 450),
+  );
+  final _stage = GlobalKey();
+  final _figure = GlobalKey();
+
+  /// 확대의 중심(사람의 가운데)과 사람이 화면을 채우는 배율.
+  Offset _zoomAt = Offset.zero;
+  double _zoomScale = 1;
 
   @override
   void initState() {
@@ -102,6 +142,7 @@ class _CallScreenState extends State<CallScreen>
     widget.voice.stopListening();
     widget.voice.stopSpeaking();
     _arrive.dispose();
+    _zoom.dispose();
     _refocus?.cancel();
     _call.dispose();
     _input.dispose();
@@ -221,6 +262,92 @@ class _CallScreenState extends State<CallScreen>
     _refocusInput();
   }
 
+  /// 기록할 날짜를 고른다. 이미 기록이 있는 날이면 이어 쓸지 먼저 묻는다.
+  Future<void> _pickDate() async {
+    final lastDate = DateUtils.dateOnly(widget.clock());
+    var initialDate = _call.diaryDate;
+    if (initialDate.isAfter(lastDate)) initialDate = lastDate;
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: initialDate,
+      firstDate: DateTime(1900),
+      lastDate: lastDate,
+      helpText: CallHeader.dateHelp,
+    );
+    if (selected == null || !mounted) return;
+    if (DateUtils.isSameDay(selected, _call.diaryDate)) return;
+    final hasRecord = widget.hasRecordOn(selected);
+    if (hasRecord) {
+      final append = await confirmAction(
+        context,
+        message: CallScreen.appendQuestion(selected),
+        action: CallScreen.appendLabel,
+      );
+      if (!append || !mounted) return;
+    }
+    // 여기서 '추가하기'를 골랐으면 저장할 때 다시 묻지 않는다.
+    _call.chooseDate(selected, appendConfirmed: hasRecord);
+    _keepChoices();
+  }
+
+  /// 그림 테마를 고른다. 그림은 페이지를 만들 때 그린다.
+  Future<void> _pickTheme() async {
+    final picked = await showThemeSheet(context, initial: _call.theme);
+    if (picked == null || !mounted) return;
+    _call.theme = picked;
+    _keepChoices();
+  }
+
+  /// 날짜·테마를 바꾼 것도 보관한다. 남긴 말이 없으면 보관할 것이 없다.
+  void _keepChoices() {
+    final draft = _call.snapshot();
+    if (draft.hasStory) widget.onProgress(draft);
+  }
+
+  /// 사람 쪽으로 크게 다가가며 다이어리로 넘어간다.
+  Future<void> _openDiary() async {
+    final open = widget.onOpenDiary;
+    if (open == null || _zoom.isAnimating || _zoom.value > 0) return;
+    final stage = _stage.currentContext?.findRenderObject() as RenderBox?;
+    final figure = _figure.currentContext?.findRenderObject() as RenderBox?;
+    if (stage != null && figure != null) {
+      _zoomAt = stage.globalToLocal(
+        figure.localToGlobal(figure.size.center(Offset.zero)),
+      );
+      // 사람의 키가 화면 높이를 넘도록 키운다.
+      _zoomScale = (stage.size.height * 1.15 / figure.size.height).clamp(
+        3.0,
+        14.0,
+      );
+    }
+    _inputFocus.unfocus();
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      await _zoom.animateTo(1, curve: Curves.easeInCubic);
+    }
+    if (!mounted) return;
+    widget.voice.stopListening();
+    widget.voice.stopSpeaking();
+    open(_call.snapshot());
+  }
+
+  /// 사람의 가운데를 중심으로 키우면서 그 자리를 화면 가운데로 옮긴다.
+  Widget _zoomed(Widget child) {
+    // 확대하지 않을 때도 같은 모양을 두어 입력창 같은 상태가 다시 만들어지지 않게 한다.
+    final t = _zoom.value;
+    final size =
+        (_stage.currentContext?.findRenderObject() as RenderBox?)?.size;
+    final center = size == null ? _zoomAt : size.center(Offset.zero);
+    final to = Offset.lerp(_zoomAt, center, t)!;
+    final scale = 1 + (_zoomScale - 1) * t;
+    return Transform(
+      transform: Matrix4.identity()
+        ..translateByDouble(to.dx, to.dy, 0, 1)
+        ..scaleByDouble(scale, scale, 1, 1)
+        ..translateByDouble(-_zoomAt.dx, -_zoomAt.dy, 0, 1),
+      child: child,
+    );
+  }
+
   void _hangUp() {
     widget.voice.stopListening();
     widget.voice.stopSpeaking();
@@ -235,8 +362,8 @@ class _CallScreenState extends State<CallScreen>
         child: ListenableBuilder(
           listenable: _call,
           builder: (context, _) => AnimatedBuilder(
-            animation: _arrive,
-            builder: (context, _) => _buildChat(),
+            animation: Listenable.merge([_arrive, _zoom]),
+            builder: (context, _) => _zoomed(_buildChat()),
           ),
         ),
       ),
@@ -253,13 +380,19 @@ class _CallScreenState extends State<CallScreen>
     final words = _part(0.25, 0.75);
     final composer = _part(0.15, 0.65);
     return ConversationStage(
+      key: _stage,
+      figureKey: _figure,
+      onFigureTap: widget.onOpenDiary == null ? null : _openDiary,
       header: Opacity(
         opacity: header,
         child: Transform.translate(
           offset: Offset(0, -10 * (1 - header)),
           child: CallHeader(
-            elapsed: () => _call.elapsed,
-            onHangUp: _hangUp,
+            date: _call.diaryDate,
+            onPickDate: _pickDate,
+            onTheme: _pickTheme,
+            themeChosen: _call.theme != null,
+            onMakePage: _hangUp,
             sound: widget.sound,
           ),
         ),
@@ -318,11 +451,24 @@ class ConversationStage extends StatelessWidget {
     required this.header,
     required this.words,
     required this.composer,
+    this.onFigureTap,
+    this.figureKey,
   });
 
   final Widget header;
   final Widget words;
   final Widget composer;
+
+  /// 언덕 위의 사람을 누르면 부른다. 없으면 사람은 그림일 뿐이다.
+  final VoidCallback? onFigureTap;
+
+  /// 사람을 누르는 자리에 단다. 확대할 중심을 찾는 데 쓴다.
+  final Key? figureKey;
+
+  static const figureLabel = '다이어리 열기';
+
+  /// 누르는 자리: 캐릭터 그림 전체([StandingFigure.design] 기준).
+  static const person = StandingFigure.character;
 
   @override
   Widget build(BuildContext context) {
@@ -352,6 +498,7 @@ class ConversationStage extends StatelessWidget {
                     bottom: 0,
                     child: StandingFigure(),
                   ),
+                  if (onFigureTap case final onTap?) _personTarget(box, onTap),
                 ],
               );
             },
@@ -359,6 +506,29 @@ class ConversationStage extends StatelessWidget {
         ),
         composer,
       ],
+    );
+  }
+
+  /// 사람 위에만 누르는 자리를 둔다. 언덕과 바위는 눌리지 않는다.
+  Widget _personTarget(BoxConstraints box, VoidCallback onTap) {
+    final unit = box.maxWidth / StandingFigure.design.width;
+    final figureTop = box.maxHeight - StandingFigure.design.height * unit;
+    return Positioned(
+      left: person.left * unit,
+      top: figureTop + person.top * unit,
+      width: person.width * unit,
+      height: person.height * unit,
+      child: Semantics(
+        button: true,
+        label: figureLabel,
+        excludeSemantics: true,
+        child: GestureDetector(
+          key: figureKey,
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: const MouseRegion(cursor: SystemMouseCursors.click),
+        ),
+      ),
     );
   }
 }
@@ -397,8 +567,11 @@ class _ConversationBackdropState extends State<ConversationBackdrop> {
         child: ConversationStage(
           header: hidden(
             CallHeader(
-              elapsed: () => Duration.zero,
-              onHangUp: () {},
+              date: DateTime.now(),
+              onPickDate: () {},
+              onTheme: () {},
+              themeChosen: false,
+              onMakePage: () {},
               sound: widget.sound,
             ),
           ),

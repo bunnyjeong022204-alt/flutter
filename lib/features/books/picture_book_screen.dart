@@ -6,6 +6,7 @@ import '../../services/ai_service.dart';
 import '../../services/library.dart';
 import '../../widgets/open_book.dart';
 import '../../widgets/paper_page.dart';
+import '../../widgets/picture_download_button.dart';
 import 'book_cover.dart';
 import 'book_viewer.dart';
 import 'page_actions.dart';
@@ -73,7 +74,15 @@ class PictureBookScreen extends StatelessWidget {
                     ? '${record.page.title} ${record.page.style.label} 그림'
                     : '${record.page.style.label} 그림',
               ),
-              const SizedBox(height: 6),
+              // 지금 보이는 그림(고른 화풍)을 이 기기에 내려받는다.
+              Center(
+                child: PictureDownloadButton(
+                  scene: record.page.scene,
+                  seed: record.page.seed,
+                  style: record.page.style,
+                  date: record.date,
+                ),
+              ),
               Center(
                 child: StyleSwitch(
                   value: record.page.style,

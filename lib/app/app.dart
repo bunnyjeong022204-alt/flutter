@@ -33,6 +33,8 @@ class NightCallApp extends StatefulWidget {
 class _NightCallAppState extends State<NightCallApp> {
   late final SoundController _sound = SoundController(
     widget.soundPlayer ?? AssetSoundPlayer(),
+    // 설정에서 고른 값을 이 브라우저에서 읽는다.
+    widget.library.soundEnabled,
   );
   late final VoiceService _voice = widget.voice ?? VoiceService.platform();
 

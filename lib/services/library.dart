@@ -65,6 +65,7 @@ class Library extends ChangeNotifier {
   static const _draftsKey = 'drafts.v1';
   static const _textHiddenKey = 'pictureBook.textHidden.v1';
   static const _settingsKey = 'diary.settings.v1';
+  static const _soundKey = 'app.sound.v1';
   static const _photoPrefix = 'journal.photo.v1.';
 
   /// 다이어리 안 두 보기의 기본 이름.
@@ -95,6 +96,13 @@ class Library extends ChangeNotifier {
     final value = _settings[key];
     return value is String && value.trim().isNotEmpty ? value.trim() : fallback;
   }
+
+  /// 효과음을 켜 두었는지. 고른 적이 없으면 켜져 있다(사용자 결정, 2026-12-03).
+  bool get soundEnabled => _store.read(_soundKey) != 'off';
+
+  /// 효과음 켜기/끄기를 이 브라우저에 저장한다. 앱을 다시 열어도 유지된다.
+  Future<bool> setSoundEnabled(bool on) =>
+      _store.write(_soundKey, on ? 'on' : 'off');
 
   /// 다이어리 설정을 저장한다. 이름을 비우면 기본 이름으로 돌아간다.
   Future<bool> saveSettings({

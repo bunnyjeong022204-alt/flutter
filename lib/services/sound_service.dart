@@ -23,8 +23,8 @@ class AssetSoundPlayer implements SoundPlayer {
   Future<void> dispose() async => _player?.dispose();
 }
 
-/// 효과음은 기본으로 켜져 있다(사용자 결정, 2026-12-03). 켜고 끄는 아이콘은 화면에서 숨겼지만
-/// [toggle]은 남겨 둔다.
+/// 효과음은 기본으로 켜져 있다(사용자 결정, 2026-12-03). 켜고 끄는 아이콘은 화면에 두지 않고,
+/// 설정의 ‘효과음’ 스위치로 바꾼다. 꺼져 있으면 어떤 효과음도 내지 않는다.
 class SoundController extends ChangeNotifier {
   SoundController(this._player, [this._enabled = true]);
 
@@ -37,6 +37,11 @@ class SoundController extends ChangeNotifier {
     _enabled = !_enabled;
     notifyListeners();
     if (_enabled) playConnection();
+  }
+
+  /// 설정의 스위치에서 쓴다. 켜면 들어 볼 수 있게 한 번 울린다.
+  void setEnabled(bool on) {
+    if (on != _enabled) toggle();
   }
 
   void playConnection() {

@@ -4,6 +4,7 @@ import '../../app/theme/colors.dart';
 import '../../models/story.dart';
 import '../../services/ai_service.dart';
 import '../../services/library.dart';
+import '../../services/sound_service.dart';
 import '../../widgets/paper_page.dart';
 import '../preview/story_preview_screen.dart';
 import 'book_cover.dart';
@@ -18,6 +19,7 @@ class MyBooksScreen extends StatelessWidget {
     required this.library,
     required this.aiService,
     this.onStartRecord,
+    this.sound,
   });
 
   static const screenTitle = '다이어리';
@@ -32,17 +34,34 @@ class MyBooksScreen extends StatelessWidget {
   /// 다이어리에서 바로 새 대화를 시작한다. 없으면 단추를 보이지 않는다.
   final VoidCallback? onStartRecord;
 
-  static Route<void> route(
+  /// 설정의 효과음 스위치가 바꿀 소리.
+  final SoundController? sound;
+
+  static PageRoute<void> route(
     Library library,
     AiService aiService, {
     VoidCallback? onStartRecord,
-  }) => MaterialPageRoute(
-    builder: (_) => MyBooksScreen(
+    SoundController? sound,
+    bool fadeIn = false,
+  }) {
+    Widget build(BuildContext _) => MyBooksScreen(
       library: library,
       aiService: aiService,
       onStartRecord: onStartRecord,
-    ),
-  );
+      sound: sound,
+    );
+    if (!fadeIn) return MaterialPageRoute(builder: build);
+    // 대화창의 사람에게 다가간 끝에서 다이어리가 떠오른다.
+    return PageRouteBuilder(
+      pageBuilder: (context, _, _) => build(context),
+      transitionDuration: const Duration(milliseconds: 380),
+      reverseTransitionDuration: const Duration(milliseconds: 300),
+      transitionsBuilder: (context, animation, _, child) => FadeTransition(
+        opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+        child: child,
+      ),
+    );
+  }
 
   /// 책을 펼친다. 책을 닫고 돌아올 때 끝난다.
   Future<void> _open(BuildContext context, BookKind kind) {
@@ -94,8 +113,10 @@ class MyBooksScreen extends StatelessWidget {
       // 설정은 다이어리 안에 있다.
       action: IconButton(
         tooltip: DiarySettingsScreen.title,
-        onPressed: () =>
-            Navigator.push(context, DiarySettingsScreen.route(library)),
+        onPressed: () => Navigator.push(
+          context,
+          DiarySettingsScreen.route(library, sound: sound),
+        ),
         icon: const Icon(Icons.settings_outlined),
         color: NCColors.cocoaBrown,
       ),

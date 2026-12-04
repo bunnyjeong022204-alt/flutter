@@ -3,8 +3,10 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../../models/chat_message.dart';
+import '../decorate/decor_choices.dart';
 import '../../models/story.dart';
 import '../../services/ai_service.dart';
+import '../../services/memory_recall.dart';
 
 /// 통화마다 다른 번호. 지난 통화의 응답을 가려낸다.
 String newSessionId(DateTime at) =>
@@ -13,8 +15,13 @@ String newSessionId(DateTime at) =>
 
 /// 통화 한 건의 상태.
 class CallController extends ChangeNotifier {
-  CallController(this._ai, {DateTime Function()? clock, String? sessionId})
-    : _clock = clock ?? DateTime.now {
+  CallController(
+    this._ai, {
+    DateTime Function()? clock,
+    String? sessionId,
+    List<MemorySnippet> Function(List<ChatMessage> conversation)? recall,
+  }) : _clock = clock ?? DateTime.now,
+       _recall = recall {
     _startedAt = _clock();
     this.sessionId = sessionId ?? newSessionId(_startedAt);
     _messages.addAll([
@@ -27,6 +34,9 @@ class CallController extends ChangeNotifier {
 
   final AiService _ai;
   final DateTime Function() _clock;
+
+  /// 이 기기에 저장된 기록에서 지금 대화와 관련 있는 것을 고른다. 없으면 기록을 건네지 않는다.
+  final List<MemorySnippet> Function(List<ChatMessage> conversation)? _recall;
 
   late final String sessionId;
   final List<ChatMessage> _messages = [];
@@ -45,11 +55,40 @@ class CallController extends ChangeNotifier {
   String? get error => _error;
   Duration get elapsed => _clock().difference(_startedAt);
 
+  DateTime? _diaryDate;
+  DateTime? _appendConfirmedOn;
+  DecorChoices? _theme;
+
+  /// 머리줄에서 고른 기록 날짜. 고르지 않았으면 대화를 시작한 날이다.
+  DateTime get diaryDate {
+    final at = _diaryDate ?? _startedAt;
+    return DateTime(at.year, at.month, at.day);
+  }
+
+  /// 머리줄에서 고른 그림 테마. 고르지 않았으면 null.
+  DecorChoices? get theme => _theme;
+
+  /// 기록 날짜를 바꾼다. [appendConfirmed] 면 그 날짜의 기존 기록에 이어 쓰기로
+  /// 이미 확인한 것이라, 오늘의 페이지에서 저장할 때 다시 묻지 않는다.
+  void chooseDate(DateTime date, {bool appendConfirmed = false}) {
+    _diaryDate = DateTime(date.year, date.month, date.day);
+    _appendConfirmedOn = appendConfirmed ? _diaryDate : null;
+    notifyListeners();
+  }
+
+  set theme(DecorChoices? theme) {
+    _theme = theme;
+    notifyListeners();
+  }
+
   /// 지금까지의 통화 내용.
   CallDraft snapshot() => CallDraft(
     sessionId: sessionId,
     startedAt: _startedAt,
     messages: messages,
+    diaryDate: _diaryDate == null ? null : diaryDate,
+    theme: _theme,
+    appendConfirmedOn: _appendConfirmedOn,
   );
 
   Future<void> checkServer() async {
@@ -77,7 +116,12 @@ class CallController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final reply = await _ai.sendMessage(sessionId, messages);
+      final reply = await _ai.sendMessage(
+        sessionId,
+        messages,
+        memories: _recall?.call(messages) ?? const [],
+        today: diaryDate,
+      );
       if (_disposed) return true;
       _messages.add(ChatMessage(ChatRole.assistant, reply.text));
       _isMock = reply.isMock;

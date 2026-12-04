@@ -3,10 +3,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:night_call/features/decorate/decor_choices.dart';
 import 'package:night_call/features/decorate/decor_panel.dart';
+import 'package:night_call/features/decorate/decorate_sheet.dart'
+    show ThemeSheet;
 import 'package:night_call/app/app.dart';
 import 'package:night_call/app/theme/typography.dart';
+import 'package:night_call/features/books/diary_settings_screen.dart';
 import 'package:night_call/features/books/my_books_screen.dart';
 import 'package:night_call/features/call/call_controller.dart';
+import 'package:night_call/features/call/call_header.dart';
 import 'package:night_call/features/call/call_screen.dart';
 import 'package:night_call/features/call/composer.dart';
 import 'package:night_call/features/call/rising_words.dart';
@@ -14,10 +18,13 @@ import 'package:night_call/features/garden/garden_gate.dart';
 import 'package:night_call/features/garden/gate_screen.dart';
 import 'package:night_call/features/preview/story_preview_screen.dart';
 import 'package:night_call/models/story.dart';
+import 'package:night_call/services/file_download.dart';
 import 'package:night_call/services/library.dart';
 import 'package:night_call/services/voice_service.dart';
 import 'package:night_call/widgets/dial_send_button.dart';
 import 'package:night_call/widgets/mic_button.dart';
+import 'package:night_call/widgets/paper_page.dart' show koreanDate;
+import 'package:night_call/widgets/picture_download_button.dart';
 
 import 'support/fakes.dart';
 
@@ -92,7 +99,7 @@ void main() {
   }
 
   Future<void> hangUp(WidgetTester tester) async {
-    await tester.tap(find.text('끊기'));
+    await tester.tap(find.text(CallHeader.makePageLabel));
     await settle(tester);
   }
 
@@ -223,6 +230,101 @@ void main() {
     await hangUp(tester);
   });
 
+  testWidgets('오프닝의 설정 단추로 설정을 열고, 효과음을 끄면 저장되고 소리가 나지 않는다', (tester) async {
+    await launch(tester);
+    await tester.tap(find.bySemanticsLabel(GateScreen.settingsLabel));
+    await settle(tester);
+    expect(find.byType(DiarySettingsScreen), findsOneWidget);
+    final soundSwitch = find.widgetWithText(
+      SwitchListTile,
+      DiarySettingsScreen.soundLabel,
+    );
+    expect(tester.widget<SwitchListTile>(soundSwitch).value, isTrue);
+
+    await tester.tap(soundSwitch);
+    await settle(tester);
+    expect(tester.widget<SwitchListTile>(soundSwitch).value, isFalse);
+    expect(library.soundEnabled, isFalse);
+
+    // 앱을 다시 열어도 꺼져 있고, 대문을 열고 페이지를 만들어도 소리가 나지 않는다.
+    library = Library(store);
+    await tester.pumpWidget(const SizedBox());
+    await launch(tester);
+    sound.plays = 0;
+    await answer(tester);
+    await send(tester, '안녕');
+    ai.reply('네.');
+    await settle(tester);
+    await hangUp(tester);
+    expect(sound.plays, 0);
+  });
+
+  testWidgets('다이어리 안 설정에서도 같은 효과음 스위치를 쓴다', (tester) async {
+    await launch(tester);
+    await tester.tap(find.bySemanticsLabel(GateScreen.booksLabel));
+    await settle(tester);
+    await tester.tap(find.byTooltip(DiarySettingsScreen.title));
+    await settle(tester);
+    final soundSwitch = find.widgetWithText(
+      SwitchListTile,
+      DiarySettingsScreen.soundLabel,
+    );
+    await tester.tap(soundSwitch);
+    await settle(tester);
+    expect(library.soundEnabled, isFalse);
+    // 다시 켜면 들어 볼 수 있게 한 번 울린다.
+    sound.plays = 0;
+    await tester.tap(soundSwitch);
+    await settle(tester);
+    expect(library.soundEnabled, isTrue);
+    expect(sound.plays, 1);
+  });
+
+  testWidgets('오늘의 페이지에서 그림을 내려받고, 그림이 없으면 알린다', (tester) async {
+    final names = <String>[];
+    final original = FileDownload.save;
+    FileDownload.save = (bytes, name, type) async {
+      names.add(name);
+      return true;
+    };
+    addTearDown(() => FileDownload.save = original);
+
+    await talkAndHangUp(tester, '산책을 했어요');
+    Future<void> download() async {
+      await tester.ensureVisible(find.text(PictureDownloadButton.label));
+      await tester.pump();
+      await tester.tap(find.text(PictureDownloadButton.label));
+      // 그림을 PNG 로 굽는 일은 실제 시간이 걸린다. 버튼이 다시 눌릴 때까지 기다린다.
+      for (var i = 0; i < 50; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+        final button = tester.widget<TextButton>(
+          find.ancestor(
+            of: find.text(PictureDownloadButton.label),
+            matching: find.byWidgetPredicate((w) => w is TextButton),
+          ),
+        );
+        if (button.onPressed != null) break;
+      }
+      await settle(tester);
+    }
+
+    // 페이지가 아직 만들어지지 않았다.
+    await download();
+    expect(find.text(PictureDownloadButton.noPictureNotice), findsOneWidget);
+    expect(names, isEmpty);
+
+    ai.page();
+    await settle(tester);
+    await download();
+    expect(names, ['일필로_그림_${dateKey(DateTime.now())}.png']);
+    expect(find.text(PictureDownloadButton.startedNotice), findsOneWidget);
+    // 내려받기는 저장이 아니다.
+    expect(library.records, isEmpty);
+  });
+
   testWidgets('대문을 여러 번 눌러도 한 번만 들어간다', (tester) async {
     await launch(tester);
     final gate = find.bySemanticsLabel(GateScreen.gateLabel);
@@ -316,7 +418,7 @@ void main() {
   testWidgets('들어가자마자 끊어도 된다', (tester) async {
     await launch(tester);
     await answer(tester);
-    await tester.tap(find.text('끊기'));
+    await tester.tap(find.text(CallHeader.makePageLabel));
     await settle(tester);
 
     expect(find.text(StoryPreviewScreen.emptyText), findsOneWidget);
@@ -341,7 +443,12 @@ void main() {
     for (final line in CallController.openingLines) {
       expect(find.text(line), findsOneWidget);
     }
-    expect(find.text('대화 중'), findsOneWidget);
+    // 머리줄: [날짜] [그림 테마] [페이지 만들기].
+    final today = DateUtils.dateOnly(DateTime.now());
+    expect(find.text(CallHeader.shortDate(today)), findsOneWidget);
+    expect(find.text(CallHeader.themeLabel), findsOneWidget);
+    expect(find.text(CallHeader.makePageLabel), findsOneWidget);
+    expect(find.text('끊기'), findsNothing);
     expect(find.textContaining('Night Call'), findsNothing);
     expect(find.text(Composer.defaultNote), findsOneWidget);
   });
@@ -359,7 +466,10 @@ void main() {
       ),
     );
     final fonts = {
-      for (final text in texts) text.text.style?.fontFamily: text.text,
+      for (final text in texts)
+        // 머리줄 단추의 아이콘은 글자가 아니다.
+        if (text.text.style?.fontFamily != 'MaterialIcons')
+          text.text.style?.fontFamily: text.text,
     };
     expect(fonts.keys, [NCFonts.chat], reason: '$fonts');
     final field = tester.widget<TextField>(find.byType(TextField));
@@ -624,6 +734,100 @@ void main() {
     expect(library.drafts.single.page!.body, '비가 오는 길이었다.');
   });
 
+  testWidgets('대화창에서 기록이 있는 날짜를 고르면 이어 쓸지 묻고, 그 날짜로 페이지를 만든다', (tester) async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    // 이번 달 1일을 고른다. 오늘이 1일이면 고를 다른 날이 없다.
+    if (today.day == 1) return;
+    final first = DateTime(today.year, today.month);
+    await library.save(record(date: first, title: '지난 이야기'));
+    await open(tester);
+    await send(tester, '저녁 이야기예요');
+    ai.reply('그러셨군요.');
+    await settle(tester);
+
+    Future<void> pickFirst() async {
+      await tester.tap(find.text(CallHeader.shortDate(today)));
+      await settle(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(DatePickerDialog),
+          matching: find.text('1'),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.text('OK'));
+      await settle(tester);
+    }
+
+    // 취소하면 날짜를 바꾸지 않는다.
+    await pickFirst();
+    expect(find.text(CallScreen.appendQuestion(first)), findsOneWidget);
+    await tester.tap(find.text('취소'));
+    await settle(tester);
+    expect(find.text(CallHeader.shortDate(today)), findsOneWidget);
+
+    await pickFirst();
+    await tester.tap(find.text(CallScreen.appendLabel));
+    await settle(tester);
+    expect(find.text(CallHeader.shortDate(first)), findsOneWidget);
+    expect(library.drafts.single.targetDate, first);
+
+    // 페이지 만들기는 오늘의 페이지로 갈 뿐 저장하지 않는다.
+    await hangUp(tester);
+    expect(find.byType(StoryPreviewScreen), findsOneWidget);
+    expect(find.text(koreanDate(first)), findsOneWidget);
+    expect(library.records.single.page.title, '지난 이야기');
+    expect(library.drafts.single.targetDate, first);
+
+    // 대화창에서 이미 '추가하기'를 골랐으니 저장할 때는 다시 묻지 않고 잇는다.
+    ai.page(body: '저녁에는 산책을 했다.');
+    await settle(tester);
+    await press(tester, StoryPreviewScreen.saveLabel);
+    expect(find.text(StoryPreviewScreen.appendQuestion(first)), findsNothing);
+    expect(library.records.single.page.title, '지난 이야기');
+    expect(library.records.single.page.body, endsWith('저녁에는 산책을 했다.'));
+    expect(library.drafts, isEmpty);
+    expect(find.text(StoryPreviewScreen.appendedNotice), findsOneWidget);
+  });
+
+  testWidgets('그림 테마는 A2UI 패널에서 고르고, 페이지를 만들 때 무료 장면 요청에 담긴다', (tester) async {
+    await open(tester);
+    await send(tester, '카페에 갔어요');
+    ai.reply('그러셨군요.');
+    await settle(tester);
+
+    await tester.tap(find.text(CallHeader.themeLabel));
+    await settle(tester);
+    final themeTitle = find.descendant(
+      of: find.byType(ThemeSheet),
+      matching: find.text(DecorPanel.themeTitle),
+    );
+    expect(themeTitle, findsOneWidget);
+    // 테마 패널은 그림을 그리지 않는다.
+    expect(find.text(DecorPanel.drawLabel), findsNothing);
+    await press(tester, '숲속');
+    await press(tester, DecorPanel.themeSaveLabel);
+    expect(find.byType(ThemeSheet), findsNothing);
+    expect(ai.sceneRequests, isEmpty);
+    expect(library.drafts.single.theme!.place, 'forest');
+
+    // 다시 열면 고른 값에서 시작한다.
+    await tester.tap(find.text(CallHeader.themeLabel));
+    await settle(tester);
+    await press(tester, DecorPanel.cancelLabel);
+    expect(library.drafts.single.theme!.place, 'forest');
+
+    await hangUp(tester);
+    ai.page();
+    await settle(tester);
+    expect(ai.decorRequests.single!.place, 'forest');
+    expect(ai.sceneRequests.single.title, '쏟아진 라떼');
+    ai.scene();
+    await settle(tester);
+    expect(library.drafts.single.page!.scene.weather, 'rain');
+    expect(library.records, isEmpty);
+  });
+
   testWidgets('같은 날짜에 저장하면 먼저 묻고, 취소하면 아무것도 바꾸지 않는다', (tester) async {
     final today = DateUtils.dateOnly(DateTime.now());
     await library.save(record(date: today, title: '아침 이야기'));
@@ -767,6 +971,47 @@ void main() {
     expect(library.records.single.page.title, '산책');
     expect(library.drafts, isEmpty);
     expect(find.byType(MyBooksScreen), findsOneWidget);
+  });
+
+  testWidgets('대화창의 사람을 누르면 다가간 뒤 다이어리가 열리고, 뒤로 가면 오프닝으로 간다', (tester) async {
+    await open(tester);
+    await send(tester, '산책을 했어요');
+    ai.reply('좋았겠어요.');
+    await settle(tester);
+
+    double zoom() {
+      final stage = find.descendant(
+        of: find.byType(CallScreen),
+        matching: find.byType(ConversationStage),
+      );
+      final transform = tester.widget<Transform>(
+        find.ancestor(of: stage, matching: find.byType(Transform)).first,
+      );
+      return transform.transform.getMaxScaleOnAxis();
+    }
+
+    expect(zoom(), 1);
+    await tester.tap(find.bySemanticsLabel(ConversationStage.figureLabel));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    // 다가가는 중에는 아직 대화창이다.
+    expect(zoom(), greaterThan(1.2));
+    expect(find.byType(MyBooksScreen), findsNothing);
+
+    await settle(tester);
+    expect(find.byType(MyBooksScreen), findsOneWidget);
+    // 대화는 보관되고, 아직 저장하지 않는다.
+    expect(library.drafts.single.hasStory, isTrue);
+    expect(library.records, isEmpty);
+
+    // 뒤로 가면 대화창이 아니라 오프닝(대문)으로 간다. 대화는 보관돼 있다.
+    Navigator.of(tester.element(find.byType(MyBooksScreen))).pop();
+    await settle(tester);
+    expect(find.byType(MyBooksScreen), findsNothing);
+    expect(find.byType(CallScreen), findsNothing);
+    expect(find.bySemanticsLabel(GateScreen.gateLabel), findsOneWidget);
+    expect(library.drafts.single.hasStory, isTrue);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('다이어리에서 새 기록을 시작하면 바로 대화창으로 간다', (tester) async {

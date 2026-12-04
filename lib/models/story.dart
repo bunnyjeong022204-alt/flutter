@@ -1,3 +1,4 @@
+import '../features/decorate/decor_choices.dart';
 import 'chat_message.dart';
 
 /// 제목과 본문의 길이 제한. 서버(backend/providers.py)와 같다.
@@ -411,6 +412,8 @@ class CallDraft {
     this.page,
     this.supportNotice,
     this.diaryDate,
+    this.theme,
+    this.appendConfirmedOn,
   });
 
   factory CallDraft.fromJson(Map<String, dynamic> json) {
@@ -426,6 +429,12 @@ class CallDraft {
       diaryDate: json['diaryDate'] == null
           ? _dateOnly(startedAt)
           : DateTime.parse(json['diaryDate'] as String),
+      theme: json['theme'] is Map<String, dynamic>
+          ? DecorChoices.fromJson(json['theme'] as Map<String, dynamic>)
+          : null,
+      appendConfirmedOn: json['appendConfirmedOn'] is String
+          ? DateTime.parse(json['appendConfirmedOn'] as String)
+          : null,
     );
   }
 
@@ -442,6 +451,18 @@ class CallDraft {
   /// 사용자가 기록하려는 날짜. 예전 통화 기록은 시작 날짜로 읽는다.
   final DateTime? diaryDate;
 
+  /// 대화 중에 고른 그림 테마. 페이지를 만들 때 그림에 입힌다. 고르지 않았으면 null.
+  final DecorChoices? theme;
+
+  /// 대화창에서 날짜를 고를 때 '추가하기'로 이어 쓰기를 이미 확인한 날짜.
+  /// 저장하는 날짜가 이 날이면 다시 묻지 않는다.
+  final DateTime? appendConfirmedOn;
+
+  /// 이 날짜의 기존 기록에 이어 쓰기를 이미 확인했는지.
+  bool appendConfirmedFor(DateTime date) =>
+      appendConfirmedOn != null &&
+      _dateOnly(appendConfirmedOn!) == _dateOnly(date);
+
   DateTime get targetDate => _dateOnly(diaryDate ?? startedAt);
 
   /// 사용자가 한마디라도 남겼는지. 없으면 페이지를 만들지 않는다.
@@ -454,6 +475,8 @@ class CallDraft {
     page: page,
     supportNotice: supportNotice ?? this.supportNotice,
     diaryDate: diaryDate,
+    theme: theme,
+    appendConfirmedOn: appendConfirmedOn,
   );
 
   CallDraft withDiaryDate(DateTime date) => CallDraft(
@@ -463,6 +486,8 @@ class CallDraft {
     page: page,
     supportNotice: supportNotice,
     diaryDate: _dateOnly(date),
+    theme: theme,
+    appendConfirmedOn: appendConfirmedOn,
   );
 
   Map<String, dynamic> toJson() => {
@@ -472,6 +497,8 @@ class CallDraft {
     'page': page?.toJson(),
     'supportNotice': supportNotice,
     'diaryDate': dateKey(targetDate),
+    'theme': ?theme?.toJson(),
+    if (appendConfirmedOn case final on?) 'appendConfirmedOn': dateKey(on),
   };
 }
 

@@ -20,6 +20,10 @@
 - Journal content can be switched between “내 원문만” and “AI 정리글 (음성 메모 시 편해요)”. Preserve both the user's original typed/transcribed text and the saved AI-edited final text. The display setting must not delete or overwrite either.
 - Settings live inside the Diary.
 - The screen flow is 오프닝 → 대화창 → 오늘의 페이지 → 다이어리.
+- The 대화창 header is [날짜] [그림 테마] [페이지 만들기] (user request, 2026-12-04). It replaced the call timer, “대화 중” and “끊기”.
+  - 날짜 opens a date picker (no future dates). If the chosen date already has a record, ask the same append question (“취소” / “추가하기”) before switching. If the user chose 추가하기 there, saving 오늘의 페이지 to that same date appends without asking again (user decision, 2026-12-04). If the date is changed again in 오늘의 페이지, or the record appeared later, the save-time question is asked as usual.
+  - 그림 테마 opens an A2UI panel that reuses the 그림 꾸미기 fields, without drawing, preview or reference photo. The theme is kept with the draft and applied through the free mock `/api/scene` when the page is made.
+  - 페이지 만들기 ends the conversation and opens 오늘의 페이지. It never saves.
 - Portfolio presentation uses a garden-themed invitation as the entry to the IL FILO page, not the app's garden gate. The portfolio itself should carry garden, yarn, and cross-stitch motifs.
 - A portfolio voice demonstration may show the intended microphone interaction as a clearly labeled concept prototype until browser speech input/output is actually implemented.
 
@@ -28,7 +32,8 @@
 - Total backend and AI model cost must be 0 KRW. Do not call paid Claude or OpenAI APIs.
 - This is an unconditional product rule: the app runtime uses the local mock only. Paid provider classes, API keys, and provider-selection overrides must not be present in the runtime. Never rely on a temporary free tier.
 - Reference-photo influence on generated scenes and further location-specific backgrounds are phase-two work. Café, school (classroom) and restaurant interiors were built on 2026-12-03 at the user's request, alongside the studio and room interiors; other places (office, etc.) remain phase two. The current prototype's simple local photo tint is experimental, not an MVP promise.
-- The sound-effect icon is hidden, but preserve the sound capability and its code. Sound is ON by default (user decision, 2026-12-03; changed from off).
+- There is no sound-effect icon on screen. Sound is turned on or off with the ‘효과음’ switch in 설정, saved in this browser (`app.sound.v1`). When off, no sound effect plays. Sound is ON by default (user decision, 2026-12-03; the switch was added on user request, 2026-12-04).
+- 설정 has one screen. The 오프닝 settings icon (bottom right) and the 다이어리 settings icon both open it (user request, 2026-12-04).
 - Read-aloud (TTS) reads only the AI reply to a message the user sent by voice. Typed messages are not read aloud (user-confirmed, 2026-12-03).
 - The backend has no paid-AI path at all. Do not describe paid AI as something that could be switched on.
 - Keep records and photos local for this personal prototype. Photos must not be uploaded to the app backend.

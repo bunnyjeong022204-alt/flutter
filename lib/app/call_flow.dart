@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../features/books/diary_settings_screen.dart';
 import '../features/books/my_books_screen.dart';
 import '../features/call/call_screen.dart';
 import '../features/garden/gate_screen.dart';
@@ -9,6 +10,7 @@ import '../features/preview/story_preview_screen.dart';
 import '../models/story.dart';
 import '../services/ai_service.dart';
 import '../services/library.dart';
+import '../services/memory_recall.dart';
 import '../services/sound_service.dart';
 import '../services/voice_service.dart';
 import '../services/voice_stub.dart';
@@ -85,8 +87,51 @@ class _CallFlowState extends State<CallFlow> {
         widget.library,
         widget.aiService,
         onStartRecord: _startFromBooks,
+        sound: widget.sound,
       ),
     );
+  }
+
+  /// 오프닝의 설정 단추. 다이어리 안의 설정 화면을 그대로 연다.
+  void _openSettings() {
+    Navigator.push<void>(
+      context,
+      DiarySettingsScreen.route(
+        widget.library,
+        sound: widget.sound,
+        backLabel: '오프닝으로',
+      ),
+    );
+  }
+
+  /// 대화창의 사람에게 다가간 끝에서 다이어리를 띄운다. 다이어리가 다 떠오르면
+  /// 밑의 화면을 오프닝으로 바꿔 두어, 뒤로 가면 오프닝이 나온다. 대화는 보관해 둔다.
+  void _openBooksFromCall(CallDraft draft) {
+    _keep(draft);
+    final route = MyBooksScreen.route(
+      widget.library,
+      widget.aiService,
+      onStartRecord: _startFromBooks,
+      sound: widget.sound,
+      fadeIn: true,
+    );
+    Navigator.push<void>(context, route);
+    final animation = route.animation;
+    void toGate() {
+      if (mounted && _inCall) setState(() => _inCall = false);
+    }
+
+    if (animation == null || animation.isCompleted) {
+      toGate();
+      return;
+    }
+    void listen(AnimationStatus status) {
+      if (status == AnimationStatus.forward) return;
+      animation.removeStatusListener(listen);
+      toGate();
+    }
+
+    animation.addStatusListener(listen);
   }
 
   /// 다이어리에서 새 기록을 시작한다. 위에 쌓인 화면을 닫고 바로 대화창으로 간다.
@@ -125,6 +170,11 @@ class _CallFlowState extends State<CallFlow> {
           sound: widget.sound,
           voice: widget.voice,
           onProgress: _keep,
+          hasRecordOn: (date) => widget.library.recordOn(date) != null,
+          // 답장을 받을 때 이 브라우저의 기록 가운데 관련 있는 것만 이 컴퓨터의 로컬 AI 에 건넨다.
+          recall: (talk) => MemoryRecall.find(widget.library.records, talk),
+          // 사람을 누르면 다가간 끝에서 다이어리가 떠오른다.
+          onOpenDiary: _openBooksFromCall,
           onHangUp: (draft) {
             _keep(draft);
             setState(() {
@@ -139,6 +189,7 @@ class _CallFlowState extends State<CallFlow> {
       sound: widget.sound,
       onEntered: () => setState(() => _inCall = true),
       onOpenBooks: _openBooks,
+      onOpenSettings: _openSettings,
     );
   }
 

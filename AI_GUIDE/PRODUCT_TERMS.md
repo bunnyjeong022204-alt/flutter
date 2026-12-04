@@ -6,13 +6,15 @@ Use these names in product discussion, UI copy, requirements, prompts, and code 
 |---|---|---|
 | 오프닝 | First screen with the garden gate | 인트로, 전화기 화면 |
 | 대화창 | One place for both spoken and typed conversation | Treating 통화 화면 and 채팅 화면 as separate places |
-| 오늘의 페이지 | Screen shown after the user presses 끊기, where the text and scene are reviewed, edited, and saved | 결과 화면, 스토리 미리보기 |
+| 오늘의 페이지 | Screen shown after the user presses 페이지 만들기 in 대화창, where the text and scene are reviewed, edited, and saved | 결과 화면, 스토리 미리보기 |
+| 페이지 만들기 | 대화창 header button that ends the conversation and opens 오늘의 페이지. It does not save | 끊기 (old label) |
+| 그림 테마 | Picture conditions (배경, 분위기, 색감, 곁들일 요소, 표현, 그릴 순간, 자유 요청) chosen in 대화창 before the page is made | 스타일 프리셋 |
 | 기록 | One saved memory, independent of its date | Using 날짜 as the name of the saved item |
 | 날짜 | Calendar date associated with a record | 기록 날짜, 기록날짜 |
 | 다이어리 | Saved-record home containing 일지, 그림, 설정 | 내 책 |
 | 일지 | Text view of records | 일기책 |
 | 그림 | Yarn/embroidery scene view of records | 나의 그림책, 그림책 |
-| 설정 | Settings screen inside 다이어리 | A separate top-level menu |
+| 설정 | Settings screen inside 다이어리. The 오프닝 settings icon opens the same screen (2026-12-04 user request) | A second, separate settings screen |
 
 ## Record and date distinction
 

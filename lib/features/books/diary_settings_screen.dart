@@ -1,12 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/library.dart';
+import '../../services/sound_service.dart';
 import '../../widgets/paper_page.dart';
 
 /// 다이어리 안의 설정: 일지·그림의 표시 이름과, 일지에 보여 줄 글.
 /// 보기 설정만 바꾸고 기록의 글(원문·AI 정리글)은 건드리지 않는다.
 class DiarySettingsScreen extends StatefulWidget {
-  const DiarySettingsScreen({super.key, required this.library});
+  const DiarySettingsScreen({
+    super.key,
+    required this.library,
+    this.sound,
+    this.backLabel = '다이어리로',
+  });
 
   static const title = '설정';
   static const saveLabel = '설정 저장';
@@ -14,6 +20,8 @@ class DiarySettingsScreen extends StatefulWidget {
   static const originalLabel = '내 원문만';
   static const aiLabel = 'AI 정리글 (음성 메모 시 편해요)';
   static const savedNotice = '설정을 저장했어요.';
+  static const soundLabel = '효과음';
+  static const soundNote = '대문이 열릴 때와 페이지를 만들 때 나는 소리예요. 바로 적용되고 이 브라우저에 저장돼요.';
   static const maxLabelLength = 12;
   static const deleteAllLabel = '모든 기록 삭제';
   static const deleteAllAction = '모두 삭제';
@@ -32,8 +40,21 @@ class DiarySettingsScreen extends StatefulWidget {
 
   final Library library;
 
-  static Route<void> route(Library library) =>
-      MaterialPageRoute(builder: (_) => DiarySettingsScreen(library: library));
+  /// 효과음 스위치가 바꿀 소리. 없으면 스위치를 보이지 않는다.
+  final SoundController? sound;
+  final String backLabel;
+
+  static Route<void> route(
+    Library library, {
+    SoundController? sound,
+    String backLabel = '다이어리로',
+  }) => MaterialPageRoute(
+    builder: (_) => DiarySettingsScreen(
+      library: library,
+      sound: sound,
+      backLabel: backLabel,
+    ),
+  );
 
   @override
   State<DiarySettingsScreen> createState() => _DiarySettingsScreenState();
@@ -104,7 +125,7 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
   Widget build(BuildContext context) {
     return BookScaffold(
       title: DiarySettingsScreen.title,
-      backLabel: '다이어리로',
+      backLabel: widget.backLabel,
       onBack: () => Navigator.pop(context),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
@@ -116,6 +137,34 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (widget.sound case final sound?) ...[
+              PaperPage(
+                child: ListenableBuilder(
+                  listenable: sound,
+                  // 종이 위에서 스위치 물결이 보이도록 투명한 Material 을 깐다.
+                  builder: (context, _) => Material(
+                    type: MaterialType.transparency,
+                    child: SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        DiarySettingsScreen.soundLabel,
+                        style: NCBookText.title,
+                      ),
+                      subtitle: const Text(
+                        DiarySettingsScreen.soundNote,
+                        style: NCBookText.small,
+                      ),
+                      value: sound.enabled,
+                      onChanged: (on) {
+                        sound.setEnabled(on);
+                        widget.library.setSoundEnabled(on);
+                      },
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
             PaperPage(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

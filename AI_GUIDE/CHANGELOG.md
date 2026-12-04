@@ -277,3 +277,81 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - User request: "가족" now counts as several people. `people_count` returns at least 3 including the speaker, or more if more companions are named (capped at 4). Example: "가족이랑 식당에 갔어" → 3 people. Previously it counted as 1.
 - Validation: backend smoke test 63 PASS (new: 가족 → 3; 가족 + 엄마·아빠·동생 → 4).
 - Not committed or pushed.
+
+## 2026-12-04 09:25 KST — Claude Code
+
+- Files: lib/features/call/{call_header,call_screen,call_controller}.dart, lib/app/call_flow.dart, lib/features/decorate/{decor_panel,decor_choices,decorate_sheet}.dart, lib/features/preview/story_preview_screen.dart, lib/models/story.dart, test/app_flow_test.dart, test/decorate_test.dart, AI_GUIDE/{PRODUCT_TERMS,PROJECT_RULES}.md, diary_and_picture_book_prd.md (v0.6), docs/FEATURE_CATALOG.md, docs/HANDOFF_FOR_NEXT_AI.md.
+- User request: the 대화창 header is now [날짜] [그림 테마] [페이지 만들기]. It replaces the timer, “대화 중” and “끊기”.
+  - 날짜: opens a date picker (no future dates). If the date already has a record, it asks the existing append question (“취소” / “추가하기”) before switching; 취소 keeps the old date. The save-time confirmation in 오늘의 페이지 is unchanged, so it asks again at save.
+  - 그림 테마: opens an A2UI panel built from the same 그림 꾸미기 fields (`DecorPanel.messages(theme: true)`), without drawing, preview or reference photo. The choice is kept on `CallDraft.theme` (stored with the draft; old drafts read as no theme). When the page is made, 오늘의 페이지 sends it to the free mock `/api/scene`; on failure the default scene stays.
+  - 페이지 만들기: same action as the old 끊기. It opens 오늘의 페이지 and does not save.
+- No paid API added. Other screens and the existing 꾸미기 panel are unchanged (only `dart format` line wrapping in decorate_sheet.dart).
+- Validation:
+  - `flutter analyze` clean; `flutter test` 114 passed (new: header items, date pick with append question and cancel, theme panel → scene request, theme JSON round-trip).
+  - `flutter build web --base-href /app/` OK.
+  - Browser check at :8000/app/: the header shows the full date, the theme panel opens, picking 밤하늘 gave a night-sky page, and nothing was saved. No console errors.
+- Not committed or pushed.
+
+## 2026-12-04 09:31 KST — Claude Code
+
+- Files: lib/models/story.dart, lib/features/call/{call_controller,call_screen}.dart, lib/features/preview/story_preview_screen.dart, test/app_flow_test.dart, test/decorate_test.dart, AI_GUIDE/PROJECT_RULES.md, diary_and_picture_book_prd.md, docs/FEATURE_CATALOG.md.
+- User decision ("저장 확인 생략"): if the user chose 추가하기 when picking a date in the 대화창 header, saving 오늘의 페이지 to that same date appends without asking again.
+  - `CallDraft.appendConfirmedOn` records the confirmed date and is stored with the draft.
+  - Saving to a different date (changed in 오늘의 페이지), or to a date whose record appeared later, still asks as before.
+- Validation: `flutter analyze` clean; `flutter test` 114 passed (the date test now saves and checks that it appends with no question; JSON round-trip of the new field). `flutter build web` OK.
+- Not committed or pushed.
+
+## 2026-12-04 09:50 KST — Claude Code
+
+- Files: lib/features/call/call_screen.dart, lib/app/call_flow.dart, lib/features/books/my_books_screen.dart, test/app_flow_test.dart, diary_and_picture_book_prd.md, docs/FEATURE_CATALOG.md.
+- User request: tapping the main character (the person on the hill, `StandingFigure`) in the 대화창 zooms in toward her, then opens 다이어리.
+  - `ConversationStage` gets an optional `onFigureTap`; a tap target ("다이어리 열기") sits only over the person, not the hill or rock. The gate backdrop passes no callback, so nothing changes there.
+  - `CallScreen.onOpenDiary`: an 850ms easeInCubic zoom centered on the person, moving her to the screen center until she fills the screen. Then `MyBooksScreen.route(fadeIn: true)` fades in. On return, it zooms back out (450ms). With reduced motion it skips the zoom.
+  - The draft is kept (not saved) before opening. The header, 페이지 만들기, input and character asset are unchanged.
+- Validation:
+  - `flutter analyze` clean; `flutter test` 115 passed (new: tap → zooming → 다이어리 → back → zoom 1, words and composer intact).
+  - `flutter build web` OK.
+  - Browser check at :8000/app/: the tap area matches the person; mid-zoom the character fills the screen; 다이어리 opens; back returns to the chat. No console errors.
+- Not committed or pushed.
+
+## 2026-12-04 10:00 KST — Claude Code
+
+- Files: lib/features/call/call_screen.dart, lib/app/call_flow.dart, lib/features/books/my_books_screen.dart, test/app_flow_test.dart, diary_and_picture_book_prd.md, docs/FEATURE_CATALOG.md.
+- User correction ("뒤로 하면 오프닝으로 가야해"): after the character zoom opens 다이어리, going back now lands on the opening gate, not the 대화창.
+  - `CallFlow._openBooksFromCall` keeps the draft, pushes 다이어리 with the fade, and once the fade ends it swaps the screen underneath to the gate (`_inCall = false`). The zoom-back-out on return was removed.
+  - The kept draft can be resumed from 다이어리. The diary icon on the gate still opens 다이어리 as before.
+  - `MyBooksScreen.route` now returns `PageRoute<void>`.
+- Validation:
+  - `flutter analyze` clean; `flutter test` 115 passed (the zoom test now checks back → gate, no CallScreen, draft kept).
+  - `flutter build web` OK.
+  - Browser check: character tap → 다이어리 → back → gate. No console errors.
+- Not committed or pushed.
+
+## 2026-12-04 10:15 KST — Claude Code
+
+- Files: lib/features/garden/gate_screen.dart, lib/app/{app,call_flow}.dart, lib/features/books/{diary_settings_screen,my_books_screen}.dart, lib/services/{library,sound_service}.dart, lib/features/call/{rising_words,call_screen}.dart, assets/characters/girl_with_book.webp (new), pubspec.yaml, test/app_flow_test.dart, AI_GUIDE/{PROJECT_RULES,PRODUCT_TERMS}.md, diary_and_picture_book_prd.md, docs/FEATURE_CATALOG.md, docs/HANDOFF_FOR_NEXT_AI.md.
+- User request, four parts:
+  - 오프닝 settings icon: bottom right, mirroring the 다이어리 icon (shared `_RoundButton`). It opens the existing `DiarySettingsScreen` (reused, back label ‘오프닝으로’).
+  - 효과음 switch: at the top of 설정 (from both entry points). It applies at once and is saved in this browser (`Library.soundEnabled`, key `app.sound.v1`, default on). `NightCallApp` reads it at start. `SoundController.setEnabled` was added; when off, `playConnection` already plays nothing. No sound icon on screen (as before).
+  - Main character: the user's image (girl with a book), cropped only to its transparent margin (661×1121), saved as `assets/characters/girl_with_book.webp`. `StandingFigure` draws the yarn hill and rock as before and places the image at the old person's spot and height (`StandingFigure.character`), keeping its ratio. The drawn yarn person was removed from the picture. The gate backdrop uses the same widget.
+  - Tap → zoom → 다이어리: the tap target is now the whole image rect (`ConversationStage.person = StandingFigure.character`). Other 대화창 features are unchanged.
+- No paid API, no new drawing. lib/features/stitch/ untouched.
+- Validation:
+  - `flutter analyze` clean; `flutter test` 117 passed. New tests: gate settings → switch off → saved → after reopen no sound at gate/page making; the 다이어리 settings switch, which plays once when turned back on.
+  - `flutter build web` OK.
+  - Browser check at :8000/app/: the settings icon opens 설정; switch off → localStorage `"off"` → still off after reload (turned back on afterwards). The new character shows on the hill. Tapping the scarf tip zooms into the image, 다이어리 opens, and back returns to the gate. No console errors. The pane's screenshots lagged a few seconds, so frame timing there was not judged.
+- Not committed or pushed.
+
+## 2026-12-04 10:52 KST — Claude Code
+
+- Files: lib/features/stitch/stitch_animation.dart, lib/services/file_download{,_stub,_web}.dart (new), lib/widgets/picture_download_button.dart (new), lib/features/books/picture_book_screen.dart, lib/features/preview/story_preview_screen.dart, test/books_test.dart, test/app_flow_test.dart, docs/FEATURE_CATALOG.md, diary_and_picture_book_prd.md.
+- User request: download the current picture from 그림 and 오늘의 페이지.
+  - The picture is not an image file; it is recorded yarn/cross-stitch drawing. `paintingPng` paints the finished picture with the same cloth painter, style and photo tint (no book frame) at its native size `sceneSize` 1200×800, and encodes a lossless PNG. Everything happens on the device.
+  - `FileDownload.save` (web: Blob + object URL + `<a download>`; non-web stub returns false; replaceable in tests) starts the browser download. Nothing is sent to the server or any API.
+  - `PictureDownloadButton` ('그림 다운로드') sits under the picture in both screens. File name: `일필로_그림_YYYY-MM-DD.png` (the record date / 오늘의 페이지 target date). Korean notices for no picture yet, failure and started. Downloading in 오늘의 페이지 does not save the record.
+  - lib/features/stitch/cross_stitch.dart untouched. Other features and design unchanged; the only layout change is the new button under the picture.
+- Validation:
+  - `flutter analyze` clean; `flutter test` 119 passed. New tests: 그림 → PNG signature, 1200×800, file name, no server requests, failure notice; 오늘의 페이지 → no-picture notice before the page exists, file name after, nothing saved.
+  - `flutter build web` OK.
+  - Browser check at :8000/app/ on 그림 (with the link click intercepted so no file was written): `일필로_그림_2026-12-03.png`, a local `blob:` URL, PNG 1200×800, about 1.7 MB, and the decoded pixels show the picture. 오늘의 페이지 was covered by the widget test only, not clicked in the browser.
+- Not committed or pushed.

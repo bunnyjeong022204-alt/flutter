@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/typography.dart';
 import '../../models/chat_message.dart';
-import '../stitch/figures.dart';
 import '../stitch/yarn.dart';
 
 /// 통화 화면의 바탕: 안개 낀 저녁 하늘, 필름 입자, 어두운 가장자리.
@@ -106,11 +105,24 @@ class _FogPainter extends CustomPainter {
   bool shouldRepaint(covariant _FogPainter oldDelegate) => false;
 }
 
-/// 언덕 위 바위 곁에 선 사람(털실). 글은 이 사람의 머리 위에서 피어오른다.
+/// 언덕 위 바위 곁에 선 사람. 언덕과 바위는 털실로 그리고, 사람은 사용자가 준
+/// 캐릭터 그림을 그대로 세운다. 글은 이 사람의 머리 위에서 피어오른다.
 class StandingFigure extends StatelessWidget {
   const StandingFigure({super.key});
 
   static const design = Size(400, 160);
+
+  /// 메인 캐릭터 그림(투명 여백만 잘라 낸 원본, 661×1121).
+  static const characterAsset = 'assets/characters/girl_with_book.webp';
+  static const _characterAspect = 661 / 1121;
+
+  /// [design] 안에서 캐릭터 그림이 놓이는 자리. 원래 비율을 지키고 발이 언덕에 닿는다.
+  static const character = Rect.fromLTWH(
+    170,
+    headTop,
+    (132 - headTop) * _characterAspect,
+    132 - headTop,
+  );
 
   /// 머리 꼭대기의 높이(위에서부터, [design] 기준).
   static const headTop = 34.0;
@@ -145,7 +157,6 @@ class StandingFigure extends StatelessWidget {
       angle: 0.3,
       shadow: true,
     );
-    y.place(const Offset(198, 130), 0.44, () => person(y, 22));
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     for (final stitch in y.stitches) {
@@ -159,7 +170,29 @@ class StandingFigure extends StatelessWidget {
     return ExcludeSemantics(
       child: AspectRatio(
         aspectRatio: design.aspectRatio,
-        child: CustomPaint(painter: _FigurePainter(_picture)),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final unit = box.maxWidth / design.width;
+            return Stack(
+              children: [
+                Positioned.fill(
+                  child: CustomPaint(painter: _FigurePainter(_picture)),
+                ),
+                Positioned(
+                  left: character.left * unit,
+                  top: character.top * unit,
+                  width: character.width * unit,
+                  height: character.height * unit,
+                  child: Image.asset(
+                    characterAsset,
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.medium,
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

@@ -14,10 +14,12 @@ class GateScreen extends StatefulWidget {
     required this.sound,
     required this.onEntered,
     required this.onOpenBooks,
+    required this.onOpenSettings,
   });
 
   static const gateLabel = '대문을 열고 정원으로 들어가기';
   static const booksLabel = '다이어리';
+  static const settingsLabel = '설정';
 
   /// 문이 열리고 정원으로 들어가기까지.
   static const enterDuration = Duration(milliseconds: 1900);
@@ -25,6 +27,7 @@ class GateScreen extends StatefulWidget {
   final SoundController sound;
   final VoidCallback onEntered;
   final VoidCallback onOpenBooks;
+  final VoidCallback onOpenSettings;
 
   @override
   State<GateScreen> createState() => _GateScreenState();
@@ -155,7 +158,25 @@ class _GateScreenState extends State<GateScreen>
     Positioned(
       left: 19,
       bottom: 20,
-      child: SafeArea(child: _BooksButton(onPressed: widget.onOpenBooks)),
+      child: SafeArea(
+        child: _RoundButton(
+          label: GateScreen.booksLabel,
+          icon: Icons.menu_book_outlined,
+          onPressed: widget.onOpenBooks,
+        ),
+      ),
+    ),
+    // 다이어리 단추와 짝을 이루는 오른쪽 아래 설정 단추.
+    Positioned(
+      right: 19,
+      bottom: 20,
+      child: SafeArea(
+        child: _RoundButton(
+          label: GateScreen.settingsLabel,
+          icon: Icons.settings_outlined,
+          onPressed: widget.onOpenSettings,
+        ),
+      ),
     ),
   ];
 }
@@ -234,19 +255,25 @@ class _LightPainter extends CustomPainter {
   bool shouldRepaint(covariant _LightPainter oldDelegate) => false;
 }
 
-class _BooksButton extends StatelessWidget {
-  const _BooksButton({required this.onPressed});
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+  });
 
+  final String label;
+  final IconData icon;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     return Tooltip(
-      message: GateScreen.booksLabel,
+      message: label,
       excludeFromSemantics: true,
       child: Semantics(
         button: true,
-        label: GateScreen.booksLabel,
+        label: label,
         child: Material(
           color: const Color(0xFFFBF8F6),
           elevation: 1,
@@ -255,13 +282,9 @@ class _BooksButton extends StatelessWidget {
           child: InkWell(
             onTap: onPressed,
             customBorder: const CircleBorder(),
-            child: const SizedBox.square(
+            child: SizedBox.square(
               dimension: 42,
-              child: Icon(
-                Icons.menu_book_outlined,
-                size: 19,
-                color: Color(0xFF6E5C66),
-              ),
+              child: Icon(icon, size: 19, color: const Color(0xFF6E5C66)),
             ),
           ),
         ),

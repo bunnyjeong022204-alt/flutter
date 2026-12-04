@@ -67,6 +67,49 @@ class YarnArtwork {
   }
 }
 
+/// 다 수놓은 그림을 원래 크기([sceneSize], 1200×800) 그대로 PNG 로 만든다.
+/// 화면과 같은 천·실·참고 사진 색을 쓰고, 책 테두리는 넣지 않는다. 기기 안에서만 그린다.
+Future<Uint8List?> paintingPng(
+  SceneSpec scene,
+  int seed,
+  PictureStyle style,
+) async {
+  final art =
+      YarnArtwork.cached(scene, seed, style) ??
+      await YarnArtwork.load(scene, seed, style);
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  final tint = scene.tint;
+  if (tint != null) {
+    canvas.saveLayer(
+      Offset.zero & sceneSize,
+      Paint()
+        ..colorFilter = ColorFilter.mode(
+          Color(tint).withValues(alpha: 0.35),
+          BlendMode.softLight,
+        ),
+    );
+  }
+  _ClothPainter(
+    art,
+    const AlwaysStoppedAnimation(1),
+    style,
+  ).paint(canvas, sceneSize);
+  if (tint != null) canvas.restore();
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(
+    sceneSize.width.toInt(),
+    sceneSize.height.toInt(),
+  );
+  picture.dispose();
+  try {
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    return data?.buffer.asUint8List();
+  } finally {
+    image.dispose();
+  }
+}
+
 /// 두 쪽에 걸친 그림. [animate] 면 빈 천에서 한 땀씩 완성된다.
 class YarnPainting extends StatefulWidget {
   const YarnPainting({
