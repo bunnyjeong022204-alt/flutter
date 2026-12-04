@@ -7,10 +7,10 @@ class NoVoice implements VoiceService {
   const NoVoice();
 
   @override
-  bool get canListen => false;
+  Future<ListenSupport> checkListening() async => ListenSupport.unsupported;
 
   @override
-  bool get canSpeak => false;
+  Future<bool> installListening() async => false;
 
   @override
   void listen({
@@ -22,7 +22,13 @@ class NoVoice implements VoiceService {
   void stopListening() {}
 
   @override
-  void speak(String text) {}
+  Future<bool> checkSpeaking() async => false;
+
+  @override
+  void prepareSpeaking() {}
+
+  @override
+  Future<bool> speak(String text) async => false;
 
   @override
   void stopSpeaking() {}

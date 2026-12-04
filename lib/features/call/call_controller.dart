@@ -6,6 +6,7 @@ import '../../models/chat_message.dart';
 import '../decorate/decor_choices.dart';
 import '../../models/story.dart';
 import '../../services/ai_service.dart';
+import '../../services/memory_recall.dart';
 
 /// 통화마다 다른 번호. 지난 통화의 응답을 가려낸다.
 String newSessionId(DateTime at) =>
@@ -14,8 +15,12 @@ String newSessionId(DateTime at) =>
 
 /// 통화 한 건의 상태.
 class CallController extends ChangeNotifier {
-  CallController(this._ai, {DateTime Function()? clock, String? sessionId})
-    : _clock = clock ?? DateTime.now {
+  CallController(
+    this._ai, {
+    DateTime Function()? clock,
+    String? sessionId,
+    this.recall,
+  }) : _clock = clock ?? DateTime.now {
     _startedAt = _clock();
     this.sessionId = sessionId ?? newSessionId(_startedAt);
     _messages.addAll([
@@ -28,6 +33,9 @@ class CallController extends ChangeNotifier {
 
   final AiService _ai;
   final DateTime Function() _clock;
+
+  /// 이 기기에 저장된 기록에서 지금 대화와 관련 있는 것을 고른다. 없으면 기록을 건네지 않는다.
+  final List<MemorySnippet> Function(List<ChatMessage> conversation)? recall;
 
   late final String sessionId;
   final List<ChatMessage> _messages = [];
@@ -107,7 +115,12 @@ class CallController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final reply = await _ai.sendMessage(sessionId, messages);
+      final reply = await _ai.sendMessage(
+        sessionId,
+        messages,
+        memories: recall?.call(messages) ?? const [],
+        today: diaryDate,
+      );
       if (_disposed) return true;
       _messages.add(ChatMessage(ChatRole.assistant, reply.text));
       _isMock = reply.isMock;

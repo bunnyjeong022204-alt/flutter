@@ -1,0 +1,241 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:night_call/features/books/diary_settings_screen.dart';
+import 'package:night_call/features/garden/garden_gate.dart';
+import 'package:night_call/features/garden/gate_screen.dart';
+import 'package:night_call/models/volume.dart';
+import 'package:night_call/services/library.dart';
+import 'package:night_call/services/sound_service.dart';
+
+import 'support/fakes.dart';
+
+void main() {
+  group('한 권 완성 기준은 달력으로 센다', () {
+    test('일 단위는 날짜를 더한다', () {
+      expect(
+        VolumePeriod.days15.endFrom(DateTime(2026, 12, 20)),
+        DateTime(2027, 1, 4),
+      );
+      expect(
+        VolumePeriod.days30.endFrom(DateTime(2026, 2, 1, 23, 50)),
+        DateTime(2026, 3, 3),
+      );
+    });
+
+    test('달·해 단위는 같은 날짜로, 없는 날은 그 달 마지막 날로', () {
+      expect(
+        VolumePeriod.months2.endFrom(DateTime(2026, 12, 31)),
+        DateTime(2027, 2, 28),
+      );
+      expect(
+        VolumePeriod.months6.endFrom(DateTime(2026, 8, 31)),
+        DateTime(2027, 2, 28),
+      );
+      expect(
+        VolumePeriod.year1.endFrom(DateTime(2028, 2, 29)),
+        DateTime(2029, 2, 28),
+      );
+      expect(
+        VolumePeriod.years2.endFrom(DateTime(2026, 12, 4)),
+        DateTime(2028, 12, 4),
+      );
+    });
+
+    test('기간의 날 수는 달력 날짜 차이다', () {
+      final volume = DiaryVolume(
+        number: 1,
+        start: DateTime(2026, 1, 1),
+        period: VolumePeriod.year1,
+      );
+      expect(volume.days, 365);
+      expect(volume.contains(DateTime(2026, 12, 31, 23)), isTrue);
+      expect(volume.contains(DateTime(2027, 1, 1)), isFalse);
+      expect(volume.isCompleteOn(DateTime(2026, 12, 31, 23, 59)), isFalse);
+      expect(volume.isCompleteOn(DateTime(2027, 1, 1)), isTrue);
+    });
+  });
+
+  group('다이어리 권과 정원 장식', () {
+    late MemoryStore store;
+    late DateTime today;
+    late Library library;
+
+    setUp(() {
+      store = MemoryStore();
+      today = DateTime(2026, 12, 4, 21);
+      library = Library(store, clock: () => today);
+    });
+
+    test('시작일을 고르기 전에는 권이 없고, 첫 권은 30일이다', () async {
+      expect(library.volume, isNull);
+      expect(library.decoratedDates(), isEmpty);
+
+      await library.setNextPeriod(VolumePeriod.months6);
+      await library.startFirstVolume(DateTime(2026, 12, 1));
+
+      final volume = Library(store, clock: () => today).volume!;
+      expect(volume.number, 1);
+      expect(volume.start, DateTime(2026, 12, 1));
+      expect(volume.period, VolumePeriod.days30);
+      expect(library.nextPeriod, VolumePeriod.months6);
+      // 이미 시작한 권은 다시 시작하지 않는다.
+      expect(await library.startFirstVolume(DateTime(2026, 11, 1)), isFalse);
+    });
+
+    test('기간 안의 날짜만 하루에 한 번 세고, 지우면 그 날짜만 줄어든다', () async {
+      await library.startFirstVolume(DateTime(2026, 12, 1));
+      await library.save(record(date: DateTime(2026, 11, 30)));
+      await library.save(record(date: DateTime(2026, 12, 1)));
+      await library.save(record(date: DateTime(2026, 12, 3)));
+      // 같은 날짜를 고쳐 저장해도 장식은 늘지 않는다.
+      await library.save(
+        record(date: DateTime(2026, 12, 3), body: '내용을 덧붙였다.'),
+      );
+      expect(library.decoratedDates(), {'2026-12-01', '2026-12-03'});
+
+      await library.delete('record_2026-12-01');
+      expect(library.decoratedDates(), {'2026-12-03'});
+      expect(library.volume!.start, DateTime(2026, 12, 1));
+    });
+
+    test('모든 기록 삭제는 장식을 비우고 권의 날짜는 그대로 둔다', () async {
+      await library.startFirstVolume(DateTime(2026, 12, 1));
+      await library.save(record(date: DateTime(2026, 12, 2)));
+      await library.setGateShown(library.decoratedDates());
+
+      await library.deleteEverything();
+
+      expect(library.decoratedDates(), isEmpty);
+      expect(library.gateShown, isEmpty);
+      expect(library.volume!.start, DateTime(2026, 12, 1));
+      expect(library.volume!.end, DateTime(2026, 12, 31));
+    });
+
+    test('완성 전에는 넘어갈 수 없고, 완성 뒤에는 보관하고 오늘 새 권을 시작한다', () async {
+      await library.startFirstVolume(DateTime(2026, 12, 1));
+      await library.setNextPeriod(VolumePeriod.days15);
+      await library.save(record(date: DateTime(2026, 12, 2)));
+      expect(library.volume!.period, VolumePeriod.days30);
+      expect(library.volumeComplete, isFalse);
+      expect(await library.startNextVolume(), isFalse);
+
+      today = DateTime(2026, 12, 31, 0, 5);
+      expect(library.volumeComplete, isTrue);
+      expect(await library.startNextVolume(), isTrue);
+
+      final next = library.volume!;
+      expect(next.number, 2);
+      expect(next.start, DateTime(2026, 12, 31));
+      expect(next.period, VolumePeriod.days15);
+      expect(next.end, DateTime(2027, 1, 15));
+      expect(library.decoratedDates(), isEmpty);
+      final archived = library.finishedVolumes.single;
+      expect(archived.number, 1);
+      expect(library.decoratedDates(archived), {'2026-12-02'});
+    });
+  });
+
+  group('정원문 화면', () {
+    late Library library;
+    late DateTime today;
+
+    setUp(() {
+      today = DateTime(2026, 12, 4, 21);
+      library = Library(MemoryStore(), clock: () => today);
+    });
+
+    Future<void> showGate(WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: GateScreen(
+              sound: SoundController(FakeSound()),
+              library: library,
+              onEntered: () {},
+              onOpenBooks: () {},
+              onOpenSettings: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    GardenGate gate(WidgetTester tester) =>
+        tester.widget<GardenGate>(find.byType(GardenGate));
+
+    testWidgets('시작일이 없으면 장식 없는 철문과 시작일 단추를 보여 준다', (tester) async {
+      await showGate(tester);
+
+      expect(gate(tester).blooms, isNull);
+      await tester.tap(find.text(GateScreen.startDateLabel));
+      await tester.pumpAndSettle();
+      expect(find.text(GateScreen.startDateHelp), findsOneWidget);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      expect(library.volume!.start, DateTime(2026, 12, 4));
+      expect(find.text(GateScreen.startDateLabel), findsNothing);
+      expect(gate(tester).blooms!.grown, isEmpty);
+    });
+
+    testWidgets('새로 기록한 날의 장식이 자란다', (tester) async {
+      await library.startFirstVolume(DateTime(2026, 12, 1));
+      await library.save(record(date: DateTime(2026, 12, 3)));
+      await showGate(tester);
+
+      expect(gate(tester).blooms!.grown, {2});
+      expect(gate(tester).blooms!.fresh, {2});
+      // 자라는 도중에는 덜 자란 크기로 그린다.
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(gate(tester).blooms!.growth, inExclusiveRange(0, 1));
+      await tester.pump(GateScreen.growDuration);
+      await tester.pump();
+      expect(gate(tester).blooms!.fresh, isEmpty);
+      expect(library.gateShown, {'2026-12-03'});
+
+      await library.delete('record_2026-12-03');
+      await tester.pump();
+      expect(gate(tester).blooms!.grown, isEmpty);
+    });
+
+    testWidgets('권이 완성되면 새 다이어리로 넘어가 장식 없는 철문이 된다', (tester) async {
+      await library.startFirstVolume(DateTime(2026, 11, 1));
+      await library.save(record(date: DateTime(2026, 11, 20)));
+      await showGate(tester);
+      await tester.pump(GateScreen.growDuration);
+      expect(gate(tester).blooms!.grown, {19});
+
+      await tester.tap(find.text(GateScreen.nextVolumeLabel));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(GateScreen.nextVolumeLabel).last);
+      await tester.pumpAndSettle();
+
+      expect(library.volume!.number, 2);
+      expect(library.volume!.start, DateTime(2026, 12, 4));
+      expect(gate(tester).blooms!.grown, isEmpty);
+      expect(find.text(GateScreen.nextVolumeLabel), findsNothing);
+    });
+
+    testWidgets('설정에서 고른 기준은 다음 권부터 쓰인다', (tester) async {
+      await library.startFirstVolume(DateTime(2026, 12, 1));
+      await tester.pumpWidget(
+        MaterialApp(home: DiarySettingsScreen(library: library)),
+      );
+
+      expect(find.text(DiarySettingsScreen.periodLabel), findsOneWidget);
+      await tester.ensureVisible(find.text('1년'));
+      await tester.tap(find.text('1년'));
+      await tester.pump();
+
+      expect(library.nextPeriod, VolumePeriod.year1);
+      expect(library.volume!.period, VolumePeriod.days30);
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '1년'))
+            .selected,
+        isTrue,
+      );
+    });
+  });
+}

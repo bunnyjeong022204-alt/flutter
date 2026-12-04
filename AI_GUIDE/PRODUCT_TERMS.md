@@ -14,6 +14,9 @@ Use these names in product discussion, UI copy, requirements, prompts, and code 
 | 다이어리 | Saved-record home containing 일지, 그림, 설정 | 내 책 |
 | 일지 | Text view of records | 일기책 |
 | 그림 | Yarn/embroidery scene view of records | 나의 그림책, 그림책 |
+| 권 | One diary volume. It starts on a date and is complete when the chosen calendar period has passed. Completed volumes are kept (보관) | 시즌, 챕터 |
+| 한 권 완성 기준 | Settings choice for a volume's period: 15일, 30일, 2개월, 6개월, 1년, 2년. Applies from the next volume | 목표 일수 |
+| 정원문 장식 | Yarn stems, leaves and flowers drawn over the 오프닝 gate photo, one spot per day of the current 권 | 꽃 점수, 보상 |
 | 설정 | Settings screen inside 다이어리. The 오프닝 settings icon opens the same screen (2026-12-04 user request) | A second, separate settings screen |
 
 ## Record and date distinction

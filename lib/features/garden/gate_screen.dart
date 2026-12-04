@@ -1,10 +1,16 @@
 import 'dart:math' as math;
 import 'dart:ui' show PointMode;
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:material_ui/material_ui.dart';
 
+import '../../models/story.dart';
+import '../../models/volume.dart';
+import '../../services/library.dart';
 import '../../services/sound_service.dart';
+import '../../widgets/paper_page.dart';
 import '../call/call_screen.dart';
+import 'gate_blooms.dart';
 import 'garden_gate.dart';
 
 /// 첫 화면: 안개 속의 닫힌 정원 대문. 누르면 두 문짝이 열리며 정원 안으로 들어간다.
@@ -12,6 +18,7 @@ class GateScreen extends StatefulWidget {
   const GateScreen({
     super.key,
     required this.sound,
+    required this.library,
     required this.onEntered,
     required this.onOpenBooks,
     required this.onOpenSettings,
@@ -21,10 +28,28 @@ class GateScreen extends StatefulWidget {
   static const booksLabel = '다이어리';
   static const settingsLabel = '설정';
 
+  /// 첫 권의 시작일을 아직 고르지 않았을 때. 임의로 정하지 않고 사용자에게 묻는다.
+  static const startDateLabel = '다이어리 시작일 정하기';
+  static const startDateHelp = '첫 다이어리를 시작한 날';
+
+  /// 지금 권이 완성되었을 때.
+  static const nextVolumeLabel = '새 다이어리 시작';
+
+  static String nextVolumeQuestion(DiaryVolume done, VolumePeriod next) =>
+      '${done.number}권이 완성됐어요. ${done.number}권을 보관하고 오늘 시작하는 '
+      '${done.number + 1}권으로 넘어갈까요? 정원문은 장식 없는 철문으로 돌아가요. '
+      '새 권의 완성 기준은 ${next.label}이에요.';
+
+  /// 새로 기록한 날의 장식이 자라는 시간.
+  static const growDuration = Duration(milliseconds: 1400);
+
   /// 문이 열리고 정원으로 들어가기까지.
   static const enterDuration = Duration(milliseconds: 1900);
 
   final SoundController sound;
+
+  /// 다이어리 권과 기록. 기록한 날만큼 정원문에 장식이 자란다.
+  final Library library;
   final VoidCallback onEntered;
   final VoidCallback onOpenBooks;
   final VoidCallback onOpenSettings;
@@ -33,15 +58,98 @@ class GateScreen extends StatefulWidget {
   State<GateScreen> createState() => _GateScreenState();
 }
 
-class _GateScreenState extends State<GateScreen>
-    with SingleTickerProviderStateMixin {
+class _GateScreenState extends State<GateScreen> with TickerProviderStateMixin {
   late final AnimationController _enter =
       AnimationController(vsync: this, duration: GateScreen.enterDuration)
         ..addStatusListener((status) {
           if (status.isCompleted) widget.onEntered();
         });
+  late final AnimationController _grow = AnimationController(
+    vsync: this,
+    duration: GateScreen.growDuration,
+  );
   bool _focused = false;
   bool _precached = false;
+
+  /// 이번에 처음 자라는 장식의 날짜.
+  Set<String> _fresh = {};
+
+  @override
+  void initState() {
+    super.initState();
+    widget.library.addListener(_sync);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
+  }
+
+  /// 기록이 바뀌면 장식을 맞춘다. 새 날짜는 자라는 모습으로, 지운 날짜는 바로 사라진다.
+  void _sync() {
+    if (!mounted) return;
+    final library = widget.library;
+    if (library.volume == null) return;
+    final dates = library.decoratedDates();
+    final shown = library.gateShown;
+    final fresh = dates.difference(shown);
+    if (fresh.isEmpty || MediaQuery.disableAnimationsOf(context)) {
+      if (!setEquals(dates, shown)) library.setGateShown(dates);
+      if (_fresh.isNotEmpty) setState(() => _fresh = {});
+      return;
+    }
+    if (_grow.isAnimating && setEquals(fresh, _fresh)) return;
+    setState(() => _fresh = fresh);
+    _grow.forward(from: 0).whenComplete(() {
+      if (!mounted) return;
+      library.setGateShown(library.decoratedDates());
+      setState(() => _fresh = {});
+    });
+  }
+
+  GateBlooms? _blooms() {
+    final volume = widget.library.volume;
+    if (volume == null) return null;
+    final dates = widget.library.decoratedDates(volume);
+    final grown = <int>{};
+    final fresh = <int>{};
+    for (final record in widget.library.records) {
+      final key = dateKey(record.date);
+      if (!dates.contains(key)) continue;
+      final day = volume.dayIndex(record.date);
+      grown.add(day);
+      if (_fresh.contains(key)) fresh.add(day);
+    }
+    return GateBlooms(
+      volume: volume,
+      grown: grown,
+      fresh: fresh,
+      growth: _grow.value,
+    );
+  }
+
+  Future<void> _pickStart() async {
+    final today = dateOnly(widget.library.now());
+    final records = widget.library.records;
+    final earliest = records.isEmpty ? today : dateOnly(records.first.date);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: earliest.isAfter(today) ? today : earliest,
+      firstDate: DateTime(1900),
+      lastDate: today,
+      helpText: GateScreen.startDateHelp,
+    );
+    if (picked == null || !mounted) return;
+    await widget.library.startFirstVolume(picked);
+  }
+
+  Future<void> _startNext() async {
+    final done = widget.library.volume;
+    if (done == null) return;
+    final ok = await confirmAction(
+      context,
+      message: GateScreen.nextVolumeQuestion(done, widget.library.nextPeriod),
+      action: GateScreen.nextVolumeLabel,
+    );
+    if (!ok || !mounted) return;
+    await widget.library.startNextVolume();
+  }
 
   @override
   void didChangeDependencies() {
@@ -54,6 +162,8 @@ class _GateScreenState extends State<GateScreen>
 
   @override
   void dispose() {
+    widget.library.removeListener(_sync);
+    _grow.dispose();
     _enter.dispose();
     super.dispose();
   }
@@ -75,7 +185,7 @@ class _GateScreenState extends State<GateScreen>
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: _enter,
+      animation: Listenable.merge([_enter, _grow, widget.library]),
       builder: (context, _) {
         final t = _enter.value;
         final swing = _span(t, 0, 0.62, Curves.easeInOutCubic);
@@ -143,7 +253,7 @@ class _GateScreenState extends State<GateScreen>
                   child: SizedBox(
                     width: height * GardenGate.design.aspectRatio,
                     height: height,
-                    child: GardenGate(open: swing),
+                    child: GardenGate(open: swing, blooms: _blooms()),
                   ),
                 );
               },
@@ -178,7 +288,39 @@ class _GateScreenState extends State<GateScreen>
         ),
       ),
     ),
+    if (widget.library.volume == null)
+      _volumeButton(GateScreen.startDateLabel, Icons.event_outlined, _pickStart)
+    else if (widget.library.volumeComplete)
+      _volumeButton(
+        GateScreen.nextVolumeLabel,
+        Icons.auto_stories_outlined,
+        _startNext,
+      ),
   ];
+
+  /// 두 둥근 단추 사이 가운데 아래. 대문을 가리지 않고 누르지 않아도 된다.
+  Widget _volumeButton(String label, IconData icon, VoidCallback onPressed) =>
+      Positioned(
+        left: 72,
+        right: 72,
+        bottom: 22,
+        child: SafeArea(
+          child: Center(
+            child: FilledButton.tonalIcon(
+              onPressed: onPressed,
+              icon: Icon(icon, size: 18),
+              label: Text(label),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFFBF8F6),
+                foregroundColor: const Color(0xFF6E5C66),
+                minimumSize: const Size(0, 40),
+                side: const BorderSide(color: Color(0xFFDDD3D8)),
+                elevation: 1,
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 /// 대문 뒤의 옅은 분홍·라일락 안개와 비껴 드는 빛.

@@ -42,6 +42,7 @@ class Composer extends StatelessWidget {
     this.listening = false,
     this.heard = '',
     this.onMic,
+    this.micAvailable = true,
     this.preview = false,
   });
 
@@ -53,7 +54,7 @@ class Composer extends StatelessWidget {
   static const listeningTitle = '듣고 있어요…';
   static const listeningNote =
       '다 말하면 마이크나 ‘멈추기’를 눌러 주세요. 들은 글은 입력창에서 확인한 뒤 보내요. '
-      'Chrome 은 소리를 Google 서버로 보내 글자로 바꿔요.';
+      '브라우저의 기기 안 받아쓰기로만 들어요.';
   static const stopLabel = '멈추기';
 
   final TextEditingController controller;
@@ -75,6 +76,9 @@ class Composer extends StatelessWidget {
   /// 받아쓰는 동안 지금까지 들은 글.
   final String heard;
   final VoidCallback? onMic;
+
+  /// 이 브라우저에서 기기 안 받아쓰기를 쓸 수 있는지. 아니면 마이크를 흐리게 끈다.
+  final bool micAvailable;
 
   static final _hintStyle = NCText.input.copyWith(
     color: NCColors.mutedInk.withValues(alpha: 0.7),
@@ -109,7 +113,11 @@ class Composer extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  MicButton(listening: listening, onPressed: onMic),
+                  MicButton(
+                    listening: listening,
+                    available: micAvailable,
+                    onPressed: onMic,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: listening

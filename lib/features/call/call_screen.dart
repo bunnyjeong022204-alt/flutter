@@ -6,6 +6,7 @@ import '../../app/theme/typography.dart';
 import '../../models/chat_message.dart';
 import '../../models/story.dart';
 import '../../services/ai_service.dart';
+import '../../services/memory_recall.dart';
 import '../../services/sound_service.dart';
 import '../../services/voice_service.dart';
 import '../../services/voice_stub.dart';
@@ -27,6 +28,7 @@ class CallScreen extends StatefulWidget {
     this.hasRecordOn = _noRecords,
     this.clock = DateTime.now,
     this.onOpenDiary,
+    this.recall,
   });
 
   static bool _noRecords(DateTime _) => false;
@@ -37,14 +39,25 @@ class CallScreen extends StatefulWidget {
       '이 날짜에는 이미 기록이 있어요. '
       '${date.year}년 ${date.month}월 ${date.day}일 기록에 이어서 추가할까요?';
 
-  static const unsupportedNotice = '이 브라우저는 음성 입력을 지원하지 않아요. 글로 적어 주세요.';
+  static const unsupportedNotice =
+      '이 브라우저는 기기 안 음성 인식을 지원하지 않아 마이크를 꺼 두었어요. 글로 적어 주세요.';
+  static const downloadQuestion =
+      '기기 안에서 한국어를 알아들으려면 브라우저가 한국어 음성 인식 언어팩을 한 번 '
+      '내려받아야 해요. 언어팩만 받고, 이 단계에서 말소리는 쓰지 않아요.';
+  static const downloadAction = '언어팩 받기';
+  static const downloadingNotice = '한국어 음성 인식 언어팩을 받는 중이에요. 그동안 글로 적어도 돼요.';
+  static const downloadedNotice = '음성 인식이 준비됐어요. 마이크를 눌러 말해 주세요.';
+  static const downloadFailedNotice = '언어팩을 받지 못해 음성 입력을 쓸 수 없어요. 글로 적어 주세요.';
+  static const speakOffNotice = '이 컴퓨터에 음성 답변 파일이 없어 답을 소리로 읽지 못했어요. 글로 확인해 주세요.';
+  static const speakFailedNotice = '답을 소리로 만들지 못했어요. 글로 확인해 주세요.';
   static const deniedNotice = '마이크를 쓸 수 없어요. 브라우저에서 마이크를 허용하거나 글로 적어 주세요.';
   static const noSpeechNotice = '말소리를 듣지 못했어요. 다시 눌러 말하거나 글로 적어 주세요.';
   static const failedNotice = '음성 입력이 멈췄어요. 글로 적어 주세요.';
   static const privacyQuestion =
-      '음성 입력은 브라우저의 받아쓰기 기능을 써요. Chrome 에서는 말한 소리가 '
-      '글자로 바뀌려고 Google 서버로 보내져요. 일필로 서버로는 소리를 보내지 않아요.\n\n'
-      '바뀐 글은 입력창에 들어가고, 확인한 뒤 직접 보내요.';
+      '음성 입력은 브라우저 받아쓰기의 기기 내 모드로만 들어요. 이 모드를 쓸 수 없으면 '
+      '클라우드 받아쓰기로 넘기지 않고 멈춰요. 일필로 서버로는 소리를 보내지 않아요.\n\n'
+      '바뀐 글은 입력창에 들어가고, 확인한 뒤 직접 보내요. 말로 보낸 이야기의 답은 '
+      '이 브라우저 안에서 만든 목소리(Supertonic)로 읽어 줘요.';
   static const privacyAction = '음성으로 말하기';
 
   /// 이번에 앱을 연 동안 음성 안내에 동의했는지. 새로 열면 다시 묻는다.
@@ -52,6 +65,9 @@ class CallScreen extends StatefulWidget {
 
   final AiService aiService;
   final SoundController sound;
+
+  /// 저장된 기록에서 지금 대화와 관련 있는 것을 고른다. 답장을 받을 때 문맥으로 건넨다.
+  final List<MemorySnippet> Function(List<ChatMessage> conversation)? recall;
 
   /// 받아쓰기와 읽어 주기. 음성으로 보낸 말에 온 답만 소리 내어 읽는다.
   final VoiceService voice;
@@ -75,7 +91,10 @@ class CallScreen extends StatefulWidget {
 }
 
 class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
-  late final CallController _call = CallController(widget.aiService);
+  late final CallController _call = CallController(
+    widget.aiService,
+    recall: widget.recall,
+  );
   final _input = TextEditingController();
   final _inputFocus = FocusNode();
 
@@ -90,6 +109,12 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
 
   /// 음성 입력이 안 될 때 입력줄 아래에 띄우는 안내. 대화창에는 알림 띠가 없다.
   String? _voiceNotice;
+
+  /// 기기 안 받아쓰기 상태. 확인하기 전에는 쓸 수 없는 것으로 둔다.
+  ListenSupport _mic = ListenSupport.unsupported;
+
+  /// 기기 안 읽어 주기(Supertonic) 파일이 있는지.
+  bool _canSpeak = false;
 
   /// 대문을 지나 들어온 뒤, 머리줄·대화·입력줄이 제자리에 자리 잡는 움직임.
   late final AnimationController _arrive = AnimationController(
@@ -115,6 +140,17 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
     super.initState();
     _call.addListener(_keepProgress);
     _call.checkServer();
+    _checkVoice();
+  }
+
+  Future<void> _checkVoice() async {
+    final mic = await widget.voice.checkListening();
+    final speak = await widget.voice.checkSpeaking();
+    if (!mounted) return;
+    setState(() {
+      _mic = mic;
+      _canSpeak = speak;
+    });
   }
 
   @override
@@ -131,6 +167,8 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    // 듣던 것을 멈추며 들은 글이 넘어와도, 닫히는 화면은 다시 그리지 않는다.
+    _closing = true;
     widget.voice.stopListening();
     widget.voice.stopSpeaking();
     _arrive.dispose();
@@ -175,9 +213,7 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
     if (!mounted) return;
     if (sent) {
       final last = _call.messages.last;
-      if (spoken && last.role == ChatRole.assistant) {
-        widget.voice.speak(last.text);
-      }
+      if (spoken && last.role == ChatRole.assistant) _readAloud(last.text);
       return;
     }
     _spoken = spoken;
@@ -191,6 +227,43 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
     );
   }
 
+  /// 말로 보낸 이야기의 답을 기기 안 목소리로 읽는다. 안 되면 글로 보라고 알린다.
+  Future<void> _readAloud(String text) async {
+    if (!_canSpeak) {
+      setState(() => _voiceNotice = CallScreen.speakOffNotice);
+      return;
+    }
+    final ok = await widget.voice.speak(text);
+    if (!ok && mounted) {
+      setState(() => _voiceNotice = CallScreen.speakFailedNotice);
+    }
+  }
+
+  /// 언어팩을 받게 하고, 받는 동안 글을 쓸 수 있게 둔다.
+  Future<void> _installListening() async {
+    final ok = await confirmAction(
+      context,
+      message: CallScreen.downloadQuestion,
+      action: CallScreen.downloadAction,
+    );
+    if (!ok || !mounted) return;
+    setState(() {
+      _mic = ListenSupport.downloading;
+      _voiceNotice = CallScreen.downloadingNotice;
+    });
+    final ready = await widget.voice.installListening();
+    final mic = await widget.voice.checkListening();
+    if (!mounted) return;
+    setState(() {
+      _mic = ready ? ListenSupport.ready : mic;
+      _voiceNotice = ready
+          ? CallScreen.downloadedNotice
+          : mic == ListenSupport.downloading
+          ? CallScreen.downloadingNotice
+          : CallScreen.downloadFailedNotice;
+    });
+  }
+
   /// 마이크를 누르면 받아쓰기를 시작하고, 다시 누르면 멈춘다.
   /// 들은 글은 바로 보내지 않고 입력창에 넣어 확인하게 한다.
   Future<void> _toggleMic() async {
@@ -198,10 +271,29 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
       widget.voice.stopListening();
       return;
     }
-    if (!widget.voice.canListen) {
-      setState(() => _voiceNotice = CallScreen.unsupportedNotice);
-      return;
+    if (_mic == ListenSupport.downloading) {
+      final mic = await widget.voice.checkListening();
+      if (!mounted) return;
+      setState(() {
+        _mic = mic;
+        if (mic != ListenSupport.ready) {
+          _voiceNotice = CallScreen.downloadingNotice;
+        }
+      });
     }
+    switch (_mic) {
+      case ListenSupport.unsupported:
+        setState(() => _voiceNotice = CallScreen.unsupportedNotice);
+        return;
+      case ListenSupport.needsDownload:
+        await _installListening();
+        return;
+      case ListenSupport.downloading:
+        return;
+      case ListenSupport.ready:
+        break;
+    }
+    if (!mounted) return;
     if (!CallScreen.privacyAccepted) {
       final ok = await confirmAction(
         context,
@@ -212,6 +304,8 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
       CallScreen.privacyAccepted = true;
     }
     widget.voice.stopSpeaking();
+    // 누른 순간에 소리 장치를 열고 목소리 모델을 미리 불러, 답이 오면 바로 읽게 한다.
+    if (_canSpeak) widget.voice.prepareSpeaking();
     _inputFocus.unfocus();
     setState(() {
       _listening = true;
@@ -226,8 +320,10 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
     );
   }
 
+  bool _closing = false;
+
   void _heardAll(String text, VoiceError? error) {
-    if (!mounted) return;
+    if (!mounted || _closing) return;
     setState(() {
       _listening = false;
       _heard = '';
@@ -242,6 +338,7 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
       );
       _spoken = true;
     } else if (error != null) {
+      if (error == VoiceError.unsupported) _mic = ListenSupport.unsupported;
       setState(
         () => _voiceNotice = switch (error) {
           VoiceError.unsupported => CallScreen.unsupportedNotice,
@@ -407,6 +504,7 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
             listening: _listening,
             heard: _heard,
             onMic: _toggleMic,
+            micAvailable: _mic != ListenSupport.unsupported,
           ),
         ),
       ),

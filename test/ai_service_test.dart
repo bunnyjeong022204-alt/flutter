@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:night_call/models/chat_message.dart';
 import 'package:night_call/services/ai_service.dart';
+import 'package:night_call/services/memory_recall.dart';
 
 void main() {
   final base = Uri.parse('http://127.0.0.1:8000');
@@ -170,5 +171,52 @@ void main() {
     expect(bytes.length, lessThanOrEqualTo(HttpAiService.maxBodyBytes));
     expect(sent.length, lessThanOrEqualTo(HttpAiService.maxPageMessages));
     expect((sent.last as Map)['content'], startsWith('199 '));
+  });
+
+  test('답장 요청에 관련 기록과 대화 날짜를 담고, 없으면 넣지 않는다', () {
+    final memory = MemorySnippet(
+      date: DateTime(2026, 12, 2),
+      title: '면접 준비',
+      text: '내일 면접이 있다.',
+    );
+    final withMemory = jsonDecode(
+      utf8.decode(
+        HttpAiService.encodeChat(
+          's',
+          history,
+          memories: [memory],
+          today: DateTime(2026, 12, 3, 21, 5),
+        ),
+      ),
+    );
+    expect(withMemory['memories'], [
+      {'date': '2026-12-02', 'title': '면접 준비', 'text': '내일 면접이 있다.'},
+    ]);
+    expect(withMemory['today'], '2026-12-03');
+    final plain = jsonDecode(
+      utf8.decode(HttpAiService.encodeChat('s', history)),
+    );
+    expect(plain.containsKey('memories'), isFalse);
+    expect(plain.containsKey('today'), isFalse);
+  });
+
+  test('로컬 AI를 쓸 수 없다는 서버 안내를 그대로 전한다', () {
+    const off = '로컬 AI(Ollama)가 꺼져 있어요.';
+    expect(
+      serving({'ok': true, 'mode': 'local', 'notice': off}).checkMockMode(),
+      fails(off),
+    );
+    expect(
+      serving({'ok': true, 'mode': 'local'}).checkMockMode(),
+      completion(isFalse),
+    );
+  });
+
+  test('Ollama 가 꺼져 답장을 못 받으면 서버의 한국어 안내를 보여 준다', () {
+    const down = '로컬 AI(Ollama)에 연결하지 못했어요.';
+    expect(
+      serving({'error': down}, 503).sendMessage('s', history),
+      fails(down),
+    );
   });
 }

@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import '../features/decorate/decor_choices.dart';
 import '../models/chat_message.dart';
 import '../models/story.dart';
+import 'memory_recall.dart';
 
 class AiReply {
   const AiReply(this.text, {required this.isMock});
@@ -54,11 +55,18 @@ class AiException implements Exception {
 /// 화면 코드는 이 인터페이스만 안다. AI를 바꿀 때는 구현만 교체한다.
 /// [sessionId] 는 통화마다 다르며, 다른 통화의 응답은 받아들이지 않는다.
 abstract interface class AiService {
-  /// 서버가 임시 응답 모드면 true. 연결하지 못하면 [AiException].
+  /// 서버가 임시 응답 모드면 true. 연결하지 못하거나 로컬 AI(Ollama)를 쓸 수 없으면
+  /// 그 안내를 담은 [AiException].
   Future<bool> checkMockMode();
 
   /// 지금까지의 대화를 보내고 답을 받는다. 마지막 메시지는 사용자 것이어야 한다.
-  Future<AiReply> sendMessage(String sessionId, List<ChatMessage> history);
+  /// [memories] 는 이 기기에서 고른 관련 지난 기록, [today] 는 이 대화의 날짜다.
+  Future<AiReply> sendMessage(
+    String sessionId,
+    List<ChatMessage> history, {
+    List<MemorySnippet> memories = const [],
+    DateTime? today,
+  });
 
   /// 끝난 통화로 글과 장면을 만든다. 사용자 말이 하나는 있어야 한다.
   Future<GeneratedPage> createPage(String sessionId, List<ChatMessage> history);
@@ -90,6 +98,10 @@ class HttpAiService implements AiService {
   static const _connectMessage = '서버에 연결하지 못했어요. 서버가 켜져 있는지 확인해 주세요.';
   static const _pageMessage = '페이지를 만들지 못했어요. 다시 시도해 주세요.';
 
+  /// 답장은 이 컴퓨터의 로컬 AI 가 CPU 로 만들어서, 처음에는 모델을 올리느라 오래 걸린다.
+  /// 서버의 Ollama 대기 시간(180초)보다 조금 길게 기다린다.
+  static const chatTimeout = Duration(seconds: 200);
+
   final http.Client _client;
   final Uri _base;
 
@@ -108,18 +120,23 @@ class HttpAiService implements AiService {
     );
     final mode = data['mode'];
     if (mode is! String) throw const AiException(_connectMessage);
+    final notice = data['notice'];
+    if (notice is String && notice.trim().isNotEmpty) throw AiException(notice);
     return mode == 'mock';
   }
 
   @override
   Future<AiReply> sendMessage(
     String sessionId,
-    List<ChatMessage> history,
-  ) async {
+    List<ChatMessage> history, {
+    List<MemorySnippet> memories = const [],
+    DateTime? today,
+  }) async {
     final data = await _post(
       '/api/chat',
       sessionId,
-      encodeChat(sessionId, history),
+      encodeChat(sessionId, history, memories: memories, today: today),
+      timeout: chatTimeout,
     );
     final reply = data['reply'];
     if (reply is! String || reply.trim().isEmpty) {
@@ -181,7 +198,12 @@ class HttpAiService implements AiService {
   /// 그래서 긴 통화에서도 맨 처음 꺼낸 이야기를 상대가 잊지 않는다.
   /// backend/web/index.html 의 trimHistory 와 같은 규칙이다.
   @visibleForTesting
-  static List<int> encodeChat(String sessionId, List<ChatMessage> history) {
+  static List<int> encodeChat(
+    String sessionId,
+    List<ChatMessage> history, {
+    List<MemorySnippet> memories = const [],
+    DateTime? today,
+  }) {
     final talk = history.skipWhile((m) => m.role != ChatRole.user).toList();
     final head = talk.length > maxChatMessages
         ? talk.take(chatHead).toList()
@@ -197,6 +219,9 @@ class HttpAiService implements AiService {
           'session_id': sessionId,
           'messages': [for (final m in sent) m.toJson()],
           if (omitted > 0) 'omitted': omitted,
+          if (memories.isNotEmpty)
+            'memories': [for (final m in memories) m.toJson()],
+          if (today != null) 'today': dateKey(today),
         }),
       );
       if (bytes.length <= maxBodyBytes || start >= talk.length - 1) {
@@ -241,15 +266,16 @@ class HttpAiService implements AiService {
   Future<Map<String, dynamic>> _post(
     String path,
     String sessionId,
-    List<int> body,
-  ) async {
+    List<int> body, {
+    Duration timeout = const Duration(seconds: 45),
+  }) async {
     final data = await _request(
       () => _client.post(
         _base.resolve(path),
         headers: const {'content-type': 'application/json'},
         body: body,
       ),
-      timeout: const Duration(seconds: 45),
+      timeout: timeout,
     );
     if (data['session_id'] != sessionId) {
       throw const AiException('다른 대화의 응답이 와서 버렸어요. 다시 시도해 주세요.');

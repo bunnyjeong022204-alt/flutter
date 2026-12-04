@@ -8,10 +8,12 @@ class MicButton extends StatelessWidget {
     super.key,
     required this.listening,
     required this.onPressed,
+    this.available = true,
   });
 
   static const startLabel = '음성 입력 시작';
   static const stopLabel = '음성 입력 끝내기';
+  static const offLabel = '음성 입력 꺼짐';
   static const asset = 'assets/icons/mic-crochet.png';
 
   /// 풍선 전송 단추와 같은 누를 자리와 그림 높이. 두 그림의 위아래 끝이 같은 선에 맞는다.
@@ -21,10 +23,17 @@ class MicButton extends StatelessWidget {
   final bool listening;
   final VoidCallback? onPressed;
 
+  /// 기기 안 받아쓰기를 쓸 수 없으면 false. 흐리게 보이고, 누르면 글 입력 안내만 띄운다.
+  final bool available;
+
   @override
   Widget build(BuildContext context) {
-    final label = listening ? stopLabel : startLabel;
-    final enabled = onPressed != null;
+    final label = listening
+        ? stopLabel
+        : available
+        ? startLabel
+        : offLabel;
+    final enabled = onPressed != null && available;
     final quick = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 180);

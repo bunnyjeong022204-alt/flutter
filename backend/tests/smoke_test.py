@@ -22,7 +22,7 @@ def call(port, path, payload=None, raw=None):
 
 def start(port, env):
     e = {k: v for k, v in os.environ.items() if not k.startswith(("ANTHROPIC_", "OPENAI_", "NIGHTCALL_"))}
-    e.update(env, PORT=str(port))
+    e.update({"NIGHTCALL_OLLAMA_URL": FAKE_OLLAMA}, **env, PORT=str(port))
     p = subprocess.Popen([sys.executable, "app.py"], cwd=ROOT, env=e, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(50):
         try:
@@ -37,6 +37,36 @@ def check(name, cond):
     if not cond:
         check.failed = True
 check.failed = False
+
+# 가짜 Ollama: 실제 모델 없이 대화 규칙을 점검한다. 받은 system 을 MockProvider 의 정해 둔 답에 넘긴다.
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import providers as _providers
+FAKE_OLLAMA_PORT = 18190
+FAKE_OLLAMA = f"http://127.0.0.1:{FAKE_OLLAMA_PORT}/api/chat"
+fake_seen = []
+
+
+class _FakeOllama(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _send(self, obj, code=200):
+        data = json.dumps(obj).encode()
+        self.send_response(code); self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(data))); self.end_headers(); self.wfile.write(data)
+
+    def do_GET(self):
+        self._send({"models": [{"name": "gemma3:4b"}]})
+
+    def do_POST(self):
+        req = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        fake_seen.append(req)
+        system, msgs = req["messages"][0]["content"], req["messages"][1:]
+        self._send({"message": {"role": "assistant", "content": _providers.MockProvider()._reply(system, msgs)}})
+
+
+threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", FAKE_OLLAMA_PORT), _FakeOllama).serve_forever, daemon=True).start()
 check("plain scene stays plain without made-up buildings",
       fit_scene({"description": "", "background": "plain", "weather": "clear", "objects": ["person"]}, "")
       ["background"] == "plain")
@@ -66,9 +96,10 @@ check("final scene is logged without the diary text", _keep.lines and '"backgrou
 # 1) mock
 p = start(18101, {})
 try:
-    st, j = call(18101, "/api/health"); check("health mock", st == 200 and j["mode"] == "mock")
+    st, j = call(18101, "/api/health"); check("health is local AI and ready", st == 200 and j["mode"] == "local" and "notice" not in j)
     st, j = call(18101, "/api/chat", {"session_id": "s-1", "messages": HIST})
-    check("mock reply echoes session", st == 200 and j["mode"] == "mock" and j["reply"] and j["session_id"] == "s-1")
+    check("local reply echoes session", st == 200 and j["mode"] == "local" and j["reply"] and j["session_id"] == "s-1")
+    sent = fake_seen[-1]
     sibling = [
         {"role": "user", "content": "오늘 동생이랑 싸웠어요"},
     ]
@@ -94,7 +125,7 @@ try:
     st, j = call(18101, "/api/chat", {"messages": long_call}); check("long call over 64KB accepted", st == 200)
     st, j = call(18101, "/api/chat", {"messages": [{"role": "user", "content": "x"}], "pad": "y" * 300000}); check("body too big -> 413", st == 413)
     st, j = call(18101, "/api/page", {"session_id": "s-2", "messages": ENDED})
-    check("mock page keeps what was said", st == 200 and j["body"] == "비가 와서 친구랑 우산을 썼어요." and j["title"] == "친구와 우산" and j["session_id"] == "s-2" and "support" not in j)
+    check("mock page keeps what was said", st == 200 and j["mode"] == "mock" and j["body"] == "비가 와서 친구랑 우산을 썼어요." and j["title"] == "친구와 우산" and j["session_id"] == "s-2" and "support" not in j)
     sc = j["scene"]
     check("mock scene draws the story", sc["weather"] == "rain" and "umbrella" in sc["objects"] and sc["objects"].count("person") == 2)
     st, j = call(18101, "/api/page", {"messages": [{"role": "assistant", "content": "여보세요?"}]}); check("page without story -> 400", st == 400)
@@ -128,6 +159,22 @@ try:
 finally:
     p.terminate()
 
+# 1-4) 지난 기록을 로컬 모델의 문맥으로 넘긴다 (요청 제한을 피해 서버를 따로 띄운다)
+p = start(18111, {})
+try:
+    check("chat goes to the local model gemma3:4b with the system prompt", sent["model"] == "gemma3:4b"
+          and sent["messages"][0]["role"] == "system" and "이 기기에 저장해 둔 지난 기록" not in sent["messages"][0]["content"])
+    memories =[{"date": "2026-12-02", "title": "면접 준비", "text": "내일 오전에 면접이 있어서 떨렸다."}]
+    st, j = call(18111, "/api/chat", {"messages": HIST, "memories": memories, "today": "2026-12-03"})
+    system = fake_seen[-1]["messages"][0]["content"]
+    check("related records reach the local model as context", st == 200 and "[지난 기록]" in system
+          and "2026-12-02 「면접 준비」 내일 오전에 면접이" in system and "2026-12-03" in system)
+    for bad in ([memories[0]] * 4, [{"date": "어제", "title": "x", "text": "y"}], [{**memories[0], "text": "가" * 601}], "x"):
+        st, j = call(18111, "/api/chat", {"messages": HIST, "memories": bad}); check(f"bad memories -> 400: {str(bad)[:20]}", st == 400)
+    st, j = call(18111, "/api/chat", {"messages": HIST, "today": "12/03"}); check("bad today -> 400", st == 400)
+finally:
+    p.terminate()
+
 # 1-0) 첫 화면은 정원 대문 앱이다. 예전 전화기 시안은 지웠다.
 import http.client
 p = start(18107, {})
@@ -141,6 +188,18 @@ try:
         check("root explains the app is not built", r.status == 503)
     con.request("GET", "/prototype"); r = con.getresponse(); r.read()
     check("old phone prototype is gone", r.status == 404)
+    # 기기 안 음성 답변 파일은 /voice/ 에서 이 컴퓨터의 브라우저에만 내려준다. 없으면 404 로 꺼진다.
+    voice = ROOT / "voice_assets"
+    con.request("HEAD", "/voice/supertonic-3/onnx/tts.json"); r = con.getresponse(); r.read()
+    has_voice = (voice / "supertonic-3" / "onnx" / "tts.json").is_file()
+    check("voice model is served only when downloaded", r.status == (200 if has_voice else 404))
+    if (voice / "ort" / "ort.webgpu.min.mjs").is_file():
+        con.request("HEAD", "/voice/ort/ort.webgpu.min.mjs"); r = con.getresponse(); r.read()
+        check("voice runtime module has a JS type", r.getheader("content-type", "").startswith("text/javascript"))
+        con.request("HEAD", "/voice/ort/ort-wasm-simd-threaded.wasm"); r = con.getresponse(); r.read()
+        check("voice runtime wasm has the wasm type", r.getheader("content-type", "").startswith("application/wasm"))
+    con.request("GET", "/voice/../app.py"); r = con.getresponse(); r.read()
+    check("voice folder does not expose server files", r.status == 404)
     con.close()
 finally:
     p.terminate()
@@ -149,7 +208,7 @@ finally:
 p = start(18108, {"ANTHROPIC_API_KEY": "sk-real-looking", "OPENAI_API_KEY": "sk-also"})
 try:
     st, j = call(18108, "/api/health")
-    check("paid keys are ignored without explicit opt-in", st == 200 and j["mode"] == "mock" and j["provider"] == "mock")
+    check("paid keys are ignored", st == 200 and j["mode"] == "local" and j["provider"] == "ollama")
 finally:
     p.terminate()
 
@@ -222,9 +281,24 @@ p = start(18109, {"NIGHTCALL_ALLOW_PAID": "1", "ANTHROPIC_API_KEY": "sk-test",
                   "OPENAI_BASE_URL": "http://127.0.0.1:1"})
 try:
     st, j = call(18109, "/api/health")
-    check("paid override cannot select a provider", st == 200 and j["mode"] == "mock")
+    check("paid override cannot select a provider", st == 200 and j["mode"] == "local" and j["provider"] == "ollama")
     st, j = call(18109, "/api/chat", {"messages": [{"role": "user", "content": "안녕하세요"}]})
-    check("paid credentials cannot leave mock mode", st == 200 and j["mode"] == "mock" and j["reply"])
+    check("paid credentials cannot leave the local model", st == 200 and j["mode"] == "local" and j["reply"]
+          and fake_seen[-1]["model"] == "gemma3:4b")
 finally:
     p.terminate()
+
+# 3) Ollama 가 꺼져 있으면 알기 쉬운 한국어 안내를 돌려준다. 다른 컴퓨터 주소는 받지 않는다.
+p = start(18110, {"NIGHTCALL_OLLAMA_URL": "http://127.0.0.1:9/api/chat"})
+try:
+    st, j = call(18110, "/api/health")
+    check("health tells that Ollama is off", st == 200 and "Ollama" in j.get("notice", ""))
+    st, j = call(18110, "/api/chat", {"messages": HIST})
+    check("chat without Ollama -> 503 with a Korean notice", st == 503 and "Ollama" in j["error"] and "입력창" in j["error"])
+    st, j = call(18110, "/api/page", {"messages": ENDED}); check("page still works without Ollama", st == 200)
+finally:
+    p.terminate()
+import os as _os
+_os.environ["NIGHTCALL_OLLAMA_URL"] = "http://example.com/api/chat"
+check("remote Ollama address is refused", _providers.ollama_url() == "http://localhost:11434/api/chat")
 sys.exit(1 if check.failed else 0)

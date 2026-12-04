@@ -354,7 +354,8 @@ void main() {
     await tester.tap(find.bySemanticsLabel(MicButton.startLabel));
     await settle(tester);
     // 처음에는 소리가 어디로 가는지 알리고 묻는다. 취소하면 듣지 않는다.
-    expect(find.textContaining('Google 서버로'), findsOneWidget);
+    expect(find.textContaining('기기 내 모드로만'), findsOneWidget);
+    expect(find.textContaining('Google'), findsNothing);
     await tester.tap(find.text('취소'));
     await settle(tester);
     expect(voice.listening, isFalse);
@@ -364,6 +365,7 @@ void main() {
     await tester.tap(find.text(CallScreen.privacyAction));
     await settle(tester);
     expect(voice.listening, isTrue);
+    expect(voice.prepares, 1);
     expect(find.byType(TextField), findsNothing);
     expect(find.text(Composer.listeningNote), findsOneWidget);
     expect(find.bySemanticsLabel(MicButton.stopLabel), findsOneWidget);
@@ -408,13 +410,102 @@ void main() {
     expect(ai.sessions.toSet(), hasLength(1));
   });
 
-  testWidgets('음성 입력이 없는 브라우저에서는 알려 주고 글쓰기로 남는다', (tester) async {
-    voice = FakeVoice(canListen: false);
+  testWidgets('기기 안 음성 인식이 없는 브라우저에서는 마이크를 끄고 글 입력을 안내한다', (tester) async {
+    voice = FakeVoice(support: ListenSupport.unsupported);
+    await open(tester);
+    // 마이크는 흐리게 꺼진 모양이고, 눌러도 듣지 않는다. 클라우드 인식으로 넘기지 않는다.
+    expect(find.bySemanticsLabel(MicButton.startLabel), findsNothing);
+    await tester.tap(find.bySemanticsLabel(MicButton.offLabel));
+    await settle(tester);
+    expect(voice.listening, isFalse);
+    expect(find.text(CallScreen.privacyAction), findsNothing);
+    expect(find.text(CallScreen.unsupportedNotice), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+  });
+
+  testWidgets('한국어 언어팩이 없으면 받을지 묻고, 받은 뒤에 마이크를 쓴다', (tester) async {
+    voice = FakeVoice(support: ListenSupport.needsDownload);
     await open(tester);
     await tester.tap(find.bySemanticsLabel(MicButton.startLabel));
     await settle(tester);
+    expect(find.text(CallScreen.downloadQuestion), findsOneWidget);
+    await tester.tap(find.text('취소'));
+    await settle(tester);
+    expect(voice.installCalls, 0);
+
+    await tester.tap(find.bySemanticsLabel(MicButton.startLabel));
+    await settle(tester);
+    await tester.tap(find.text(CallScreen.downloadAction));
+    await settle(tester);
+    expect(voice.installCalls, 1);
+    expect(voice.listening, isFalse);
+    expect(find.text(CallScreen.downloadedNotice), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel(MicButton.startLabel));
+    await settle(tester);
+    await tester.tap(find.text(CallScreen.privacyAction));
+    await settle(tester);
+    expect(voice.listening, isTrue);
+  });
+
+  testWidgets('언어팩을 받지 못하면 글로 적으라고 안내한다', (tester) async {
+    voice = FakeVoice(support: ListenSupport.needsDownload, installs: false);
+    await open(tester);
+    await tester.tap(find.bySemanticsLabel(MicButton.startLabel));
+    await settle(tester);
+    await tester.tap(find.text(CallScreen.downloadAction));
+    await settle(tester);
+    expect(find.text(CallScreen.downloadFailedNotice), findsOneWidget);
+    expect(voice.listening, isFalse);
+  });
+
+  testWidgets('기기 안 음성 인식이 도중에 안 된다고 하면 마이크를 끈다', (tester) async {
+    await open(tester);
+    await tester.tap(find.bySemanticsLabel(MicButton.startLabel));
+    await settle(tester);
+    await tester.tap(find.text(CallScreen.privacyAction));
+    await settle(tester);
+    voice.finish('', VoiceError.unsupported);
+    await settle(tester);
     expect(find.text(CallScreen.unsupportedNotice), findsOneWidget);
-    expect(find.byType(TextField), findsOneWidget);
+    expect(find.bySemanticsLabel(MicButton.offLabel), findsOneWidget);
+  });
+
+  testWidgets('음성 답변 파일이 없거나 소리를 못 만들면 글로 확인하라고 알린다', (tester) async {
+    voice = FakeVoice(canSpeak: false);
+    await open(tester);
+    await tester.tap(find.bySemanticsLabel(MicButton.startLabel));
+    await settle(tester);
+    await tester.tap(find.text(CallScreen.privacyAction));
+    await settle(tester);
+    expect(voice.prepares, 0);
+    voice.hear('산책했어요');
+    voice.finish('산책했어요');
+    await settle(tester);
+    await tester.tap(find.byType(DialSendButton));
+    await settle(tester);
+    ai.reply('좋았겠어요.');
+    await settle(tester);
+    expect(voice.spoken, isEmpty);
+    expect(find.text(CallScreen.speakOffNotice), findsOneWidget);
+  });
+
+  testWidgets('기기 안 목소리를 만들지 못하면 알린다', (tester) async {
+    voice = FakeVoice(speaks: false);
+    await open(tester);
+    await tester.tap(find.bySemanticsLabel(MicButton.startLabel));
+    await settle(tester);
+    await tester.tap(find.text(CallScreen.privacyAction));
+    await settle(tester);
+    voice.hear('산책했어요');
+    voice.finish('산책했어요');
+    await settle(tester);
+    await tester.tap(find.byType(DialSendButton));
+    await settle(tester);
+    ai.reply('좋았겠어요.');
+    await settle(tester);
+    expect(voice.spoken, ['좋았겠어요.']);
+    expect(find.text(CallScreen.speakFailedNotice), findsOneWidget);
   });
 
   testWidgets('들어가자마자 끊어도 된다', (tester) async {
@@ -674,6 +765,41 @@ void main() {
     await open(tester);
 
     expect(find.text(Composer.mockNote), findsOneWidget);
+  });
+
+  testWidgets('로컬 AI가 꺼져 있으면 처음부터 안내하고, 글은 계속 쓸 수 있다', (tester) async {
+    const off = '로컬 AI(Ollama)가 꺼져 있어요. 이 컴퓨터에서 Ollama를 켠 뒤 이야기를 보내 주세요.';
+    ai.startNotice = off;
+    await open(tester);
+
+    expect(find.text(off), findsOneWidget);
+    await type(tester, '산책했어요');
+    expect(inputText(tester), '산책했어요');
+  });
+
+  testWidgets('답장을 받을 때 관련 있는 지난 기록과 대화 날짜를 함께 건넨다', (tester) async {
+    await library.save(
+      record(
+        date: DateTime(2026, 11, 30),
+        title: '면접 준비',
+        body: '다음 주에 카페 알바 면접이 있어서 떨렸다.',
+      ),
+    );
+    await library.save(
+      record(
+        date: DateTime(2026, 11, 29),
+        title: '바다 산책',
+        body: '동생과 바다를 걸었다.',
+      ),
+    );
+    await open(tester);
+    await send(tester, '오늘 면접을 보고 왔어요');
+
+    final memories = ai.memoryRequests.single;
+    expect(memories.map((m) => m.title), ['면접 준비']);
+    expect(ai.todayRequests.single, isNotNull);
+    ai.reply('어떠셨어요?');
+    await settle(tester);
   });
 
   testWidgets('끊으면 글과 그림을 만들고 저장하면 두 책에 담긴다', (tester) async {

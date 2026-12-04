@@ -4,6 +4,7 @@ import 'package:night_call/features/decorate/decor_choices.dart';
 import 'package:night_call/models/chat_message.dart';
 import 'package:night_call/models/story.dart';
 import 'package:night_call/services/ai_service.dart';
+import 'package:night_call/services/memory_recall.dart';
 import 'package:night_call/services/sound_service.dart';
 import 'package:night_call/services/voice_service.dart';
 
@@ -42,6 +43,9 @@ DailyRecord record({
 class FakeAi implements AiService {
   bool mock = false;
 
+  /// checkMockMode 가 던질 안내(예: 로컬 AI가 꺼져 있음).
+  String? startNotice;
+
   final requests = <List<ChatMessage>>[];
   final sessions = <String>[];
   final _replies = <Completer<AiReply>>[];
@@ -53,11 +57,26 @@ class FakeAi implements AiService {
   final decorRequests = <DecorChoices?>[];
   final _scenes = <Completer<GeneratedScene>>[];
 
-  @override
-  Future<bool> checkMockMode() async => mock;
+  /// 답장 요청마다 함께 온 지난 기록과 대화 날짜.
+  final memoryRequests = <List<MemorySnippet>>[];
+  final todayRequests = <DateTime?>[];
 
   @override
-  Future<AiReply> sendMessage(String sessionId, List<ChatMessage> history) {
+  Future<bool> checkMockMode() async {
+    final notice = startNotice;
+    if (notice != null) throw AiException(notice);
+    return mock;
+  }
+
+  @override
+  Future<AiReply> sendMessage(
+    String sessionId,
+    List<ChatMessage> history, {
+    List<MemorySnippet> memories = const [],
+    DateTime? today,
+  }) {
+    memoryRequests.add(memories);
+    todayRequests.add(today);
     sessions.add(sessionId);
     requests.add(history);
     final completer = Completer<AiReply>();
@@ -134,13 +153,38 @@ class FakeSound implements SoundPlayer {
 
 /// 받아쓰기·읽어 주기를 흉내 낸다. 시험이 들은 글과 끝을 직접 넘긴다.
 class FakeVoice implements VoiceService {
-  FakeVoice({this.canListen = true});
+  FakeVoice({
+    this.support = ListenSupport.ready,
+    this.canSpeak = true,
+    this.installs = true,
+    this.speaks = true,
+  });
+
+  /// 기기 안 받아쓰기 상태. 언어팩을 받으면 ready 로 바뀐다.
+  ListenSupport support;
+  final bool canSpeak;
+
+  /// 언어팩 받기가 성공하는지, 소리 만들기가 성공하는지.
+  final bool installs;
+  final bool speaks;
+  int installCalls = 0;
+  int prepares = 0;
 
   @override
-  final bool canListen;
+  Future<ListenSupport> checkListening() async => support;
 
   @override
-  bool get canSpeak => true;
+  Future<bool> installListening() async {
+    installCalls++;
+    if (installs) support = ListenSupport.ready;
+    return installs;
+  }
+
+  @override
+  Future<bool> checkSpeaking() async => canSpeak;
+
+  @override
+  void prepareSpeaking() => prepares++;
 
   void Function(String)? _onText;
   void Function(String, VoiceError?)? _onDone;
@@ -181,7 +225,10 @@ class FakeVoice implements VoiceService {
   }
 
   @override
-  void speak(String text) => spoken.add(text);
+  Future<bool> speak(String text) async {
+    spoken.add(text);
+    return speaks;
+  }
 
   @override
   void stopSpeaking() {}

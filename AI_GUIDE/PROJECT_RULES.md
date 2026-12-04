@@ -7,7 +7,7 @@
 - Keep the scene faithful to the user's event, named place, people, and stated expression. Do not turn ordinary scenes into fantasy unless the user selects a dreamy style.
 - The personal prototype is web-first. It has no account, public feed, or multi-user support.
 - Use the two existing visual modes, yarn art and cross-stitch. Do not edit lib/features/stitch/cross_stitch.dart without explicit user direction.
-- A later conversation should be able to retrieve relevant dated memories (RAG) and naturally follow up on a planned event, such as asking about an interview the day after the user mentioned it. This is a future feature, subject to the zero-cost and local-data constraints.
+- A later conversation should be able to retrieve relevant dated memories (RAG) and naturally follow up on a planned event, such as asking about an interview the day after the user mentioned it. A first local version exists (2026-12-04): when the user sends a message, the app picks up to 3 related saved records in this browser by keyword match (no vector DB, no external service) and passes them with the date to the local model. Planned-event follow-up by date (e.g. always recalling yesterday) is not built.
 - Users should be able to personalize the yarn/embroidery scene while preserving the real event. A later share-card feature may combine a record illustration and a user-selected selfie into a vertical image for manual social sharing; do not auto-post or upload photos to the backend.
 
 ## User-confirmed feature rules
@@ -24,17 +24,26 @@
   - 날짜 opens a date picker (no future dates). If the chosen date already has a record, ask the same append question (“취소” / “추가하기”) before switching. If the user chose 추가하기 there, saving 오늘의 페이지 to that same date appends without asking again (user decision, 2026-12-04). If the date is changed again in 오늘의 페이지, or the record appeared later, the save-time question is asked as usual.
   - 그림 테마 opens an A2UI panel that reuses the 그림 꾸미기 fields, without drawing, preview or reference photo. The theme is kept with the draft and applied through the free mock `/api/scene` when the page is made.
   - 페이지 만들기 ends the conversation and opens 오늘의 페이지. It never saves.
+- Diary volumes and gate decorations (user request and decisions, 2026-12-04):
+  - The 오프닝 keeps the real iron-gate photo. Decorations are yarn drawings (Yarn API) over it; no paid or external image APIs.
+  - The first volume's start date is chosen by the user with a date picker on the gate. Never pick it on the user's behalf. The first volume is 30일.
+  - Each distinct date with a record inside the current volume's period [start, completion) grows one decoration. Same-date edits/appends add nothing. Deleting a record removes that date's decoration. 모든 기록 삭제 clears decorations but never changes a volume's start or completion date.
+  - Completion = start date plus the calendar period, using the device's local date (months/years keep the day; a missing day becomes the month's last day). Not converted to a fixed number of days.
+  - 한 권 완성 기준 (15일, 30일, 2개월, 6개월, 1년, 2년) is saved at once and applies from the next volume.
+  - When complete, ‘새 다이어리 시작’ archives the volume; the new volume starts the day the user moves on, and the gate returns to the plain iron gate.
 - Portfolio presentation uses a garden-themed invitation as the entry to the IL FILO page, not the app's garden gate. The portfolio itself should carry garden, yarn, and cross-stitch motifs.
 - A portfolio voice demonstration may show the intended microphone interaction as a clearly labeled concept prototype until browser speech input/output is actually implemented.
 
 ## Cost and privacy limits
 
 - Total backend and AI model cost must be 0 KRW. Do not call paid Claude or OpenAI APIs.
-- This is an unconditional product rule: the app runtime uses the local mock only. Paid provider classes, API keys, and provider-selection overrides must not be present in the runtime. Never rely on a temporary free tier.
+- This is an unconditional product rule: no paid or cloud AI. 대화창 replies come from Ollama running on this computer (`http://localhost:11434/api/chat`, model `gemma3:4b`; user request, 2026-12-04). The backend accepts only a localhost Ollama address. 오늘의 페이지 text and scenes still use the free local rules (mock). Paid provider classes, API keys, and provider-selection overrides must not be present in the runtime. Never rely on a temporary free tier.
+- If Ollama is off or the model is missing, the 대화창 shows a Korean notice (at start and on send), keeps the typed text, and the app keeps working.
 - Reference-photo influence on generated scenes and further location-specific backgrounds are phase-two work. Café, school (classroom) and restaurant interiors were built on 2026-12-03 at the user's request, alongside the studio and room interiors; other places (office, etc.) remain phase two. The current prototype's simple local photo tint is experimental, not an MVP promise.
 - There is no sound-effect icon on screen. Sound is turned on or off with the ‘효과음’ switch in 설정, saved in this browser (`app.sound.v1`). When off, no sound effect plays. Sound is ON by default (user decision, 2026-12-03; the switch was added on user request, 2026-12-04).
 - 설정 has one screen. The 오프닝 settings icon (bottom right) and the 다이어리 settings icon both open it (user request, 2026-12-04).
 - Read-aloud (TTS) reads only the AI reply to a message the user sent by voice. Typed messages are not read aloud (user-confirmed, 2026-12-03).
+- Voice must be processed on the device (user request, 2026-12-04). Speech input uses only the browser's on-device recognition mode (Web Speech API `processLocally = true`, `ko-KR`). Never fall back to the default cloud recognition or a cloud API. If the browser has no on-device mode, the microphone is shown off and the 대화창 asks for typed text. If Chrome needs the Korean language pack, the app asks before calling `install()`. Read-aloud uses Supertonic 3 running in the browser (onnxruntime-web, WebGPU or WebAssembly). Its model files are downloaded once with `backend/fetch_voice_assets.py` into `backend/voice_assets/` (not in git) and served by the app server at `/voice/`. The browser's `speechSynthesis` is not used, because it may pick online voices. No hosted Supertonic API.
 - The backend has no paid-AI path at all. Do not describe paid AI as something that could be switched on.
 - Keep records and photos local for this personal prototype. Photos must not be uploaded to the app backend.
 - The current local storage is not encrypted. Do not describe it as secure or suitable for sensitive records.
@@ -48,4 +57,4 @@
 
 ## Current implementation gaps
 
-The PRD and changelog describe product decisions; inspect code before assuming implementation is complete. Browser voice input/output, the Settings screen, renamable view labels and the 원문/AI 정리글 switch were implemented on 2026-12-03. Real speech recognition depends on the browser (Chrome sends audio to Google). Replies use the free mock unless paid AI is explicitly enabled.
+The PRD and changelog describe product decisions; inspect code before assuming implementation is complete. Browser voice input/output, the Settings screen, renamable view labels and the 원문/AI 정리글 switch were implemented on 2026-12-03. Since 2026-12-04, speech input is on-device only (`processLocally`) and read-aloud is Supertonic in the browser; see the voice rule above. 대화창 replies use the local Ollama model; pages and scenes use the free mock rules.

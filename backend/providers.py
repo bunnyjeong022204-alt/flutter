@@ -1,10 +1,20 @@
-"""무료 로컬 mock 대화 제공자."""
+"""무료 로컬 대화 제공자.
+
+대화 답장은 이 컴퓨터의 Ollama(gemma3:4b)가 만들고, 글·장면은 무료 규칙(mock_story)으로 만든다.
+유료·클라우드 API는 없다. Ollama 주소는 이 컴퓨터(localhost)만 받는다.
+"""
+import json
+import os
 import re
+import socket
+import urllib.error
+import urllib.request
+from urllib.parse import urlsplit
 
 import decor as decor_rules
 from scene_rules import fit_scene
 import mock_story
-from prompts import CRISIS_FOOTER, CRISIS_NOTE, SYSTEM_PROMPT, is_crisis, omitted_note
+from prompts import CRISIS_FOOTER, CRISIS_NOTE, SYSTEM_PROMPT, is_crisis, memory_note, omitted_note
 
 MOCK_CLOSINGS = [
     "더 떠오르는 이야기가 있으면 천천히 말씀해 주세요. 오늘은 이 정도면 끊기를 눌러 페이지를 만들어도 좋아요.",
@@ -19,7 +29,11 @@ MOCK_FALLBACKS = [
 ]
 
 class ProviderError(Exception):
-    """사용자에게 보여줄 수 있는 짧은 메시지."""
+    """사용자에게 보여줄 수 있는 짧은 메시지. status 는 앱에 돌려줄 HTTP 상태 코드다."""
+
+    def __init__(self, message, status=502):
+        super().__init__(message)
+        self.status = status
 
 
 def normalize(messages):
@@ -39,14 +53,16 @@ class Provider:
     name = "base"
     mode = "mock"
 
-    def reply(self, messages, omitted=0):
-        """omitted: 통화가 길어 클라이언트가 처음 이야기와 최근 대화 사이에서 덜어낸 말의 수."""
+    def reply(self, messages, omitted=0, memories=None, today=None):
+        """omitted: 통화가 길어 클라이언트가 처음 이야기와 최근 대화 사이에서 덜어낸 말의 수.
+        memories: 앱이 브라우저의 기록에서 골라 보낸 관련 기록. today: 이 대화의 날짜(YYYY-MM-DD)."""
         msgs = normalize(messages)
         crisis = bool(msgs) and is_crisis(msgs[-1]["content"])
         # 덜어낸 말의 절반쯤은 사용자 말이다.
         turns = sum(m["role"] == "user" for m in msgs) + omitted // 2
         guidance = "" if crisis else self._conversation_guidance(turns)
-        system = SYSTEM_PROMPT + (omitted_note(omitted) if omitted else "") + guidance
+        system = (SYSTEM_PROMPT + (omitted_note(omitted) if omitted else "")
+                  + memory_note(memories, today) + guidance)
         text = self._reply(system + (CRISIS_NOTE if crisis else ""), msgs).strip()
         if not text:
             raise ProviderError("빈 응답이 왔어요. 다시 시도해 주세요.")
@@ -58,11 +74,11 @@ class Provider:
     def _conversation_guidance(user_turns):
         if user_turns >= 4:
             return ("\n[대화 후반] 핵심 사건을 들었다면 새 세부 사항을 캐묻지 말고, "
-                    "사용자 말에 반응한 뒤 더 말하거나 끊을 수 있는 선택지를 한 번 자연스럽게 주세요. "
+                    "사용자 말에 반응한 뒤 더 말하거나 페이지 만들기로 정리할 수 있는 선택지를 한 번 자연스럽게 주세요. "
                     "이전 턴에서 이미 안내했다면 반복하지 마세요.\n")
         if user_turns >= 3:
             return ("\n[대화 후반] 앞선 답변을 바탕으로 필요한 내용만 한 번 더 듣거나, "
-                    "이미 충분하면 더 이야기하거나 끊을 수 있다고 안내하세요. 장소·시간 질문으로 "
+                    "이미 충분하면 더 이야기하거나 페이지 만들기로 정리할 수 있다고 안내하세요. 장소·시간 질문으로 "
                     "새 질문지를 만들지 마세요.\n")
         return "\n[대화 초반] 사용자가 방금 말한 사건에 반응하고, 필요할 때만 관련 질문을 하나 하세요.\n"
 
@@ -154,6 +170,89 @@ class MockProvider(Provider):
         return mock_story.scene(decor_rules.mock_text(text, decor) if decor else text)
 
 
+# 이 컴퓨터의 Ollama. 다른 컴퓨터 주소는 받지 않는다.
+OLLAMA_URL = "http://localhost:11434/api/chat"
+OLLAMA_MODEL = "gemma3:4b"
+OLLAMA_TIMEOUT = 180  # CPU 에서는 모델을 처음 올릴 때 오래 걸린다
+_LOOPBACK = ("localhost", "127.0.0.1", "::1")
+
+OLLAMA_DOWN = ("로컬 AI(Ollama)에 연결하지 못했어요. 이 컴퓨터에서 Ollama가 켜져 있는지 "
+               "확인한 뒤 다시 보내 주세요. 쓴 글은 입력창에 그대로 있어요.")
+OLLAMA_NO_MODEL = (f"로컬 AI 모델({OLLAMA_MODEL})이 없어요. 터미널에서 "
+                   f"ollama pull {OLLAMA_MODEL} 를 실행한 뒤 다시 보내 주세요.")
+OLLAMA_OFF = "로컬 AI(Ollama)가 꺼져 있어요. 이 컴퓨터에서 Ollama를 켠 뒤 이야기를 보내 주세요."
+OLLAMA_SLOW = "로컬 AI의 답이 너무 오래 걸려요. 잠시 뒤에 다시 보내 주세요."
+
+
+def ollama_url():
+    """테스트용 NIGHTCALL_OLLAMA_URL 도 이 컴퓨터(localhost) 주소일 때만 쓴다."""
+    url = os.environ.get("NIGHTCALL_OLLAMA_URL", "").strip()
+    if url:
+        parts = urlsplit(url)
+        if parts.scheme == "http" and parts.hostname in _LOOPBACK:
+            return url
+    return OLLAMA_URL
+
+
+def _clean_reply(text):
+    """작은 모델이 가끔 붙이는 마크다운 강조·목록 기호를 걷어 낸다."""
+    text = text.replace("**", "").replace("__", "")
+    lines = [re.sub(r"^\s*(?:[-*•#]+\s+)", "", line) for line in text.splitlines()]
+    return "\n".join(lines).strip()
+
+
+class OllamaProvider(MockProvider):
+    """대화 답장만 로컬 Ollama 로 만든다. 글·장면은 MockProvider 의 무료 규칙을 그대로 쓴다."""
+    name = "ollama"
+    mode = "local"
+
+    def __init__(self, url=None, model=OLLAMA_MODEL, timeout=OLLAMA_TIMEOUT):
+        self.url = url or ollama_url()
+        self.model = model
+        self.timeout = timeout
+
+    def _reply(self, system, messages):
+        body = json.dumps({
+            "model": self.model,
+            "messages": [{"role": "system", "content": system}, *messages],
+            "stream": False,
+            "keep_alive": "30m",
+            "options": {"temperature": 0.7, "num_predict": 300, "num_ctx": 4096},
+        }).encode("utf-8")
+        req = urllib.request.Request(self.url, data=body, method="POST",
+                                     headers={"content-type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                data = json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", "replace")
+            if e.code == 404 and "not found" in detail:
+                raise ProviderError(OLLAMA_NO_MODEL, status=503) from None
+            raise ProviderError(OLLAMA_DOWN, status=503) from None
+        except (TimeoutError, socket.timeout):
+            raise ProviderError(OLLAMA_SLOW, status=504) from None
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            if isinstance(getattr(e, "reason", None), (TimeoutError, socket.timeout)):
+                raise ProviderError(OLLAMA_SLOW, status=504) from None
+            raise ProviderError(OLLAMA_DOWN, status=503) from None
+        message = data.get("message") if isinstance(data, dict) else None
+        content = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(content, str):
+            raise ProviderError(OLLAMA_DOWN, status=503)
+        return _clean_reply(content)
+
+    def status(self):
+        """첫 화면에서 미리 알려 줄 안내. 문제가 없으면 None."""
+        tags = self.url.rsplit("/api/", 1)[0] + "/api/tags"
+        try:
+            with urllib.request.urlopen(tags, timeout=2) as r:
+                data = json.loads(r.read().decode("utf-8"))
+        except Exception:
+            return OLLAMA_OFF
+        names = {m.get("name") for m in data.get("models", []) if isinstance(m, dict)}
+        return None if self.model in names else OLLAMA_NO_MODEL
+
+
 def make_provider():
-    """유료 API 설정·키가 있어도 로컬 mock만 반환한다."""
-    return MockProvider()
+    """대화는 로컬 Ollama, 글·장면은 무료 규칙. 유료 API 설정·키는 읽지 않는다."""
+    return OllamaProvider()

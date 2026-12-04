@@ -2,29 +2,50 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'gate_blooms.dart';
+
 /// 덩굴무늬 철제 양문 대문. 실제 철문 사진을 분홍빛 회색 철 색으로 다듬어
 /// 왼쪽 기둥·왼쪽 문짝·오른쪽 문짝·오른쪽 기둥 네 장으로 나눠 쓴다(assets/garden/).
 /// [open] 은 0(닫힘)에서 1(활짝 열림)까지이고, 두 문짝이 경첩을 축으로 안쪽으로 열린다.
+/// [blooms] 가 있으면 기록한 날만큼 자란 뜨개 장식을 사진 위에 얹는다. 없으면 장식 없는 철문이다.
 class GardenGate extends StatelessWidget {
-  const GardenGate({super.key, this.open = 0});
+  const GardenGate({super.key, this.open = 0, this.blooms});
 
   /// 기둥까지 포함한 대문 전체의 설계 크기(사진 픽셀).
   static const design = Size(673, 649);
 
   // 네 장은 높이가 같고 가로로 이어 붙는다.
-  static const _postLeft = (asset: 'assets/garden/gate_post_left.webp', left: 0.0, width: 24.0);
-  static const _leafLeft = (asset: 'assets/garden/gate_leaf_left.webp', left: 24.0, width: 311.0);
-  static const _leafRight = (asset: 'assets/garden/gate_leaf_right.webp', left: 335.0, width: 311.0);
-  static const _postRight = (asset: 'assets/garden/gate_post_right.webp', left: 646.0, width: 27.0);
+  static const _postLeft = (
+    asset: 'assets/garden/gate_post_left.webp',
+    left: 0.0,
+    width: 24.0,
+  );
+  static const _leafLeft = (
+    asset: 'assets/garden/gate_leaf_left.webp',
+    left: 24.0,
+    width: 311.0,
+  );
+  static const _leafRight = (
+    asset: 'assets/garden/gate_leaf_right.webp',
+    left: 335.0,
+    width: 311.0,
+  );
+  static const _postRight = (
+    asset: 'assets/garden/gate_post_right.webp',
+    left: 646.0,
+    width: 27.0,
+  );
 
   static const _pieces = [_postLeft, _leafLeft, _leafRight, _postRight];
 
   /// 첫 화면에서 대문이 늦게 뜨지 않도록 미리 읽어 둔다.
   static Future<void> precache(BuildContext context) => Future.wait([
-    for (final piece in _pieces) precacheImage(AssetImage(piece.asset), context),
+    for (final piece in _pieces)
+      precacheImage(AssetImage(piece.asset), context),
   ]);
 
   final double open;
+  final GateBlooms? blooms;
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +58,27 @@ class GardenGate extends StatelessWidget {
           ({String asset, double left, double width}) piece, {
           Widget Function(Widget child)? wrap,
         }) {
-          final image = _Photo(asset: piece.asset, scale: k);
+          final photo = _Photo(asset: piece.asset, scale: k);
+          final decor = blooms;
+          final image = decor == null
+              ? photo
+              : Stack(
+                  clipBehavior: Clip.none,
+                  fit: StackFit.expand,
+                  children: [
+                    photo,
+                    RepaintBoundary(
+                      child: CustomPaint(
+                        painter: GateBloomPainter(
+                          blooms: decor,
+                          piece: _pieces.indexOf(piece),
+                          pieceLeft: piece.left,
+                          scale: k,
+                        ),
+                      ),
+                    ),
+                  ],
+                );
           return Positioned(
             left: piece.left * k,
             top: 0,

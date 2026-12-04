@@ -2,7 +2,9 @@
 import collections
 import json
 import logging
+import mimetypes
 import os
+import re
 import time
 from pathlib import Path
 
@@ -100,12 +102,27 @@ async def index(request):
 # `flutter build web --base-href /app/` 결과물. 있으면 /app/ 에서 함께 내려준다.
 FLUTTER_WEB = HERE.parent / "build" / "web"
 
+# 기기 안 음성 답변(Supertonic 3)과 onnxruntime-web 파일. fetch_voice_assets.py 로 받는다.
+# 브라우저가 이 컴퓨터에서 받아 브라우저 안에서 돌린다. 없으면 /voice/ 는 404 이고 읽어 주기만 꺼진다.
+VOICE_ASSETS = HERE / "voice_assets"
+# Windows 에는 .mjs·.wasm 형식이 등록되지 않은 경우가 있다. 모듈과 wasm 은 형식이 맞아야 열린다.
+mimetypes.add_type("text/javascript", ".mjs")
+mimetypes.add_type("application/wasm", ".wasm")
+
 
 async def health(request):
-    return JSONResponse({"ok": True, "provider": provider.name, "mode": provider.mode})
+    out = {"ok": True, "provider": provider.name, "mode": provider.mode}
+    status = getattr(provider, "status", None)
+    if status:
+        # 로컬 AI(Ollama)가 꺼져 있거나 모델이 없으면 대화창이 처음부터 안내할 수 있게 한다.
+        notice = await run_in_threadpool(status)
+        if notice:
+            out["notice"] = notice
+    return JSONResponse(out)
 
 
-async def run_provider(request, call, key=None, last_must_be_user=False, limit=MAX_MESSAGES, options=None):
+async def run_provider(request, call, key=None, last_must_be_user=False, limit=MAX_MESSAGES, options=None,
+                       mode=None):
     """요청 제한과 입력 확인을 거쳐 AI를 부른다.
 
     session_id 는 그대로 돌려줘서, 클라이언트가 지난 통화의 늦은 응답을 가려낼 수 있게 한다.
@@ -135,14 +152,14 @@ async def run_provider(request, call, key=None, last_must_be_user=False, limit=M
     try:
         result = await run_in_threadpool(call, messages, *extra)
     except ProviderError as e:
-        return JSONResponse({"error": str(e)}, status_code=502)
+        return JSONResponse({"error": str(e)}, status_code=e.status)
     except Exception:
         log.exception("unexpected error")
         return JSONResponse({"error": "서버 내부 오류가 났어요."}, status_code=500)
     out = {key: result} if key else dict(result)
     if isinstance(out.get("scene"), dict):
         log_scene(request.url.path, session_id, out["scene"])
-    return JSONResponse({**out, "mode": provider.mode, "session_id": session_id})
+    return JSONResponse({**out, "mode": mode or provider.mode, "session_id": session_id})
 
 
 def clean_omitted(payload):
@@ -152,18 +169,49 @@ def clean_omitted(payload):
     return value, None
 
 
+MAX_MEMORIES = 3
+MAX_MEMORY_TITLE = 80
+MAX_MEMORY_TEXT = 600
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def clean_chat(payload):
+    """omitted 와 함께, 앱이 브라우저 기록에서 골라 보낸 관련 기록(memories)과 대화 날짜(today)를 확인한다."""
+    omitted, err = clean_omitted(payload)
+    if err:
+        return None, err
+    today = payload.get("today")
+    if today is not None and (not isinstance(today, str) or not _DATE.fullmatch(today)):
+        return None, "today 형식이 아니에요."
+    raw = payload.get("memories", [])
+    if not isinstance(raw, list) or len(raw) > MAX_MEMORIES:
+        return None, "memories 형식이 아니에요."
+    memories = []
+    for m in raw:
+        if not isinstance(m, dict):
+            return None, "memories 형식이 아니에요."
+        date, title, text = m.get("date"), m.get("title"), m.get("text")
+        if (not isinstance(date, str) or not _DATE.fullmatch(date) or not isinstance(title, str)
+                or not isinstance(text, str) or len(title) > MAX_MEMORY_TITLE or len(text) > MAX_MEMORY_TEXT):
+            return None, "memories 형식이 아니에요."
+        if text.strip():
+            memories.append({"date": date, "title": " ".join(title.split()), "text": " ".join(text.split())})
+    return {"omitted": omitted, "memories": memories, "today": today}, None
+
+
 async def chat(request):
-    return await run_provider(request, provider.reply, key="reply", last_must_be_user=True,
-                              options=clean_omitted)
+    return await run_provider(request, lambda messages, opts: provider.reply(messages, **opts),
+                              key="reply", last_must_be_user=True, options=clean_chat)
 
 
+# 글과 장면은 대화 상대와 달리 아직 무료 규칙(mock)으로 만든다.
 async def page(request):
-    return await run_provider(request, provider.page, limit=MAX_PAGE_MESSAGES)
+    return await run_provider(request, provider.page, limit=MAX_PAGE_MESSAGES, mode="mock")
 
 
 async def scene(request):
     # decor: 다시 그리기 패널의 선택(선택 사항). 사진은 받지 않는다.
-    return await run_provider(request, provider.scene,
+    return await run_provider(request, provider.scene, mode="mock",
                               options=lambda payload: clean_decor(payload.get("decor")))
 
 
@@ -177,6 +225,7 @@ routes = [Route("/", index), Route("/api/health", health), Route("/api/chat", ch
           Route("/api/scene", scene, methods=["POST"])]
 if (FLUTTER_WEB / "index.html").is_file():
     routes.append(Mount("/app", app=StaticFiles(directory=FLUTTER_WEB, html=True)))
+routes.append(Mount("/voice", app=StaticFiles(directory=VOICE_ASSETS, check_dir=False)))
 
 app = Starlette(routes=routes, middleware=middleware)
 

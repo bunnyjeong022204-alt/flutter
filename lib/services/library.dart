@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/story.dart';
+import '../models/volume.dart';
 
 /// 기기에 글자를 저장하는 최소한의 기능. 테스트와 저장할 수 없는 환경에서는 메모리를 쓴다.
 abstract interface class KeyValueStore {
@@ -54,11 +55,13 @@ class MemoryStore implements KeyValueStore {
 
 /// 저장한 페이지, 만들다 만 통화, 보기 설정. 두 책은 여기의 같은 기록을 본다.
 class Library extends ChangeNotifier {
-  Library(this._store, {this.persistent = true}) {
+  Library(this._store, {this.persistent = true, DateTime Function()? clock})
+    : now = clock ?? DateTime.now {
     _records = _load(_recordsKey, DailyRecord.fromJson);
     _drafts = _load(_draftsKey, CallDraft.fromJson);
     _textHidden = _readHidden();
     _settings = _readSettings();
+    _garden = _readGarden();
   }
 
   static const _recordsKey = 'records.v1';
@@ -67,6 +70,7 @@ class Library extends ChangeNotifier {
   static const _settingsKey = 'diary.settings.v1';
   static const _soundKey = 'app.sound.v1';
   static const _photoPrefix = 'journal.photo.v1.';
+  static const _gardenKey = 'garden.volume.v1';
 
   /// 다이어리 안 두 보기의 기본 이름.
   static const defaultJournalLabel = '일지';
@@ -82,6 +86,10 @@ class Library extends ChangeNotifier {
   late List<CallDraft> _drafts;
   late Set<String> _textHidden;
   late Map<String, Object?> _settings;
+  late Map<String, Object?> _garden;
+
+  /// 기기의 지금 시각. 권의 완성은 이 시각의 현지 날짜로 정한다.
+  final DateTime Function() now;
 
   /// 설정에서 바꾼 일지 보기의 이름. 내부 식별자는 바뀌지 않는다.
   String get journalLabel => _label('journal', defaultJournalLabel);
@@ -130,6 +138,101 @@ class Library extends ChangeNotifier {
       return (jsonDecode(raw) as Map).cast<String, Object?>();
     } catch (e) {
       debugPrint('다이어리 설정을 읽지 못했어요: $e');
+      return {};
+    }
+  }
+
+  /// 지금 쓰는 다이어리 권. 시작일을 고르기 전에는 없다(임의로 정하지 않는다).
+  DiaryVolume? get volume => DiaryVolume.fromJson(_garden['current']);
+
+  /// 다음 권부터 쓸 '한 권 완성 기준'. 지금 권에는 적용하지 않는다.
+  VolumePeriod get nextPeriod =>
+      VolumePeriod.fromKey(_garden['next']) ?? VolumePeriod.first;
+
+  /// 완성해 보관한 권. 오래된 것부터.
+  List<DiaryVolume> get finishedVolumes => [
+    for (final item in (_garden['finished'] as List?) ?? const [])
+      ?DiaryVolume.fromJson(item),
+  ];
+
+  /// [volume] 기간 안에 기록이 있는 날짜들. 같은 날짜는 한 번만 센다.
+  /// 기록에서 바로 세므로 기록을 지우면 그 날짜의 장식도 함께 사라진다.
+  Set<String> decoratedDates([DiaryVolume? of]) {
+    final target = of ?? volume;
+    if (target == null) return {};
+    return {
+      for (final record in _records)
+        if (target.contains(record.date)) dateKey(record.date),
+    };
+  }
+
+  /// 지금 권이 기기 날짜로 완성됐는지.
+  bool get volumeComplete => volume?.isCompleteOn(now()) ?? false;
+
+  /// 정원문에서 이미 자라는 모습을 보여 준 날짜들. 새로 생긴 장식만 자라는 모습으로 보인다.
+  Set<String> get gateShown => {
+    ...((_garden['shown'] as List?) ?? const []).whereType<String>(),
+  };
+
+  Future<bool> setGateShown(Set<String> dates) =>
+      _writeGarden({..._garden, 'shown': dates.toList()..sort()});
+
+  /// 첫 권을 사용자가 고른 날짜로 시작한다. 첫 권의 기준은 30일이다(사용자 결정, 2026-12-04).
+  /// 이미 권이 있으면 바꾸지 않는다.
+  Future<bool> startFirstVolume(DateTime start) async {
+    if (volume != null) return false;
+    final first = DiaryVolume(
+      number: 1,
+      start: start,
+      period: VolumePeriod.first,
+    );
+    return _writeGarden({
+      ..._garden,
+      'current': first.toJson(),
+      'shown': <String>[],
+    });
+  }
+
+  /// 설정에서 고른 기준을 저장한다. 다음 권부터 적용된다.
+  Future<bool> setNextPeriod(VolumePeriod period) =>
+      _writeGarden({..._garden, 'next': period.key});
+
+  /// 완성한 권을 보관하고, 오늘 시작하는 새 권으로 넘어간다. 정원문은 장식 없는 철문으로 돌아간다.
+  Future<bool> startNextVolume() async {
+    final current = volume;
+    if (current == null || !current.isCompleteOn(now())) return false;
+    final next = DiaryVolume(
+      number: current.number + 1,
+      start: now(),
+      period: nextPeriod,
+    );
+    return _writeGarden({
+      ..._garden,
+      'current': next.toJson(),
+      'finished': [
+        ...((_garden['finished'] as List?) ?? const []),
+        current.toJson(),
+      ],
+      'shown': <String>[],
+    });
+  }
+
+  Future<bool> _writeGarden(Map<String, Object?> next) async {
+    final ok = await _store.write(_gardenKey, jsonEncode(next));
+    if (ok) {
+      _garden = next;
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  Map<String, Object?> _readGarden() {
+    try {
+      final raw = _store.read(_gardenKey);
+      if (raw == null || raw.isEmpty) return {};
+      return (jsonDecode(raw) as Map).cast<String, Object?>();
+    } catch (e) {
+      debugPrint('다이어리 권 정보를 읽지 못했어요: $e');
       return {};
     }
   }
@@ -233,6 +336,8 @@ class Library extends ChangeNotifier {
     final records = await _replaceRecords([]);
     _textHidden = {};
     await _store.write(_textHiddenKey, '[]');
+    // 장식은 기록에서 세므로 함께 사라진다. 권의 시작일·기준은 그대로 둔다.
+    final garden = await _writeGarden({..._garden, 'shown': <String>[]});
     // 읽지 못해 따로 보관했던 원본도 지운다.
     var backups = true;
     for (final key in [_recordsKey, _draftsKey]) {
@@ -240,7 +345,7 @@ class Library extends ChangeNotifier {
         backups = await _store.write('$key.unreadable', '') && backups;
       }
     }
-    return drafts && records && backups;
+    return drafts && records && garden && backups;
   }
 
   Future<void> setShowText(String recordId, bool value) async {

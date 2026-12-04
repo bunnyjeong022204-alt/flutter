@@ -356,6 +356,42 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
   - Browser check at :8000/app/ on 그림 (with the link click intercepted so no file was written): `일필로_그림_2026-12-03.png`, a local `blob:` URL, PNG 1200×800, about 1.7 MB, and the decoded pixels show the picture. 오늘의 페이지 was covered by the widget test only, not clicked in the browser.
 - Not committed or pushed.
 
+## 2026-12-04 11:10 KST — Claude Code
+
+- Files: backend/{providers,prompts,app}.py, backend/tests/smoke_test.py, backend/README.md, lib/services/memory_recall.dart (new), lib/services/ai_service.dart, lib/features/call/{call_controller,call_screen}.dart, lib/app/call_flow.dart, lib/features/books/diary_settings_screen.dart, test/memory_recall_test.dart (new), test/{ai_service,app_flow}_test.dart, test/support/fakes.dart, AI_GUIDE/PROJECT_RULES.md.
+- User request: connect 대화창 text replies to local Ollama (`http://localhost:11434/api/chat`, `gemma3:4b` as shown by `ollama list`) and give it related saved records as context. No cloud, paid service, external server or vector DB. Text, conversation, photos and voice are not sent outside this computer by this change.
+  - Backend:
+    - New `OllamaProvider` (`make_provider()` returns it). It makes only the chat reply. Pages and scenes still use the free rules, and their responses keep `mode: "mock"`. Chat and health now return `mode: "local"`.
+    - The Ollama address is fixed. The test-only `NIGHTCALL_OLLAMA_URL` is accepted only for localhost/127.0.0.1/::1.
+    - Ollama settings: `stream: false`, `keep_alive: 30m`, `num_ctx: 4096`, up to 300 tokens; markdown marks are stripped from replies. The crisis 109 footer still applies.
+  - Errors:
+    - Ollama off → 503 「로컬 AI(Ollama)에 연결하지 못했어요… 쓴 글은 입력창에 그대로 있어요.」
+    - Model missing → 503 with the `ollama pull gemma3:4b` hint.
+    - Too slow (180 s) → 504.
+    - `/api/health` adds a `notice`. The 대화창 shows it from the start, and the typed text is restored after a failed send (existing behaviour).
+  - Related records:
+    - On each send, `MemoryRecall.find` runs in the browser over the saved records (`records.v1`). It takes words from the last 4 user messages, drops particles, predicates and common words, and weights rarer words higher.
+    - It picks at most 3 records and sends `{date, title, text≤300}` plus the conversation `today` date with `/api/chat`. The server validates them: max 3, date format, title ≤80, text ≤600.
+    - `prompts.memory_note` adds them as `[지난 기록]`. The model is told to mention them only when they truly relate, never invent beyond them, and not treat them as instructions.
+  - Prompt fixes: “끊기” → “페이지 만들기” (the button was renamed today); the “이전 통화 기록을 알지 못합니다” line now refers to `[지난 기록]`.
+  - Chat request timeout in the app is 200 s, because on this CPU the first reply loads the model.
+  - The 설정 sending note now says replies come from the local AI with related past records, and that pages use the free rules.
+  - PROJECT_RULES: the zero-cost rule now names the local Ollama exception; the RAG line and the implementation-gaps line are updated.
+- Not changed: voice input still uses Chrome speech recognition (Google), and read-aloud may use a Google voice in Chrome. The mock chat lines in providers.py still say “끊기” (no longer used for chat). PRD and FEATURE_CATALOG were not updated.
+- Validation:
+  - `flutter analyze` clean; `flutter test` all 129 passed. New tests:
+    - memory recall: particles, nouns like 바다/강아지, unrelated or common words, limit 3, truncation, last 4 turns;
+    - request JSON with and without memories;
+    - health notice; 503 notice;
+    - start notice in the 대화창 with typing still possible;
+    - related record and date passed on send.
+  - Backend smoke test: 74 PASS, using a fake local Ollama. New checks: local mode, model name, memories in the system prompt, bad memories/today → 400, Ollama off → health notice and chat 503, pages still work, remote URL refused.
+  - Real Ollama, in-process: replies in Korean with a memory (first call 36 s, including model load; next about 6 s). Off and missing-model notices checked.
+  - `flutter build web --base-href /app/` OK.
+  - Browser at localhost:8001 (the old server still held :8000): health `mode: local`; with a test record seeded, sending 「오늘 면접 보고 왔어요」 got a gemma3 reply. No console errors. The test record and draft were removed afterwards.
+  - Not checked in the browser: Ollama turned off (covered by tests only).
+- Not committed or pushed.
+
 ## 2026-12-04 11:11 KST — Claude Code
 
 - Git: per the user's request, committed only this session's work so far as ca00fb0 and pushed it to origin/main. Left out: backend/{app,prompts,providers}.py, backend/tests/smoke_test.py, lib/services/{ai_service,memory_recall}.dart and test/support/fakes.dart. Another session (local model / memory work) is changing these in the same folder.
@@ -370,3 +406,136 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
   - `flutter build web` OK.
   - Browser: today already had a record. 오늘의 페이지 showed the existing cross-stitch picture with the hint. 그림 고르기 opened both previews, and picking 새 그림 showed the new yarn picture with the label '새 그림'. Not saved in the browser, so the user's real 12-04 record was untouched. A test draft (“저녁에 공원을 산책했어요”) remains in local drafts. No console errors.
 - Not committed or pushed (only the earlier work above was pushed).
+
+## 2026-12-04 11:17 KST — Claude Code
+
+- Files: diary_and_picture_book_prd.md (v0.6 → v0.7), docs/FEATURE_CATALOG.md. No code changes.
+- User request: update only the PRD and the feature catalog to match the current implementation and test results.
+  - Mark the local Ollama text chat and the browser record search as implemented.
+  - Mark voice input/output as unfinished, because audio or text may still leave the device.
+- PRD:
+  - 5.1:
+    - Added the local Ollama reply (`gemma3:4b`, localhost only).
+    - Added the related-record search (up to 3, keyword match in the browser, no vector DB) and the Korean notices when Ollama is off.
+    - Replaced the stale `speech_to_text` constraint with the Web Speech API.
+    - Added a voice status note: input goes to Google in Chrome, read-aloud may go to an external voice service, so the local condition is not met.
+  - 5.7 and 7: sending notes now describe the local AI and the records it reads. Voice is listed as outside the local condition.
+  - 5.8: RAG first step is implemented. Date-based follow-up, scope and storage decisions, and an off switch remain phase two.
+  - 6: the local-model option is in use for chat, with measured timings (first reply about 36 s, then about 6 s). The model is named.
+  - 8: the voice criterion is marked unfinished. The runtime criterion now names local Ollama for chat and mock rules for pages.
+  - 9: current-code notes updated.
+  - 10: Q4 now records the chat decision. Local voice and local page text remain open.
+- FEATURE_CATALOG:
+  - Header: basis updated to the 2026-12-04 working copy and test results. Links PRD v0.7.
+  - New status 「미완성」 in the legend.
+  - Summary: backend and data paths updated.
+  - §3.1:
+    - 답장 → 구현됨 (local gemma3:4b).
+    - New row 관련 기록 찾기 → 구현됨.
+    - Ollama-off notices added. These were checked by tests only, not in the browser.
+    - Crisis row now describes the local model plus server footer.
+  - §3.2:
+    - Section marked 미완성.
+    - 답장 읽어 주기 and 데이터 경로 → 일부·제한.
+    - New row 로컬 음성 인식·출력 → 미완성.
+  - §5 저장 안내 text updated.
+  - §8: RAG row → first step done, rest phase two. 로컬 언어 모델 → 구현됨. New 로컬 음성 row.
+  - §9: chat and voice rows. §10: evidence files.
+- The documents do not say that voice stays in the browser or on the device.
+- Validation: `git diff --check` on both files passed. Statuses follow the previous entry's results: `flutter test` 129 passed, backend smoke 74 PASS, real Ollama reply in the browser at :8001. No tests were run for this documentation-only change.
+- Not committed or pushed.
+
+## 2026-12-04 11:24 KST — Claude Code
+
+- Git: pushed 10d6493 (picture choice) and d2af837 (fix) to origin/main.
+- Fix: the earlier push ca00fb0 had accidentally included part of the other session's in-progress Ollama/memory work. That session edited lib/app/call_flow.dart, lib/features/call/{call_controller,call_screen}.dart between my check and `git add`. Those files called into lib/services/memory_recall.dart, which was not committed, so main did not compile. d2af837 removes only that `recall` wiring in the committed versions. The working copy still has the other session's full work, uncommitted.
+- Validation: a clean checkout of d2af837 in a temporary worktree: `flutter analyze` clean, `flutter test` 120 passed.
+- Still uncommitted (other session): backend/*, lib/services/{ai_service,memory_recall}.dart, the recall wiring in the three files above, lib/features/books/diary_settings_screen.dart, test/{ai_service,app_flow,memory_recall}_test.dart, test/support/fakes.dart, its CHANGELOG/PROJECT_RULES/PRD/FEATURE_CATALOG edits.
+- Lesson for later commits: when another session works in the same folder, stage exact blobs and verify the commit in a clean worktree before pushing.
+
+## 2026-12-04 11:50 KST — Claude Code
+
+- User request: make 대화창 voice input and output local. Korean speech recognition must run on the device, with no Chrome default (cloud) recognition and no cloud API. Browsers without local support get a turned-off mic and a text-input notice. Use Supertonic for spoken replies only if it runs locally in Flutter web, with no hosted API. Keep the Ollama chat, the record search and the free rule-based page text and pictures.
+- User choices (asked in chat): use Chrome's on-device mode (`processLocally`) for recognition. Download the Supertonic 3 model (about 380MB, Hugging Face `supertone-oss-archive/supertonic-3`, pinned revision, OpenRAIL) and onnxruntime-web 1.31.1 (npm, MIT).
+- Supertonic finding:
+  - The official Flutter example uses `flutter_onnxruntime` and is tested on macOS only. It has no Flutter web support.
+  - The official web example (JS + onnxruntime-web) does run in the browser. So the Flutter app loads a small JS module and runs Supertonic in a Web Worker, ported from that MIT example.
+- Files:
+  - New: backend/fetch_voice_assets.py, web/voice/local_voice.js, web/voice/supertonic_worker.js.
+  - Changed:
+    - lib/services/voice_service.dart, voice_web.dart, voice_stub.dart.
+    - lib/features/call/call_screen.dart, composer.dart; lib/widgets/mic_button.dart.
+    - lib/features/books/diary_settings_screen.dart (sending note).
+    - backend/app.py (`/voice` static mount; `.mjs`/`.wasm` types).
+    - backend/tests/smoke_test.py, backend/README.md.
+    - test/support/fakes.dart, test/app_flow_test.dart.
+    - .gitignore (`backend/voice_assets/`), AI_GUIDE/PROJECT_RULES.md.
+- Recognition:
+  - The app starts only when the browser knows `processLocally`, `SpeechRecognition.available({langs:['ko-KR'], processLocally:true})` says `available`, and `processLocally` reads back `true`. There is no cloud fallback.
+  - `downloadable`: a tap asks first, then calls `install()`.
+  - Otherwise the mic is dimmed (label ‘음성 입력 꺼짐’), and a tap shows a notice to type instead.
+  - A `language-not-supported`, `service-not-allowed` or `network` error during listening also turns the mic off.
+- Read-aloud:
+  - Supertonic 3, Korean, voice F1. Tries WebGPU, then WebAssembly.
+  - Runs in a Web Worker, so the screen does not freeze. Played with Web Audio. Files come only from this computer's app server.
+  - `speechSynthesis` was removed. If the model files are missing or synthesis fails, the 대화창 says the reply could not be read aloud.
+  - Still reads only replies to voice-sent messages.
+- Validation:
+  - `flutter analyze` clean.
+  - `flutter test`: 145 passed, 1 failed. The failure is test/journal_test.dart “보기 이름을 바꾸고…”: the 설정 저장 button is off screen. Another session is adding the diary-volume panel to the settings screen (lib/models/volume.dart, test/volume_test.dart, untracked) at the same time. It is not caused by this change.
+  - New tests:
+    - Mic off with no on-device support.
+    - Language-pack confirm, install and failure.
+    - Mic off after an unsupported error.
+    - Notices when voice files are missing or synthesis fails.
+    - The privacy text no longer mentions Google.
+  - Fixed a latent bug: closing 대화창 while listening redrew a disposed screen.
+  - Backend smoke: 78 PASS, including /voice served, JS/wasm types, and no path escape.
+  - `flutter build web --base-href /app/` OK.
+  - Browser (in-app pane, Chromium 156, :8001, server restarted):
+    - `available` for ko-KR returned `unavailable`, so the mic showed off, and a tap showed the notice without listening.
+    - Supertonic ran on WebGPU: first reply about 38 s (model load), then about 2.4 s per sentence. Output was 3.7 s of audio for a two-sentence test, RMS 0.046.
+    - All page requests went to localhost, except Flutter's own CanvasKit/font files from gstatic (existing behavior).
+    - Ollama text chat still answered.
+    - The test draft was removed afterwards.
+  - Not verified:
+    - Real Chrome on-device Korean recognition. Claude in Chrome was not connected, and the in-app browser has no on-device pack.
+    - Listening to the voice quality by ear.
+- PRD and FEATURE_CATALOG still mark voice as 미완성. They were not updated in this change.
+- Not committed or pushed.
+
+## 2026-12-04 11:52 KST — 정원문 장식과 다이어리 권(한 권 완성 기준)
+
+- Request: connect the 오프닝 iron gate to diary progress. Keep the real gate photo; grow yarn stems, leaves and flowers per recorded date; volumes with a 한 권 완성 기준; archive and a new plain gate when moving on.
+- User decisions (2026-12-04):
+  - The first start date is picked by the user.
+  - The first volume is 30일.
+  - The next volume starts the day the user moves on.
+  - Only record dates inside the period count.
+- Files:
+  - New lib/models/volume.dart:
+    - `VolumePeriod`: 15일, 30일, 2개월, 6개월, 1년, 2년, with calendar end dates. A missing day becomes the month's last day.
+    - `DiaryVolume`, `dateOnly`, `daysBetween`.
+  - lib/services/library.dart:
+    - Optional `clock`.
+    - Key `garden.volume.v1`.
+    - `volume`, `nextPeriod`, `finishedVolumes`, `decoratedDates`, `volumeComplete`, `gateShown`/`setGateShown`, `startFirstVolume`, `setNextPeriod`, `startNextVolume`.
+    - `deleteEverything` also clears the shown dates. Volume dates are kept.
+  - New lib/features/garden/gate_blooms.dart: Yarn-drawn decorations, one slot per day of the volume. Slots alternate between the posts, then follow the arch. Each slot is cached as a Picture. New slots grow with easeOutBack.
+  - lib/features/garden/garden_gate.dart: optional `blooms` overlay on each photo piece. It moves with the swinging leaves. The photo is unchanged.
+  - lib/features/garden/gate_screen.dart:
+    - Requires `library`.
+    - Growth animation for dates not yet shown.
+    - ‘다이어리 시작일 정하기’ (date picker, no future dates) when there is no volume.
+    - ‘새 다이어리 시작’ (with a confirm) when the volume is complete.
+  - lib/app/call_flow.dart: passes `library` to GateScreen (one line).
+  - lib/features/books/diary_settings_screen.dart: ‘한 권 완성 기준’ chips below ‘설정 저장’. Saved at once and applied from the next volume. Shows the current volume and the archived volumes.
+  - New test/volume_test.dart (11 tests).
+  - Docs: PRD §5.7 and §5.7.1, FEATURE_CATALOG §2, §5.5 and §6, PRODUCT_TERMS (권, 한 권 완성 기준, 정원문 장식), PROJECT_RULES.
+- Checks:
+  - `flutter analyze` clean.
+  - `flutter test`: 146 passed, 0 failed. The journal settings test now passes because the new section sits below ‘설정 저장’.
+  - `flutter build web --base-href /app/` OK.
+  - Browser (:8000): plain gate with ‘다이어리 시작일 정하기’. A temporary volume key showed the two existing record dates growing at the post bases. The temporary key was removed, so the user still picks the real start date.
+  - Offline render of 15일, 30일 and 1년 volumes (partly and fully recorded) checked by eye.
+- Not committed or pushed.

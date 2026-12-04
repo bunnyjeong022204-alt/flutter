@@ -2,6 +2,8 @@
 .env
 .venv/
 __pycache__/
+# 기기 안 음성 답변 모델(약 500MB). backend/fetch_voice_assets.py 로 받는다
+backend/voice_assets/
 
 # Miscellaneous
 *.class
