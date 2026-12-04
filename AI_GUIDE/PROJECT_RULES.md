@@ -12,7 +12,7 @@
 
 ## User-confirmed feature rules
 
-- Keep exactly one saved record per date. When 오늘의 페이지 is saved to a date that already has a record, first ask “이 날짜에는 이미 기록이 있어요. YYYY년 MM월 DD일 기록에 이어서 추가할까요?” with “취소” and “추가하기”. 추가하기 appends the new body (and the user's new original words) to that record, keeping its ID, date, first-saved time, title, picture and photo. 취소 saves nothing and keeps the draft. `다이어리 > 일지 > 날짜 > 글 수정` remains another way to append. A same-date save must never create a second record or replace the existing one.
+- Keep exactly one saved record per date. When 오늘의 페이지 is saved to a date that already has a record, first ask “이 날짜에는 이미 기록이 있어요. YYYY년 MM월 DD일 기록에 이어서 추가할까요?” with “취소” and “추가하기”. 추가하기 appends the new body (and the user's new original words) to that record, keeping its ID, date, first-saved time, title and photo. Each date keeps one picture: if a new picture was made, 오늘의 페이지 shows ‘그림 고르기’ next to the picture, which previews the existing and new pictures, and only the chosen one is saved (default: the existing picture; user request, 2026-12-04). 취소 saves nothing and keeps the draft. `다이어리 > 일지 > 날짜 > 글 수정` remains another way to append. A same-date save must never create a second record or replace the existing one.
 - There can be at most one photo for a date. That photo is attached to one record only. Appending to a record never replaces its photo.
 - Titles are generated from what the user said, using free rules when no paid model is enabled. If no fitting title can be made, or the user leaves it empty, use “오늘의 이야기”. Never overwrite a title the user typed when the record is edited or appended to.
 - The Diary contains the Journal view, Picture view, and Settings.

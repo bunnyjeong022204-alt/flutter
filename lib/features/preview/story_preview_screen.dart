@@ -11,6 +11,7 @@ import '../../widgets/paper_page.dart';
 import '../../widgets/picture_download_button.dart';
 import '../../widgets/stud_line.dart';
 import '../decorate/decorate_sheet.dart';
+import 'picture_choice_sheet.dart';
 
 /// 통화가 끝난 뒤: 글과 그림을 만들어 보여주고, 고쳐서 저장한다.
 class StoryPreviewScreen extends StatefulWidget {
@@ -38,6 +39,10 @@ class StoryPreviewScreen extends StatefulWidget {
   static const saveFailed = '저장하지 못했어요. 이 화면을 닫지 말고 다시 시도해 주세요.';
   static const emptyBodyNotice = '본문을 적어 주세요.';
   static const appendLabel = '추가하기';
+  static const choosePictureLabel = '그림 고르기';
+  static const samePictureHint =
+      '이 날짜에는 이미 그림이 있어요. 날짜마다 그림은 한 장이라, 고른 그림만 남아요. '
+      '‘그림 고르기’에서 새 그림을 볼 수 있어요.';
   static const savedNotice = '저장했어요. 일지와 그림에 담겼어요.';
   static const appendedNotice = '기존 기록에 이어서 추가했어요.';
   static const appendTooLong = '이어 붙이면 본문이 너무 길어요. 이 페이지의 본문을 줄여 주세요.';
@@ -67,6 +72,39 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
   bool _drawing = false;
   bool _saving = false;
   bool _stitched = false;
+
+  /// 사용자가 고른 그림과, 그때의 날짜. 날짜가 바뀌면 다시 기본(기존 그림)이다.
+  PictureChoice? _chosen;
+  DateTime? _chosenOn;
+
+  /// 고른 날짜에 이미 저장한 기록. 있으면 그림을 둘 중 하나로 고른다.
+  DailyRecord? get _sameDay => widget.library.recordOn(_draft.targetDate);
+
+  /// 이 날짜에 남길 그림. 고르지 않았으면 기존 그림을 그대로 둔다(덮어쓰지 않는다).
+  PictureChoice get _pictureChoice =>
+      _chosenOn != null && dateKey(_chosenOn!) == dateKey(_draft.targetDate)
+      ? _chosen!
+      : PictureChoice.existing;
+
+  void _choose(PictureChoice choice) {
+    _chosen = choice;
+    _chosenOn = _draft.targetDate;
+  }
+
+  /// 기존 그림과 새 그림을 미리 보고 고른다. 고른 그림이 화면에 보이고, 그 그림만 저장된다.
+  Future<void> _choosePicture() async {
+    final existing = _sameDay;
+    final fresh = _draft.page;
+    if (existing == null || fresh == null) return;
+    final picked = await showPictureChoice(
+      context,
+      existing: existing.page,
+      fresh: fresh,
+      current: _pictureChoice,
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _choose(picked));
+  }
 
   @override
   void initState() {
@@ -176,6 +214,8 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
     if (page == null || page.style == style) return;
     setState(() {
       _stitched = false;
+      // 새 그림을 손보면 새 그림을 남기려는 것이다.
+      if (_sameDay != null) _choose(PictureChoice.fresh);
       _draft = _draft.withPage(page.copyWith(style: style));
     });
     widget.library.saveDraft(_draft);
@@ -200,6 +240,7 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
       if (!mounted || picked == null) return;
       setState(() {
         _stitched = false;
+        if (_sameDay != null) _choose(PictureChoice.fresh);
         _draft = _draft.withPage(
           _draft.page!.copyWith(
             scene: picked.scene,
@@ -261,7 +302,7 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
       showNotice(context, StoryPreviewScreen.saveFailed);
       return;
     }
-    final next = current.appended(
+    final appended = current.appended(
       body: body,
       // 일지의 '내 원문만' 보기에 들어갈 사용자의 말. AI 답은 넣지 않는다.
       original: [
@@ -271,6 +312,19 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
       ].join('\n'),
       at: widget.clock(),
     );
+    // 날짜마다 그림은 한 장이다. 새 그림을 골랐으면 그 그림으로 바꾸고, 글은 그대로 잇는다.
+    final fresh = _draft.page;
+    final next = _pictureChoice == PictureChoice.fresh && fresh != null
+        ? appended.withPage(
+            appended.page.copyWith(
+              scene: fresh.scene,
+              seed: fresh.seed,
+              style: fresh.style,
+              isMock: appended.page.isMock || fresh.isMock,
+            ),
+            appended.updatedAt,
+          )
+        : appended;
     if (next.page.body.length > maxBodyLength) {
       showNotice(context, StoryPreviewScreen.appendTooLong);
       return;
@@ -308,6 +362,11 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
   @override
   Widget build(BuildContext context) {
     final page = _draft.page;
+    final sameDay = page == null ? null : _sameDay;
+    final keepExisting =
+        sameDay != null && _pictureChoice == PictureChoice.existing;
+    // 화면의 그림이 곧 저장될 그림이다.
+    final shown = keepExisting ? sameDay.page : page;
     return BookScaffold(
       title: '오늘의 페이지',
       backLabel: StoryPreviewScreen.leaveLabel,
@@ -351,22 +410,49 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
             ],
             // 빈 천이 펼쳐지고, 만들어지면 한 땀씩 수놓인다.
             PictureSpread(
-              scene: page?.scene,
-              seed: page?.seed ?? 0,
-              style: page?.style ?? PictureStyle.yarn,
-              animate: true,
-              label: page == null ? '비어 있는 천' : '오늘의 실뜨기 그림',
+              scene: shown?.scene,
+              seed: shown?.seed ?? 0,
+              style: shown?.style ?? PictureStyle.yarn,
+              animate: keepExisting == false,
+              label: page == null
+                  ? '비어 있는 천'
+                  : keepExisting
+                  ? '이 날짜의 기존 그림'
+                  : '오늘의 실뜨기 그림',
               onCompleted: () => setState(() => _stitched = true),
             ),
-            // 저장하기 전에도 지금 그림을 이 기기에 내려받을 수 있다.
-            Center(
-              child: PictureDownloadButton(
-                scene: page?.scene,
-                seed: page?.seed ?? 0,
-                style: page?.style ?? PictureStyle.yarn,
-                date: _draft.targetDate,
-              ),
+            // 저장하기 전에도 지금 보이는 그림을 이 기기에 내려받을 수 있다.
+            // 같은 날짜에 그림이 있으면 옆의 단추로 남길 그림을 고른다.
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                PictureDownloadButton(
+                  scene: shown?.scene,
+                  seed: shown?.seed ?? 0,
+                  style: shown?.style ?? PictureStyle.yarn,
+                  date: _draft.targetDate,
+                ),
+                if (sameDay != null && page != null)
+                  TextButton.icon(
+                    onPressed: _saving ? null : _choosePicture,
+                    icon: const Icon(Icons.collections_outlined, size: 18),
+                    label: Text(
+                      '${StoryPreviewScreen.choosePictureLabel} · '
+                      '${PictureChoiceSheet.labelOf(_pictureChoice)}',
+                    ),
+                  ),
+              ],
             ),
+            if (sameDay != null && page != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Text(
+                  StoryPreviewScreen.samePictureHint,
+                  textAlign: TextAlign.center,
+                  style: NCBookText.small,
+                ),
+              ),
             const SizedBox(height: 6),
             Center(
               child: ConstrainedBox(

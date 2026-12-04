@@ -16,6 +16,7 @@ import 'package:night_call/features/call/composer.dart';
 import 'package:night_call/features/call/rising_words.dart';
 import 'package:night_call/features/garden/garden_gate.dart';
 import 'package:night_call/features/garden/gate_screen.dart';
+import 'package:night_call/features/preview/picture_choice_sheet.dart';
 import 'package:night_call/features/preview/story_preview_screen.dart';
 import 'package:night_call/models/story.dart';
 import 'package:night_call/services/file_download.dart';
@@ -23,6 +24,7 @@ import 'package:night_call/services/library.dart';
 import 'package:night_call/services/voice_service.dart';
 import 'package:night_call/widgets/dial_send_button.dart';
 import 'package:night_call/widgets/mic_button.dart';
+import 'package:night_call/widgets/open_book.dart' show PictureSpread;
 import 'package:night_call/widgets/paper_page.dart' show koreanDate;
 import 'package:night_call/widgets/picture_download_button.dart';
 
@@ -875,6 +877,66 @@ void main() {
     expect(after.originalText, endsWith('저녁 이야기예요'));
     expect(library.drafts, isEmpty);
     expect(find.text(StoryPreviewScreen.appendedNotice), findsOneWidget);
+  });
+
+  testWidgets('같은 날짜에 그림이 있으면 기존·새 그림을 미리 보고 고른 한 장만 남긴다', (tester) async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    // 기존 기록은 비 오는 그림이라 새 그림(카페)과 다르다.
+    final morning = record(date: today, title: '아침 이야기');
+    await library.save(
+      morning.withPage(
+        morning.page.copyWith(scene: rainScene, seed: 3),
+        morning.updatedAt,
+      ),
+    );
+    final before = library.records.single;
+    await talkAndHangUp(tester, '저녁 이야기예요');
+    ai.page(title: '저녁 이야기', body: '저녁에는 산책을 했다.');
+    await settle(tester);
+    final fresh = library.drafts.single.page!;
+    expect(fresh.scene.toJson(), isNot(before.page.scene.toJson()));
+
+    // 기본은 기존 그림을 남긴다. 화면에도 기존 그림이 보인다.
+    expect(find.text(StoryPreviewScreen.samePictureHint), findsOneWidget);
+    const chooser =
+        '${StoryPreviewScreen.choosePictureLabel} · ${PictureChoiceSheet.existingLabel}';
+    expect(find.text(chooser), findsOneWidget);
+    expect(find.bySemanticsLabel('이 날짜의 기존 그림'), findsOneWidget);
+
+    await press(tester, chooser);
+    expect(find.byType(PictureChoiceSheet), findsOneWidget);
+    // 두 그림을 나란히 미리 본다.
+    expect(
+      find.descendant(
+        of: find.byType(PictureChoiceSheet),
+        matching: find.byType(PictureSpread),
+      ),
+      findsNWidgets(2),
+    );
+    expect(find.bySemanticsLabel('기존 그림 고르기'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('새 그림 고르기'));
+    await settle(tester);
+    expect(find.byType(PictureChoiceSheet), findsNothing);
+    expect(
+      find.text(
+        '${StoryPreviewScreen.choosePictureLabel} · ${PictureChoiceSheet.freshLabel}',
+      ),
+      findsOneWidget,
+    );
+    expect(find.bySemanticsLabel('오늘의 실뜨기 그림'), findsOneWidget);
+
+    await press(tester, StoryPreviewScreen.saveLabel);
+    await press(tester, StoryPreviewScreen.appendLabel);
+
+    // 날짜마다 그림은 한 장: 새 그림으로 바뀌고, 글은 기존 기록 뒤에 잇는다.
+    final after = library.records.single;
+    expect(after.id, before.id);
+    expect(after.page.scene.toJson(), fresh.scene.toJson());
+    expect(after.page.seed, fresh.seed);
+    expect(after.page.style, fresh.style);
+    expect(after.page.title, '아침 이야기');
+    expect(after.page.body, '${before.page.body}$appendSeparator저녁에는 산책을 했다.');
+    expect(after.originalText, endsWith('저녁 이야기예요'));
   });
 
   testWidgets('이어 붙인 본문이 너무 길면 저장하지 않고 알려 준다', (tester) async {

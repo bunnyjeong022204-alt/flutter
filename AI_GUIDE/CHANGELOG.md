@@ -355,3 +355,18 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
   - `flutter build web` OK.
   - Browser check at :8000/app/ on 그림 (with the link click intercepted so no file was written): `일필로_그림_2026-12-03.png`, a local `blob:` URL, PNG 1200×800, about 1.7 MB, and the decoded pixels show the picture. 오늘의 페이지 was covered by the widget test only, not clicked in the browser.
 - Not committed or pushed.
+
+## 2026-12-04 11:11 KST — Claude Code
+
+- Git: per the user's request, committed only this session's work so far as ca00fb0 and pushed it to origin/main. Left out: backend/{app,prompts,providers}.py, backend/tests/smoke_test.py, lib/services/{ai_service,memory_recall}.dart and test/support/fakes.dart. Another session (local model / memory work) is changing these in the same folder.
+- Files: lib/features/preview/picture_choice_sheet.dart (new), lib/features/preview/story_preview_screen.dart, test/app_flow_test.dart, AI_GUIDE/PROJECT_RULES.md, diary_and_picture_book_prd.md, docs/FEATURE_CATALOG.md.
+- User request: when the target date already has a record with a picture and a new picture was made, let the user pick one.
+  - 오늘의 페이지 shows ‘그림 고르기 · 기존 그림/새 그림’ next to ‘그림 다운로드’, with a one-line hint. It opens a bottom sheet previewing both pictures; tapping one picks it.
+  - The main picture shows the chosen one, so what is shown is what gets saved and downloaded.
+  - Default is the existing picture, matching the previous rule and test, so nothing is overwritten unless chosen. Changing the new picture's style or redrawing it switches the choice to 새 그림. Changing the date resets to the default.
+  - On 추가하기, the text appends as before (title, ID, photo, original words kept). If 새 그림 was chosen, the record's picture (scene, seed, style) is replaced, so each date keeps one picture.
+- Validation:
+  - `flutter analyze` clean; `flutter test` 130 passed (new: preview both, pick 새 그림, saved picture = new, text appended, title kept; the old test still checks that the default keeps the existing picture).
+  - `flutter build web` OK.
+  - Browser: today already had a record. 오늘의 페이지 showed the existing cross-stitch picture with the hint. 그림 고르기 opened both previews, and picking 새 그림 showed the new yarn picture with the label '새 그림'. Not saved in the browser, so the user's real 12-04 record was untouched. A test draft (“저녁에 공원을 산책했어요”) remains in local drafts. No console errors.
+- Not committed or pushed (only the earlier work above was pushed).
