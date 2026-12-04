@@ -6,7 +6,6 @@ import '../../app/theme/typography.dart';
 import '../../models/chat_message.dart';
 import '../../models/story.dart';
 import '../../services/ai_service.dart';
-import '../../services/memory_recall.dart';
 import '../../services/sound_service.dart';
 import '../../services/voice_service.dart';
 import '../../services/voice_stub.dart';
@@ -28,7 +27,6 @@ class CallScreen extends StatefulWidget {
     this.hasRecordOn = _noRecords,
     this.clock = DateTime.now,
     this.onOpenDiary,
-    this.recall,
   });
 
   static bool _noRecords(DateTime _) => false;
@@ -55,9 +53,6 @@ class CallScreen extends StatefulWidget {
   final AiService aiService;
   final SoundController sound;
 
-  /// 저장된 기록에서 지금 대화와 관련 있는 것을 고른다. 답장을 받을 때 문맥으로 건넨다.
-  final List<MemorySnippet> Function(List<ChatMessage> conversation)? recall;
-
   /// 받아쓰기와 읽어 주기. 음성으로 보낸 말에 온 답만 소리 내어 읽는다.
   final VoiceService voice;
 
@@ -80,10 +75,7 @@ class CallScreen extends StatefulWidget {
 }
 
 class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
-  late final CallController _call = CallController(
-    widget.aiService,
-    recall: widget.recall,
-  );
+  late final CallController _call = CallController(widget.aiService);
   final _input = TextEditingController();
   final _inputFocus = FocusNode();
 

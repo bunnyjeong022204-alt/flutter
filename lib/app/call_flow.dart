@@ -10,7 +10,6 @@ import '../features/preview/story_preview_screen.dart';
 import '../models/story.dart';
 import '../services/ai_service.dart';
 import '../services/library.dart';
-import '../services/memory_recall.dart';
 import '../services/sound_service.dart';
 import '../services/voice_service.dart';
 import '../services/voice_stub.dart';
@@ -171,8 +170,6 @@ class _CallFlowState extends State<CallFlow> {
           voice: widget.voice,
           onProgress: _keep,
           hasRecordOn: (date) => widget.library.recordOn(date) != null,
-          // 답장을 받을 때 이 브라우저의 기록 가운데 관련 있는 것만 이 컴퓨터의 로컬 AI 에 건넨다.
-          recall: (talk) => MemoryRecall.find(widget.library.records, talk),
           // 사람을 누르면 다가간 끝에서 다이어리가 떠오른다.
           onOpenDiary: _openBooksFromCall,
           onHangUp: (draft) {
