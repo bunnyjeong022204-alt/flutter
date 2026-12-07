@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:a2ui_core/a2ui_core.dart';
 import 'package:a2ui_flutter/a2ui_flutter.dart';
@@ -8,16 +7,13 @@ import 'package:json_schema_builder/json_schema_builder.dart'
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/colors.dart';
-import '../../models/story.dart';
-import '../../widgets/open_book.dart';
 import '../../widgets/paper_page.dart';
-import 'photo_mood.dart';
 
 /// 꾸미기 패널이 쓸 수 있는 A2UI 컴포넌트의 전부.
 ///
 /// 패널 정의(JSON)는 이 목록에 있는 이름만 그릴 수 있다. 목록에 없는 이름은 아무것도 그리지 않고,
 /// 함수는 하나도 등록하지 않아 정의가 코드를 실행하거나 주소를 열 수 없다.
-/// 사진과 미리보기처럼 앱만 가진 상태는 [DecorHost] 가 건넨다.
+/// 단추를 지금 눌러도 되는지처럼 앱만 아는 상태는 [DecorHost] 가 건넨다.
 abstract final class DecorCatalog {
   static const id = 'https://night-call.invalid/a2ui/decor_catalog_v1.json';
 
@@ -25,7 +21,7 @@ abstract final class DecorCatalog {
 
   static CatalogImplementation build() => CatalogImplementation(
     id: id,
-    components: [panel, row, choice, text, photo, preview, button],
+    components: [panel, row, choice, text, button],
     themeSchema: _basic.themeSchema,
     definitions: _basic.definitions,
   );
@@ -226,33 +222,6 @@ abstract final class DecorCatalog {
     ),
   );
 
-  /// 사진 한 장 자리.
-  static final photo = ComponentImplementation(
-    name: 'DecorPhoto',
-    schema: Schema.object(
-      properties: {
-        'label': CommonSchemas.dynamicString,
-        'hint': CommonSchemas.dynamicString,
-      },
-      required: ['label'],
-    ),
-    builder: (context, node, props, buildChild) => _Field(
-      label: props.string('label') ?? '',
-      hint: props.string('hint'),
-      child: _PhotoSlot(host: DecorHost.of(context)),
-    ),
-  );
-
-  /// 새 그림 미리보기.
-  static final preview = ComponentImplementation(
-    name: 'DecorPreview',
-    schema: Schema.object(properties: {'label': CommonSchemas.dynamicString}),
-    builder: (context, node, props, buildChild) => _Field(
-      label: props.string('label') ?? '',
-      child: _Preview(host: DecorHost.of(context)),
-    ),
-  );
-
   /// 그리기·적용·취소 단추. 누르면 `action` 의 이벤트를 패널 밖으로 보낸다.
   /// 눌러도 되는지는 앱이 정한다([DecorHost.canRun]).
   static final button = ComponentImplementation(
@@ -280,26 +249,9 @@ abstract final class DecorCatalog {
   );
 }
 
-/// 앱이 가진 상태(사진 한 장, 새 그림)를 패널의 컴포넌트에 건넨다.
+/// 앱이 가진 상태(단추를 지금 눌러도 되는지)를 패널의 컴포넌트에 건넨다.
 class DecorHost extends InheritedWidget {
-  const DecorHost({
-    super.key,
-    required this.photo,
-    required this.onAddPhoto,
-    required this.onRemovePhoto,
-    required this.photoNotice,
-    required this.preview,
-    required this.canRun,
-    required super.child,
-  });
-
-  final DecorPhoto? photo;
-  final VoidCallback onAddPhoto;
-  final VoidCallback onRemovePhoto;
-
-  /// 사진 자리 아래에 잠깐 보이는 안내. 없으면 null.
-  final String? photoNotice;
-  final DecorPreviewState preview;
+  const DecorHost({super.key, required this.canRun, required super.child});
 
   /// 이 이름의 동작 단추를 지금 눌러도 되는지.
   final bool Function(String action) canRun;
@@ -308,53 +260,7 @@ class DecorHost extends InheritedWidget {
       context.dependOnInheritedWidgetOfExactType<DecorHost>()!;
 
   @override
-  bool updateShouldNotify(DecorHost old) =>
-      photo != old.photo ||
-      photoNotice != old.photoNotice ||
-      preview != old.preview ||
-      canRun != old.canRun;
-}
-
-/// 고른 사진. 이 기기 안에서만 쓰고 서버로 보내지 않는다.
-class DecorPhoto {
-  const DecorPhoto({required this.name, required this.bytes, this.mood});
-
-  final String name;
-  final Uint8List bytes;
-
-  /// 사진에서 읽은 색감과 밝기. 읽지 못했으면 null 이고 그림에 반영하지 않는다.
-  final PhotoMood? mood;
-}
-
-/// 미리보기 자리의 상태.
-sealed class DecorPreviewState {
-  const DecorPreviewState();
-}
-
-class PreviewEmpty extends DecorPreviewState {
-  const PreviewEmpty();
-}
-
-class PreviewDrawing extends DecorPreviewState {
-  const PreviewDrawing();
-}
-
-class PreviewReady extends DecorPreviewState {
-  const PreviewReady({
-    required this.scene,
-    required this.seed,
-    required this.style,
-  });
-
-  final SceneSpec scene;
-  final int seed;
-  final PictureStyle style;
-}
-
-class PreviewFailed extends DecorPreviewState {
-  const PreviewFailed(this.message);
-
-  final String message;
+  bool updateShouldNotify(DecorHost old) => canRun != old.canRun;
 }
 
 class _Field extends StatelessWidget {
@@ -611,135 +517,5 @@ class _BoundTextFieldState extends State<_BoundTextField> {
         ),
       ),
     );
-  }
-}
-
-class _PhotoSlot extends StatelessWidget {
-  const _PhotoSlot({required this.host});
-
-  static const addLabel = '사진 고르기';
-  static const removeLabel = '사진 빼기';
-
-  final DecorHost host;
-
-  @override
-  Widget build(BuildContext context) {
-    final photo = host.photo;
-    final notice = host.photoNotice;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          children: [
-            if (photo != null) ...[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: Image.memory(
-                  photo.bytes,
-                  width: 64,
-                  height: 64,
-                  fit: BoxFit.cover,
-                  semanticLabel: '고른 사진 ${photo.name}',
-                  errorBuilder: (_, _, _) => const SizedBox.square(
-                    dimension: 64,
-                    child: Icon(Icons.image_not_supported_outlined),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-            ],
-            Flexible(
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  // 한 장이 있어도 누를 수 있다. 누르면 막고 안내한다.
-                  OutlinedButton.icon(
-                    onPressed: host.onAddPhoto,
-                    icon: const Icon(
-                      Icons.add_photo_alternate_outlined,
-                      size: 18,
-                    ),
-                    label: const Text(addLabel),
-                  ),
-                  if (photo != null)
-                    TextButton.icon(
-                      onPressed: host.onRemovePhoto,
-                      icon: const Icon(Icons.close_rounded, size: 18),
-                      label: const Text(removeLabel),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        if (notice != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                notice,
-                style: NCBookText.small.copyWith(color: NCColors.danger),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _Preview extends StatelessWidget {
-  const _Preview({required this.host});
-
-  final DecorHost host;
-
-  @override
-  Widget build(BuildContext context) {
-    final Widget body = switch (host.preview) {
-      PreviewEmpty() => const Text(
-        '고른 조건으로 그리면 여기에 새 그림이 보여요. 지금 그림은 적용하기 전까지 그대로예요.',
-        style: NCBookText.small,
-      ),
-      PreviewDrawing() => const Row(
-        children: [
-          SizedBox.square(
-            dimension: 16,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-          SizedBox(width: 10),
-          Text('새 그림을 수놓는 중…', style: NCBookText.small),
-        ],
-      ),
-      PreviewFailed(:final message) => Text(
-        '$message 지금 그림은 그대로예요.',
-        style: NCBookText.small.copyWith(color: NCColors.danger),
-      ),
-      PreviewReady(:final scene, :final seed, :final style) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          PictureSpread(
-            scene: scene,
-            seed: seed,
-            style: style,
-            label: '새 ${style.label} 그림 미리보기',
-          ),
-          // 그리지 못한 요청은 조용히 버리지 않고 알린다(2026-12-07 사용자 요청).
-          if (scene.unmet.isNotEmpty)
-            Padding(
-              key: const ValueKey('preview-unmet'),
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                wishUnmetText(scene.unmet),
-                style: NCBookText.small.copyWith(
-                  color: NCColors.cherryBurgundy,
-                ),
-              ),
-            ),
-        ],
-      ),
-    };
-    return Semantics(liveRegion: true, child: body);
   }
 }

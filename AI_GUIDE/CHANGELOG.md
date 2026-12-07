@@ -876,3 +876,30 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - 이벤트: gate_open(대문을 열고 대화창에 들어감), message_sent(답을 받음, 실패는 제외), page_created(오늘의 페이지 저장), theme_applied(그림 테마 적용), screen_view(screen_name = gate·call·today_page·diary·settings).
 - 연결한 곳: lib/app/call_flow.dart(화면 전환·대문), lib/features/call/call_controller.dart(send 성공), lib/features/call/call_screen.dart(_pickTheme), lib/features/preview/story_preview_screen.dart(_finish 저장 성공).
 - 확인: flutter analyze 문제 없음, flutter test 183개 통과.
+
+## 2026-12-07 17:34 KST — Claude Code: 문서를 지금 코드에 맞추고 중복 정리, 안 쓰는 코드 삭제
+
+- 사용자 요청: 문서끼리 어긋나는 내용을 지금 코드와 최신 규칙으로 바꾸고, 겹치는 내용은 한 곳에만 두고, 회사 배경은 단순 배경으로, 용어 규칙의 ‘챕터’ 금지 해제, PRD 10장 정리, 정성 조사 반영 상태 기록, 안 쓰는 코드 삭제. 커밋·푸시·배포는 하지 않음.
+- 문서 담당을 `AI_GUIDE/README.md`의 표로 정함: PRD = 요구사항·사용자 결정·열린 질문, PROJECT_RULES = 꼭 지킬 제약과 작업 규칙, PRODUCT_TERMS = 용어, FEATURE_CATALOG = 지금 코드의 상태·문구·저장 키, DESIGN_SYSTEM = 디자인, README·backend/README = 실행·배포, HANDOFF = 지금 상태.
+- diary_and_picture_book_prd.md v0.8: 다이어리 한 권, 그림 조건 4칸과 ‘기본’ 단추, 팔레트가 그림 전체 색을 정함, 그릴 수 없는 요청 한 번 안내·성적 요청 거절, 쪽 전체 PNG, 모양 바꾸기, 키보드 위 입력줄, 방문 통계(설정 안내는 나중에), 정량 조사 진행 중을 반영. PROJECT_RULES에만 있던 기능 결정을 PRD로 옮김. 포트폴리오 계획은 3.1(앱 기능 아님)로 줄임. 10장은 끝난 질문(배포·음성·Android, 두 권의 책)을 빼고 7개로 정리.
+- AI_GUIDE/PROJECT_RULES.md: 기능 설명을 PRD로 옮기고 제약·작업 규칙만 남김. 섞여 있던 순서(다이어리 문구가 Gemini 항목 아래)와 어느 변경인지 알 수 없던 “implemented in this change” 문단, 음성 미구현 시연 문구를 지움.
+- AI_GUIDE/PRODUCT_TERMS.md: ‘권’에서 ‘챕터’ 금지를 풀고, 그림 다시 만들기·내 원문만/AI 정리글 용어를 더함. 같은 날짜 규칙 설명은 PRD로 넘김. AGENTS.md는 규칙을 다시 적지 않고 PROJECT_RULES를 가리킴.
+- README.md: 실제 배포(GitHub Pages `gh-pages`, `/flutter/`, Render 환경변수, APK) 방법을 적고, 옛 동화풍 그림 설명·옛 자수 색 설명·두 번 나오던 Android 문장을 지움. ‘임시 결정’ 절은 그대로 둠. backend/README.md는 실행·환경변수만 남김.
+- docs/FEATURE_CATALOG.md, docs/DESIGN_SYSTEM.md(0.3), docs/HANDOFF_FOR_NEXT_AI.md(새로 씀), docs/QUALITATIVE_RESEARCH_FEEDBACK.md(의견마다 반영 상태)를 지금 코드에 맞춤. 배포된 웹에서 답장 읽어 주기가 동작하지 않을 것으로 보이는 점(모델 파일 없음, `/voice/` 경로)을 적음(코드로만 확인).
+- 지움: docs/PRODUCT_TERMS.md(이동 안내만 있던 파일), docs/reference/telephone_reference.jpg(전화기 인트로 폐기 뒤 안 씀), lib/features/decorate/photo_mood.dart(부르는 곳 없음), decor_catalog.dart의 DecorPhoto·DecorPreview 칸과 _PhotoSlot·_Preview·미리보기 상태 클래스(패널이 더 쓰지 않음), library.dart의 setShowText·showTextFor와 글 보기 값 읽기(스위치 없음; 모든 기록 삭제 때 예전 키만 비움).
+- lib/features/stitch/scene_composer.dart: 회사 배경은 빌딩 없이 단순 배경(사용자 결정). 실내라서 쓰이지 않던 바깥 카페·학교 그림과 회사 빌딩 그림 함수를 지움. 예전 tint·몽환적 그림과 옛 꾸밈을 읽는 코드는 남김.
+- test/decorate_test.dart: 지운 컴포넌트와 사진 색 읽기 테스트를 뺌.
+- 확인: flutter analyze 문제 없음, flutter test 182개 통과(사진 색 읽기 테스트 1개를 지움), git diff --check 통과. 백엔드는 바꾸지 않아 smoke test는 돌리지 않음.
+
+## 2026-12-07 17:39 KST — Claude Code: 지운 그림 되살림
+
+- 사용자: 그림은 지우면 안 됐다.
+- lib/features/stitch/scene_composer.dart: 바로 앞 항목에서 지운 바깥 카페(_cafe)·학교(_school)·사무실 빌딩(_offices) 그림 함수와 그 분기를 되살림. 회사 배경을 단순 배경으로 그리는 결정은 유지해서, _offices 는 지금 쓰이지 않지만 지우지 않고 남겨 둠(`// ignore: unused_element`).
+- docs/reference/telephone_reference.jpg 삭제도 되돌림.
+- 앞 항목의 나머지 코드 정리(사진 읽기·미리보기 칸·글 보기 저장 코드)는 그대로임.
+- 확인: flutter analyze 문제 없음, scene_composer_test 16개 통과.
+
+## 2026-12-07 17:42 KST — Claude Code: 배포된 웹의 답장 읽어 주기는 나중에
+
+- 사용자 결정: 배포된 웹(GitHub Pages)의 답장 읽어 주기는 나중에 넣는다. 앞의 코드 정리(사진 읽기·미리보기 칸·글 보기 저장 코드 삭제)는 되돌리지 않는다.
+- diary_and_picture_book_prd.md 5.2, docs/HANDOFF_FOR_NEXT_AI.md, docs/FEATURE_CATALOG.md 에 이 결정을 적음. 코드는 바꾸지 않음.

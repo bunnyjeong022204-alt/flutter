@@ -406,8 +406,10 @@ class _Scene {
         dreamy ? _village() : _city();
       case 'cafe':
         y.place(const Offset(330, 470), 1.1, _cafe);
+      // 회사는 아직 실내를 그리지 않아, 빌딩 없이 단순한 바깥 배경만 둔다(2026-12-07 사용자 결정).
+      // 사무실 빌딩 그림([_offices])은 지우지 않고 남겨 둔다.
       case 'office':
-        y.place(const Offset(320, 460), 1, _offices);
+        break;
       case 'school':
         y.place(const Offset(320, 470), 1, _school);
       case 'park':
@@ -934,6 +936,8 @@ class _Scene {
     y.place(const Offset(0, -140), 0.32, () => cup(y));
   }
 
+  // 지금은 회사 배경에서 쓰지 않지만 지우지 않는 그림이다.
+  // ignore: unused_element
   void _offices() {
     const blocks = [
       (-110.0, 90.0, 190.0),

@@ -168,11 +168,6 @@ class _DecorateSheetState extends State<DecorateSheet> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
             child: DecorHost(
-              photo: null,
-              onAddPhoto: () {},
-              onRemovePhoto: () {},
-              photoNotice: null,
-              preview: const PreviewEmpty(),
               canRun: _canRun,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -308,11 +303,6 @@ class _ThemeSheetState extends State<ThemeSheet> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
             child: DecorHost(
-              photo: null,
-              onAddPhoto: () {},
-              onRemovePhoto: () {},
-              photoNotice: null,
-              preview: const PreviewEmpty(),
               canRun: _canRun,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -1,24 +1,31 @@
 # Shared AI project guide
 
-This folder contains the durable project context shared by Codex, Claude Code, and other AI collaborators. Read these documents before changing any project file:
+This folder is the durable project context shared by Codex, Claude Code, and other AI collaborators. Read these before changing any project file:
 
-1. PROJECT_RULES.md — confirmed product direction, constraints, and unresolved decisions.
-2. PRODUCT_TERMS.md — canonical screen and data vocabulary.
-3. CHANGELOG.md — timestamped record of AI-assisted repository changes.
+1. PROJECT_RULES.md — hard constraints and working rules.
+2. PRODUCT_TERMS.md — canonical names for screens and data.
+3. CHANGELOG.md — timestamped record of AI-assisted changes.
 
-The repository-root AGENTS.md is the Codex instruction entry point. The repository-root CLAUDE.md points Claude Code to the same shared rules. These files ask supported coding agents to read this guide before editing and log each change afterward. An AI tool that ignores repository instructions cannot be forced by these files; give it this folder explicitly if it does not load AGENTS.md or CLAUDE.md automatically.
+The root `AGENTS.md` (Codex) and `CLAUDE.md` (Claude Code) point here. An AI tool that ignores repository instructions cannot be forced by these files; give it this folder explicitly.
 
-For each task, also inspect the current user request, relevant PRD sections, code being changed, and any applicable nested instructions. Do not rely on an old handoff snapshot instead of current project context.
+## Where each kind of content lives
 
-## Source of truth
+Write each fact in one place only and link to it from elsewhere.
 
-- Current explicit user decisions take priority over older project notes.
-- PROJECT_RULES.md captures confirmed product choices and constraints.
-- PRODUCT_TERMS.md owns shared names for screens, records, dates, and settings.
-- The PRD owns product requirements and open questions.
-- CHANGELOG.md is append-only; it records when and why AI collaborators changed files. Git history remains the source for older committed changes.
-- docs/HANDOFF_FOR_NEXT_AI.md is a task snapshot for the next AI. It is not an automatic instruction file.
+| Content | The one place |
+|---|---|
+| Product requirements, user feature decisions, open questions | [`diary_and_picture_book_prd.md`](../diary_and_picture_book_prd.md) |
+| Hard constraints and AI working rules | `PROJECT_RULES.md` |
+| Screen and data names | `PRODUCT_TERMS.md` |
+| What the current code does (status, exact messages, storage keys, files) | [`docs/FEATURE_CATALOG.md`](../docs/FEATURE_CATALOG.md) |
+| Colours, fonts, spacing, components, accessibility | [`docs/DESIGN_SYSTEM.md`](../docs/DESIGN_SYSTEM.md) |
+| How to run, build and deploy | [`README.md`](../README.md) (app, deploy) and [`backend/README.md`](../backend/README.md) (server, env vars) |
+| Current state and work in progress for the next AI | [`docs/HANDOFF_FOR_NEXT_AI.md`](../docs/HANDOFF_FOR_NEXT_AI.md) |
+| Research feedback and whether it was applied | [`docs/QUALITATIVE_RESEARCH_FEEDBACK.md`](../docs/QUALITATIVE_RESEARCH_FEEDBACK.md) |
+| History of changes | `CHANGELOG.md` and git history |
+
+When sources disagree: the current user request first, then the PRD for requirements, PRODUCT_TERMS for names, and the code for what is actually built.
 
 ## Change-log format
 
-Append one entry after each set of repository edits. Use Asia/Seoul local time as YYYY-MM-DD HH:mm KST. Include the agent when known, changed paths, a short description, the reason, and validation evidence. State explicitly when tests were not run.
+Append one entry after each set of repository edits. Use Asia/Seoul local time as `YYYY-MM-DD HH:mm KST`. Include the agent when known, changed paths, a short description, the reason, and the checks run. Say explicitly when tests were not run.

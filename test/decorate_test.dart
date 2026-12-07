@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,7 +6,6 @@ import 'package:night_call/features/decorate/decor_catalog.dart';
 import 'package:night_call/features/decorate/decor_choices.dart';
 import 'package:night_call/features/decorate/decor_panel.dart';
 import 'package:night_call/features/decorate/decorate_sheet.dart';
-import 'package:night_call/features/decorate/photo_mood.dart';
 import 'package:night_call/models/story.dart';
 import 'package:night_call/services/ai_service.dart';
 
@@ -88,8 +86,6 @@ void main() {
       'DecorRow',
       'DecorChoice',
       'DecorText',
-      'DecorPhoto',
-      'DecorPreview',
       'DecorButton',
     });
     expect(DecorCatalog.build().functions, isEmpty);
@@ -227,21 +223,6 @@ void main() {
     expect(data['place'], ['cafe']);
     expect(data['mood'], ['chic']);
     expect(data['wish'], '검은 머리');
-  });
-
-  test('사진 화소에서 대표 색과 밝기를 읽고, 일기의 날씨는 바꾸지 않는다', () {
-    Uint8List pixels(int r, int g, int b) => Uint8List.fromList([
-      for (var i = 0; i < 16; i++) ...[r, g, b, 255],
-    ]);
-    final dark = PhotoMood.fromPixels(pixels(20, 20, 40))!;
-    expect(dark.weather, 'night');
-    final grey = PhotoMood.fromPixels(pixels(150, 150, 150))!;
-    expect(grey.weather, 'cloud');
-    final warm = PhotoMood.fromPixels(pixels(240, 160, 80))!;
-    expect(warm.weather, isNull);
-    expect(warm.tint, 0xFFF0A050);
-    expect(dark.applyTo(rainScene).weather, rainScene.weather);
-    expect(PhotoMood.fromPixels(Uint8List(0)), isNull);
   });
 
   testWidgets('그리기에 실패하면 알려주고 적용할 수 없다', (tester) async {

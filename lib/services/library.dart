@@ -67,7 +67,6 @@ class Library extends ChangeNotifier {
        _lookImages = lookImages ?? MemoryLookImages() {
     _records = _load(_recordsKey, DailyRecord.fromJson);
     _drafts = _load(_draftsKey, CallDraft.fromJson);
-    _textHidden = _readHidden();
     _settings = _readSettings();
     _garden = _readGarden();
     lookImagesReady = _loadLookImages();
@@ -75,7 +74,8 @@ class Library extends ChangeNotifier {
 
   static const _recordsKey = 'records.v1';
   static const _draftsKey = 'drafts.v1';
-  static const _textHiddenKey = 'pictureBook.textHidden.v1';
+  // 예전 그림책의 ‘글 보기’ 값(기록 ID 목록). 스위치는 없어졌고, 모든 기록 삭제 때만 비운다.
+  static const _legacyTextHiddenKey = 'pictureBook.textHidden.v1';
   static const _settingsKey = 'diary.settings.v1';
   static const _soundKey = 'app.sound.v1';
   static const _photoPrefix = 'journal.photo.v1.';
@@ -93,7 +93,6 @@ class Library extends ChangeNotifier {
 
   late List<DailyRecord> _records;
   late List<CallDraft> _drafts;
-  late Set<String> _textHidden;
   late Map<String, Object?> _settings;
   late Map<String, Object?> _garden;
 
@@ -391,9 +390,6 @@ class Library extends ChangeNotifier {
     [..._drafts]..sort((a, b) => b.startedAt.compareTo(a.startedAt)),
   );
 
-  /// 그림책의 이 페이지에서 글을 함께 볼지. 글을 지우는 것이 아니라 화면 설정이다.
-  bool showTextFor(String recordId) => !_textHidden.contains(recordId);
-
   DailyRecord? recordById(String id) {
     for (final record in _records) {
       if (record.id == id) return record;
@@ -426,7 +422,6 @@ class Library extends ChangeNotifier {
 
   /// 기록을 지운다. 그 기록에만 붙어 있던 사진도 함께 지운다.
   Future<bool> delete(String id) async {
-    _textHidden.remove(id);
     if (photoFor(id) != null) await _store.write('$_photoPrefix$id', '');
     return _replaceRecords([
       for (final r in _records)
@@ -457,8 +452,9 @@ class Library extends ChangeNotifier {
     }
     final drafts = await _replaceDrafts([]);
     final records = await _replaceRecords([]);
-    _textHidden = {};
-    await _store.write(_textHiddenKey, '[]');
+    if (_store.read(_legacyTextHiddenKey) != null) {
+      await _store.write(_legacyTextHiddenKey, '');
+    }
     // 장식은 기록에서 세므로 함께 사라진다. 권의 시작일·기준은 그대로 둔다.
     final garden = await _writeGarden({..._garden, 'shown': <String>[]});
     // 읽지 못해 따로 보관했던 원본도 지운다.
@@ -469,27 +465,6 @@ class Library extends ChangeNotifier {
       }
     }
     return drafts && records && garden && backups;
-  }
-
-  Future<void> setShowText(String recordId, bool value) async {
-    if (value) {
-      _textHidden.remove(recordId);
-    } else {
-      _textHidden.add(recordId);
-    }
-    notifyListeners();
-    await _store.write(_textHiddenKey, jsonEncode(_textHidden.toList()));
-  }
-
-  Set<String> _readHidden() {
-    try {
-      final raw = _store.read(_textHiddenKey);
-      if (raw == null) return {};
-      return {...(jsonDecode(raw) as List).cast<String>()};
-    } catch (e) {
-      debugPrint('글 보기 설정을 읽지 못했어요: $e');
-      return {};
-    }
   }
 
   Future<bool> _replaceRecords(List<DailyRecord> next) async {
