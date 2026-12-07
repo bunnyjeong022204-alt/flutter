@@ -868,3 +868,11 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - lib/features/call/call_screen.dart: 대화 화면 아래에 max(viewInsets.bottom, 브라우저 키보드 높이) 만큼 여백을 두어 입력줄이 키보드 바로 위에 온다. 넓은 화면의 휴대폰 틀 미리보기는 그대로.
 - 테스트: 휴대폰 크기에서 키보드(320)가 올라오면 입력줄이 그 위로 올라오는지(app_flow_test). flutter analyze 문제 없음, flutter test 183개 통과, flutter build web 성공. 실제 휴대폰 키보드는 이 환경에서 띄울 수 없어 직접 확인하지 못함.
 - 커밋·푸시·배포하지 않음(사용자: 나중에 한꺼번에 배포).
+
+## 2026-12-07 16:46 KST — GTM 과 앱 사용 이벤트
+
+- web/index.html: Google Tag Manager(GTM-TXT3J8P6) 코드를 <head> 와 <body> 맨 앞에 넣음. 지금 배포된 gh-pages 에만 있던 것을 소스에도 넣어, 다시 배포해도 빠지지 않게 함.
+- lib/services/analytics.dart(+ _stub, _web, 새 파일): 웹에서만 window.dataLayer 로 이벤트를 보낸다. 앱·시험에서는 아무것도 하지 않는다. 이벤트 이름과 화면 이름만 보내고, 대화·일기 글, 이름, 사진, 날짜는 보내지 않는다.
+- 이벤트: gate_open(대문을 열고 대화창에 들어감), message_sent(답을 받음, 실패는 제외), page_created(오늘의 페이지 저장), theme_applied(그림 테마 적용), screen_view(screen_name = gate·call·today_page·diary·settings).
+- 연결한 곳: lib/app/call_flow.dart(화면 전환·대문), lib/features/call/call_controller.dart(send 성공), lib/features/call/call_screen.dart(_pickTheme), lib/features/preview/story_preview_screen.dart(_finish 저장 성공).
+- 확인: flutter analyze 문제 없음, flutter test 183개 통과.

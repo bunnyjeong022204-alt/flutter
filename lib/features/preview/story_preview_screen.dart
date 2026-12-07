@@ -4,6 +4,7 @@ import '../../app/theme/colors.dart';
 import '../../models/chat_message.dart';
 import '../../models/story.dart';
 import '../../services/ai_service.dart';
+import '../../services/analytics.dart';
 import '../../services/library.dart';
 import '../../widgets/open_book.dart';
 import '../books/diary_book_screen.dart' show StyleSwitch;
@@ -388,6 +389,7 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
     if (!mounted) return;
     setState(() => _saving = false);
     if (saved) {
+      Analytics.pageCreated();
       widget.onSaved(notice);
     } else {
       showNotice(context, StoryPreviewScreen.saveFailed);

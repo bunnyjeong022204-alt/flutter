@@ -9,6 +9,7 @@ import '../features/garden/gate_screen.dart';
 import '../features/preview/story_preview_screen.dart';
 import '../models/story.dart';
 import '../services/ai_service.dart';
+import '../services/analytics.dart';
 import '../services/library.dart';
 import '../services/memory_recall.dart';
 import '../services/sound_service.dart';
@@ -51,6 +52,7 @@ class _CallFlowState extends State<CallFlow> {
   void initState() {
     super.initState();
     widget.sound.addListener(_onSoundChanged);
+    Analytics.screenView(Analytics.gate);
     // 오프닝이 뜨면 서버에 한 번 알린다. 서버가 그때 로컬 AI 모델을 미리 올려 첫 답이 빨라진다.
     // 결과와 안내는 대화창에서 다시 확인하므로 여기서는 무시한다.
     widget.aiService.checkMockMode().then((_) {}, onError: (_) {});
@@ -83,7 +85,15 @@ class _CallFlowState extends State<CallFlow> {
     }
   }
 
+  /// 위에 띄운 화면을 닫고 오프닝으로 돌아왔으면 알린다.
+  void _backToGate(void _) {
+    if (mounted && !_inCall && _finished == null) {
+      Analytics.screenView(Analytics.gate);
+    }
+  }
+
   void _openBooks() {
+    Analytics.screenView(Analytics.diary);
     Navigator.push<void>(
       context,
       MyBooksScreen.route(
@@ -92,11 +102,12 @@ class _CallFlowState extends State<CallFlow> {
         onStartRecord: _startFromBooks,
         sound: widget.sound,
       ),
-    );
+    ).then(_backToGate);
   }
 
   /// 오프닝의 설정 단추. 다이어리 안의 설정 화면을 그대로 연다.
   void _openSettings() {
+    Analytics.screenView(Analytics.settings);
     Navigator.push<void>(
       context,
       DiarySettingsScreen.route(
@@ -104,7 +115,7 @@ class _CallFlowState extends State<CallFlow> {
         sound: widget.sound,
         backLabel: '오프닝으로',
       ),
-    );
+    ).then(_backToGate);
   }
 
   /// 대화창의 사람에게 다가간 끝에서 다이어리를 띄운다. 다이어리가 다 떠오르면
@@ -118,7 +129,8 @@ class _CallFlowState extends State<CallFlow> {
       sound: widget.sound,
       fadeIn: true,
     );
-    Navigator.push<void>(context, route);
+    Analytics.screenView(Analytics.diary);
+    Navigator.push<void>(context, route).then(_backToGate);
     final animation = route.animation;
     void toGate() {
       if (mounted && _inCall) setState(() => _inCall = false);
@@ -140,6 +152,7 @@ class _CallFlowState extends State<CallFlow> {
   /// 다이어리에서 새 기록을 시작한다. 위에 쌓인 화면을 닫고 바로 대화창으로 간다.
   void _startFromBooks() {
     Navigator.of(context).popUntil((route) => route.isFirst);
+    Analytics.screenView(Analytics.call);
     setState(() {
       _finished = null;
       _inCall = true;
@@ -155,7 +168,10 @@ class _CallFlowState extends State<CallFlow> {
           aiService: widget.aiService,
           library: widget.library,
           draft: finished,
-          onLeave: () => setState(() => _finished = null),
+          onLeave: () {
+            Analytics.screenView(Analytics.gate);
+            setState(() => _finished = null);
+          },
           onSaved: (notice) {
             setState(() => _finished = null);
             _openBooks();
@@ -180,6 +196,7 @@ class _CallFlowState extends State<CallFlow> {
           onOpenDiary: _openBooksFromCall,
           onHangUp: (draft) {
             _keep(draft);
+            Analytics.screenView(Analytics.todayPage);
             setState(() {
               _inCall = false;
               _finished = draft;
@@ -191,7 +208,11 @@ class _CallFlowState extends State<CallFlow> {
     return GateScreen(
       sound: widget.sound,
       library: widget.library,
-      onEntered: () => setState(() => _inCall = true),
+      onEntered: () {
+        Analytics.gateOpen();
+        Analytics.screenView(Analytics.call);
+        setState(() => _inCall = true);
+      },
       onOpenBooks: _openBooks,
       onOpenSettings: _openSettings,
     );

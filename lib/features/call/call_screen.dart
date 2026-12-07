@@ -7,6 +7,7 @@ import '../../app/theme/typography.dart';
 import '../../models/chat_message.dart';
 import '../../models/story.dart';
 import '../../services/ai_service.dart';
+import '../../services/analytics.dart';
 import '../../services/keyboard_inset.dart';
 import '../../services/memory_recall.dart';
 import '../../services/sound_service.dart';
@@ -388,6 +389,7 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
   Future<void> _pickTheme() async {
     final picked = await showThemeSheet(context, initial: _call.theme);
     if (picked == null || !mounted) return;
+    Analytics.themeApplied();
     _call.theme = picked;
     _keepChoices();
   }

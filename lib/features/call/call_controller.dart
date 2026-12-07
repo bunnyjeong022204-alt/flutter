@@ -6,6 +6,7 @@ import '../../models/chat_message.dart';
 import '../decorate/decor_choices.dart';
 import '../../models/story.dart';
 import '../../services/ai_service.dart';
+import '../../services/analytics.dart';
 import '../../services/memory_recall.dart';
 
 /// 통화마다 다른 번호. 지난 통화의 응답을 가려낸다.
@@ -153,6 +154,7 @@ class CallController extends ChangeNotifier {
       _isMock = reply.isMock;
       _waiting = false;
       notifyListeners();
+      Analytics.messageSent();
       return true;
     } on AiException catch (e) {
       if (_disposed) return true;
