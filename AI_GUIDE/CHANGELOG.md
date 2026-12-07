@@ -791,3 +791,10 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - Choices made without asking: screen-reader names for the six sets; the selected outline style; how colours map to clothes/walls/wash.
 - Checks: `flutter analyze` clean, `flutter test` 178 passed, backend smoke test 110 passed, `flutter build web` OK. Rendered a cafe scene with no set / dusk / sage / espresso and checked by eye. Browser (separate tab, 430×900): the diary redraw panel shows the six chips like the Figma frames, a tapped chip gets the outline; cancelled without applying. No records changed.
 - Not committed or pushed.
+
+## 2026-12-07 13:18 KST — Codex
+
+- Files: `docs/HANDOFF_FOR_NEXT_AI.md`, `AI_GUIDE/CHANGELOG.md`.
+- Changed the handoff so both Codex and Claude Code may run/build/analyze/test Flutter and launch the app in a browser, subject to the available toolchain and current user direction.
+- Reason: the user confirmed Flutter can now be run from Codex; the Claude-only limitation was outdated.
+- Checks: reviewed the updated instruction and ran `git diff --check`. Flutter was not run for this documentation-only change. Not committed or pushed.

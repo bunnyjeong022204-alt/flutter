@@ -134,7 +134,7 @@
 - 사용자가 이미 결정한 내용은 다시 묻지 않는다. 미정 사항은 임의로 정하지 말고 중요할 때 선택지를 제시한다.
 - 문서 간 기준은 `AI_GUIDE/PRODUCT_TERMS.md`(용어), PRD(요구사항), `AI_GUIDE/PROJECT_RULES.md`(확정 규칙)를 따른다.
 - 저장소 수정 후 `AI_GUIDE/CHANGELOG.md`에 Asia/Seoul 시각으로 append-only 기록을 남긴다.
-- 사용자는 **Flutter 실행을 Claude Code가 담당**한다고 명시했다. Flutter run/build/analyze/test/앱 브라우저 실행은 Claude Code에 맡긴다. 다른 AI가 임의로 Flutter를 실행하지 않는다.
+- Codex와 Claude Code 모두 Flutter run/build/analyze/test 및 앱 브라우저 실행을 할 수 있다. 실행 전 현재 도구와 사용자의 지시를 확인하고, 결과를 핸드오프와 변경 이력에 기록한다.
 - 사용자가 캡처를 맡기로 했으므로 앱 화면 캡처를 대신하지 않는다.
 - 사진·기록을 백엔드에 업로드하지 않고, 비용이 발생하는 API를 호출하지 않는다.
 - 로컬 작업트리에는 이전 Claude Code의 UI 수정 및 테스트 변경이 미커밋 상태일 수 있다. 현재 브랜치/`git status`를 확인하고 이번 포트폴리오 작업과 무관한 변경을 커밋·푸시하지 않는다.
