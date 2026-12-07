@@ -73,6 +73,10 @@ def clean_decor(raw):
         out[key], err = text(key)
         if err:
             return None, err
+    # 성적인 요청은 AI·도안 어디에도 넘기지 않고, 그림에서 안내만 한다.
+    out["refused"] = wish_rules.sexual(out["wish"]) or wish_rules.sexual(out["event"])
+    if out["refused"]:
+        out["wish"] = out["event"] = ""
     dreamy = raw.get("dreamy", False)
     if not isinstance(dreamy, bool):
         return None, "dreamy는 참/거짓이어야 해요."
@@ -154,4 +158,6 @@ def apply_decor(scene, decor, text):
         out["palette"] = decor["palette"]
     if decor["wish"]:
         out = wish_rules.apply_wish(out, decor["wish"], place_chosen=place != "city")
+    if decor.get("refused"):
+        out = {**out, "unmet": [wish_rules.SEXUAL_NOTE], "blocked": True}
     return out

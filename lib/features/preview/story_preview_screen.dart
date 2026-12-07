@@ -7,6 +7,7 @@ import '../../services/ai_service.dart';
 import '../../services/library.dart';
 import '../../widgets/open_book.dart';
 import '../books/diary_book_screen.dart' show StyleSwitch;
+import '../../widgets/action_pill.dart';
 import '../../widgets/paper_page.dart';
 import '../../widgets/picture_download_button.dart';
 import '../../widgets/stud_line.dart';
@@ -176,6 +177,10 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
         _draft = draft;
         _fill(page);
       });
+      // 그림 테마의 자유 요청에서 그리지 못한 것은 페이지를 만든 때에 한 번만 알린다.
+      if (scene.unmet.isNotEmpty) {
+        showNotice(context, wishUnmetText(scene.unmet));
+      }
     } on AiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     }
@@ -240,6 +245,11 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
         ),
       );
       if (!mounted || picked == null) return;
+      // 그릴 수 없는 요청뿐이면 그림을 바꾸지 않고, 안내를 한 번 보여 준다.
+      if (picked.scene.unmet.isNotEmpty) {
+        showNotice(context, wishUnmetText(picked.scene.unmet));
+      }
+      if (picked.scene.blocked) return;
       setState(() {
         _stitched = false;
         if (_sameDay != null) _choose(PictureChoice.fresh);
@@ -458,24 +468,10 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
                   : '오늘의 실뜨기 그림',
               onCompleted: () => setState(() => _stitched = true),
             ),
-            // 자유 요청 가운데 그리지 못한 것은 조용히 버리지 않고 알린다(2026-12-07 사용자 요청).
-            if (shown?.scene.unmet case final unmet? when unmet.isNotEmpty)
-              Padding(
-                key: const ValueKey('wish-unmet'),
-                padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
-                child: Text(
-                  wishUnmetText(unmet),
-                  textAlign: TextAlign.center,
-                  style: NCBookText.small.copyWith(
-                    color: NCColors.cherryBurgundy,
-                  ),
-                ),
-              ),
             // 저장하기 전에도 지금 보이는 그림을 이 기기에 내려받을 수 있다.
             // 같은 날짜에 그림이 있으면 옆의 단추로 남길 그림을 고른다.
-            Wrap(
-              alignment: WrapAlignment.center,
-              crossAxisAlignment: WrapCrossAlignment.center,
+            const SizedBox(height: 6),
+            ActionPillRow(
               children: [
                 PictureDownloadButton(
                   record: () => _pageForDownload(shown),
@@ -485,9 +481,9 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
                   showsOriginal: widget.library.journalShowsOriginal,
                 ),
                 if (sameDay != null && page != null)
-                  TextButton.icon(
+                  ActionPill(
                     onPressed: _saving ? null : _choosePicture,
-                    icon: const Icon(Icons.collections_outlined, size: 18),
+                    icon: const Icon(Icons.collections_outlined),
                     label: Text(
                       '${StoryPreviewScreen.choosePictureLabel} · '
                       '${PictureChoiceSheet.labelOf(_pictureChoice)}',
@@ -573,12 +569,16 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
       Center(
         child: StyleSwitch(value: page.style, onChanged: _setStyle),
       ),
-      Center(
-        child: TextButton.icon(
-          onPressed: _drawing || _saving ? null : _redraw,
-          icon: const Icon(Icons.refresh_rounded, size: 18),
-          label: Text(_drawing ? '다시 수놓는 중…' : StoryPreviewScreen.redrawLabel),
-        ),
+      ActionPillRow(
+        children: [
+          ActionPill(
+            onPressed: _drawing || _saving ? null : _redraw,
+            icon: const Icon(Icons.refresh_rounded),
+            label: Text(
+              _drawing ? '다시 수놓는 중…' : StoryPreviewScreen.redrawLabel,
+            ),
+          ),
+        ],
       ),
       const SizedBox(height: 4),
       TextField(

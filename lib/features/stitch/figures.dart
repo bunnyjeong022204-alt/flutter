@@ -56,6 +56,9 @@ const _named = {
   'purple': [Color(0xFF9B7BB7), Color(0xFF8565A1), Color(0xFFB194C9)],
 };
 
+/// 기본 머리색들. 색 조합으로 그림을 물들일 때도 머리는 원래 색으로 둔다.
+List<List<Color>> get hairShades => _hairs;
+
 /// 색 이름의 실 색. 모르는 이름이면 null.
 List<Color>? namedColors(String? name) => _named[name];
 

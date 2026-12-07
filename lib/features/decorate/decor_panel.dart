@@ -126,6 +126,7 @@ abstract final class DecorPanel {
       'hint': '기본은 일기 속 장소, 없으면 도시의 일상 공간이에요.',
       'options': options(DecorChoices.themePlaces),
       'value': {'path': '/place'},
+      'defaultValue': [DecorChoices.defaultPlace],
     },
     {
       'id': 'mood',

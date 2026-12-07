@@ -23,7 +23,26 @@ List<Stitch> composeScene(
   SceneSpec scene,
   int seed, {
   bool silhouette = false,
-}) => _Scene(scene, Yarn(seed), silhouette).compose();
+}) => _Scene(scene, _yarn(scene, seed), silhouette).compose();
+
+/// 색 조합을 골랐으면 그림과 자수 도안의 실 전체를 그 색 중심으로 놓는다(2026-12-07 사용자 요청).
+/// 피부·눈·머리, 그리고 자유 요청에서 직접 말한 머리·옷 색만 예외로 원래 색을 쓴다.
+Yarn _yarn(SceneSpec scene, int seed) {
+  final yarn = Yarn(seed);
+  final colors = scene.paletteColors;
+  if (colors == null) return yarn;
+  return yarn
+    ..tone = paletteTone(
+      [for (final c in colors) Color(c)],
+      [
+        Wool.skin,
+        Wool.ink,
+        for (final shades in hairShades) ...shades,
+        ...?namedColors(scene.hair),
+        ...?namedColors(scene.outfit),
+      ],
+    );
+}
 
 class _Scene {
   _Scene(this.scene, this.y, this.silhouette)

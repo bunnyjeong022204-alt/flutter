@@ -11,6 +11,27 @@ import mock_story
 from scene_rules import named_places
 
 MAX_PEOPLE = 4
+
+# 성적인 요청(2026-12-07 사용자 요청). 말을 되풀이하지 않고 정중하게 안내하고, 요청은 그림에 쓰지 않는다.
+SEXUAL = re.compile(r"야한|야하게|섹스|섹시|성관계|성행위|성적인|성적으로|알몸|나체|누드|벗은\s*몸|헐벗|음란|외설|19금|선정적|"
+                    r"야동|포르노|자위하|자위행위|애무|속옷만|가슴\s*노출|노출\s*(?:심한|많은)")
+SEXUAL_NOTE = "성적인 내용이 담긴 요청은 그릴 수 없는 그림이에요. 양해 부탁드려요."
+
+
+def sexual(wish):
+    return bool(SEXUAL.search(wish or ""))
+
+
+def cannot_draw(words):
+    """'{키워드}는 그릴 수 없는 그림이에요'. 받침에 따라 은/는을 붙인다."""
+    words = [w for w in words if w]
+    if not words:
+        return ""
+    last = words[-1][-1]
+    has_final = "가" <= last <= "힣" and (ord(last) - 0xAC00) % 28 != 0
+    return f"{', '.join(words)}{'은' if has_final else '는'} 그릴 수 없는 그림이에요"
+
+
 MAX_OBJECTS = 12
 MAX_HELD = 4
 
@@ -218,6 +239,7 @@ def apply_wish(scene, wish, place_chosen=False):
     place_chosen: 배경을 패널에서 직접 골랐으면 자유 요청의 장소로 바꾸지 않는다.
     """
     scene = dict(scene)
+    before = dict(scene)
     notes = []
     places = named_places(wish)
     if places and not place_chosen:
@@ -232,8 +254,7 @@ def apply_wish(scene, wish, place_chosen=False):
     if cloth:
         scene["outfit"] = cloth
     if shapes:
-        notes.append(f"{'·'.join(shapes)} 모양은 그릴 수 없어 " +
-                     ("색만 반영했어요" if cloth else "기본 옷으로 그렸어요"))
+        notes.append(cannot_draw(shapes))
 
     genders, total = people(wish)
     objects = list(scene["objects"])
@@ -273,20 +294,22 @@ def apply_wish(scene, wish, place_chosen=False):
     if scene["background"] in ("bus", "subway"):
         hidden = [p for p in extra if p != "umbrella"]
         if hidden:
-            notes.append("버스·지하철 안에는 소품(" + ", ".join(PROP_NAMES.get(p, p) for p in hidden)
-                         + ")을 그리지 않았어요")
+            notes.append("버스·지하철 안의 " + cannot_draw([PROP_NAMES.get(p, p) for p in hidden]))
     elif inside:
         hidden = [p for p in extra if p in ("tree", "house")]
         if hidden:
-            notes.append("실내라 " + ", ".join(PROP_NAMES[p] for p in hidden) + "은 그리지 않았어요")
+            notes.append("실내의 " + cannot_draw([PROP_NAMES[p] for p in hidden]))
 
     notes += _pose(scene, wish, objects=scene["objects"])
 
     words = unmet(wish)
     if words:
-        notes.append("그릴 수 없어 빠진 요청: " + ", ".join(words))
+        notes.append(cannot_draw(words))
     if notes:
         scene["unmet"] = notes
+    # 요청에서 그릴 수 있는 것이 하나도 없으면 다른 그림으로 바꾸지 않는다. 앱은 지금 그림을 그대로 두고 안내만 한다.
+    if words and {k: v for k, v in scene.items() if k != "unmet"} == before:
+        scene["blocked"] = True
     return scene
 
 
@@ -304,11 +327,11 @@ def _pose(scene, wish, objects):
         scene["pose"] = wanted
     pose = scene.get("pose", "stand")
     if missing:
-        notes.append(f"{'·'.join(missing)} 자세는 그릴 수 없어 {POSE_LABELS[pose]} 모습으로 그렸어요")
+        notes.append(cannot_draw(missing))
     if not wanted:
         return notes
     if scene["background"] in ("bus", "subway") and wanted in ("lie", "squat", "dance"):
-        notes.append(f"버스·지하철 안에서는 {POSE_LABELS[wanted]} 모습을 그릴 수 없어 앉거나 선 모습으로 그렸어요")
+        notes.append(f"버스·지하철 안에서 {POSE_LABELS[wanted]} 모습은 그릴 수 없는 그림이에요")
     elif wanted == "lie":
         if re.search(r"침대", wish) and "bed" not in objects:
             persons = objects.count("person")

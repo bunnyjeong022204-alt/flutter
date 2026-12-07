@@ -10,6 +10,7 @@ import '../features/books/diary_page.dart';
 import '../features/stitch/stitch_animation.dart';
 import '../models/story.dart';
 import '../services/file_download.dart';
+import 'action_pill.dart';
 import 'paper_page.dart';
 
 /// 다이어리 한 쪽 전체(날짜·그림·꾸밈·글)를 한 장의 PNG 로 이 기기에 내려받는다
@@ -91,7 +92,7 @@ class _PictureDownloadButtonState extends State<PictureDownloadButton> {
 
   @override
   Widget build(BuildContext context) {
-    return TextButton.icon(
+    return ActionPill(
       onPressed: _busy ? null : _download,
       icon: _busy
           ? const SizedBox.square(

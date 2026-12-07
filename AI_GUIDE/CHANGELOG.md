@@ -812,3 +812,43 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - Replaced older handoff notes that incorrectly described Chrome speech as cloud-processed and RAG/page export as unimplemented; clarified that local storage is device-specific for Android and browser-specific for web.
 - Reason: align the durable feature/handoff snapshots with the newly approved deployment and current app behavior.
 - Checks: `git diff --check` passed. Documentation-only; Flutter was not rerun. Not committed or pushed.
+
+## 2026-12-07 13:42 KST — 음성 입력 안내, 첫 메시지 AI 서버 대기 안내
+- Agent: Claude Code.
+- User request: add a voice-input note to 설정 (“Chrome 음성 입력을 사용하면 음성이 텍스트로 변환되는 과정에서 Google에 전송될 수 있어요.”); in a new conversation, show “처음 연결할 때 AI 서버를 깨우는 데 최대 1분 정도 걸릴 수 있어요. 잠시 기다려 주세요.” in the chat as soon as the first message is sent, only once. Prepared ahead of connecting an AI server (no API added yet); no paid API.
+- Changes:
+  - lib/features/books/diary_settings_screen.dart: new ‘음성 입력’ card (`voiceTitle`, `voiceNote`) under the 효과음 card.
+  - lib/features/call/call_controller.dart: `wakeNotice` is added right after the user's first message in a conversation; it is shown on screen only — not sent to the AI, not kept in the draft or saved record. If the first send fails, the notice is removed with the message and shows again on the retry. Later messages never repeat it.
+  - Tests: streaming_reply_test (notice shown once, not in AI requests or snapshot, removed on failure), app_flow_test (settings shows the voice note).
+- Not committed or pushed.
+
+## 2026-12-07 13:46 KST — 첫 메시지 안내 뒤에도 답변 대기 표시 유지
+
+- lib/features/call/rising_words.dart: 첫 메시지 AI 서버 대기 안내가 마지막 줄이어도 '답변을 기다리는 중' 숨 표시를 계속 보여 준다(안내는 답이 아니므로).
+- flutter analyze 문제 없음, flutter test 180개 통과.
+- 커밋·푸시하지 않음.
+
+## 2026-12-07 14:16 KST — 그림 다시 만들기·그림 다운로드 단추를 뜨개 질감 분홍 단추로
+
+- assets/knit-button.png: 사용자가 첨부한 뜨개 단추 사진을 흰 배경만 투명하게 바꿔 잘라 넣음(640×265). pubspec.yaml 에 등록.
+- lib/widgets/knit_button.dart(새 파일): 9조각(centerSlice) 배경이라 둥근 양 끝은 그대로 두고 가운데만 늘어난다. 높이 44로 같고, 너비는 글자와 좌우 여백 22에 맞춘다. 글자는 보통 글자. 안은 TextButton 이라 누르기·키보드·읽어 주기가 그대로다. 마우스를 올리면 1.04배, 누르는 동안 0.96배. 터치에서는 hover 없이 눌림만 보인다. 못 누르는 동안은 흐리게 보인다.
+- 적용: PictureDownloadButton(다이어리·오늘의 페이지), 다이어리의 '그림 다시 만들기', 오늘의 페이지의 '그림 다시 만들기'. 다른 단추와 배치는 그대로.
+- flutter analyze 문제 없음, flutter test 180개 통과, 430×900 웹 화면에서 모양 확인.
+- 커밋·푸시하지 않음.
+
+## 2026-12-07 14:56 KST — 뜨개 단추 되돌림, 대화창 마이크·전송 아이콘 교체
+
+- 사용자 요청('별로인 것 같아')으로 바로 앞의 뜨개 질감 단추를 모두 뺌: lib/widgets/knit_button.dart 와 assets/knit-button.png 삭제, pubspec 등록 제거. '그림 다시 만들기'·'그림 다운로드'는 원래 TextButton 으로 돌아감.
+- 대화창 입력줄 아이콘을 사용자가 첨부한 그림으로 바꿈: 마이크 assets/icons/mic-knit.png(분홍 실로 땋은 마이크), 전송 assets/icons/send-knit.png(분홍 뜨개 ^ 모양, 흰 배경을 투명하게). 예전 mic-crochet.png·balloon-send.png 는 삭제. 단추 크기·자리·기능·읽어 주기 이름은 그대로.
+- flutter analyze 문제 없음, flutter test 180개 통과, 430×900 웹 화면에서 확인.
+- 커밋·푸시하지 않음.
+
+## 2026-12-07 15:25 KST — 조작 단추 정리, 칸별 '기본' 단추, 그릴 수 없는 요청 안내, 색 조합을 그림 전체에
+
+- 단추: lib/widgets/action_pill.dart(새 파일) ActionPill·ActionPillRow. 다이어리 쪽은 [그림 다운로드][그림 다시 만들기] / [글 수정][꾸미기][페이지 삭제(빨강)] 두 줄, 오늘의 페이지의 다운로드·남길 그림 고르기·다시 만들기도 같은 높이(40)·테두리·글자로 맞춤. 동작은 그대로. 테스트의 다운로드 단추 찾기는 TextButton → ButtonStyleButton.
+- '기본' 단추: 그림 테마·다시 만들기 패널(decor_catalog.dart _Field)의 자유 요청·배경·분위기·색감마다 '기본' 단추. 그 칸만 기본값(빈칸·도시 일상·없음·없음)으로 되돌리고, 이미 기본값이면 흐리게. 배경 기본값은 decor_panel.dart 의 defaultValue.
+- 그릴 수 없는 요청(backend/wish_rules.py, decor.py): 안내를 '{키워드}는(은) 그릴 수 없는 그림이에요'로 통일(받침에 따라 은/는). 그릴 수 있는 것이 하나도 없는 요청이면 scene.blocked=true 로 알려, 앱은 다시 만들기에서 그림을 바꾸지 않고 안내만 한다. 성적인 요청은 말을 되풀이하지 않고 '성적인 내용이 담긴 요청은 그릴 수 없는 그림이에요. 양해 부탁드려요.'로 안내하고 AI 참고 조건·도안 어디에도 넘기지 않는다('성적표' 같은 말은 걸리지 않게 '성적인/성적으로'만).
+- 안내는 한 번만: 그림을 만들거나 다시 만든 때에 알림으로 한 번 보이고, 다이어리·오늘의 페이지 그림 아래에 늘 붙어 있던 줄은 뺌. SceneSpec 에 blocked 추가(저장 호환).
+- 색 조합(lib/features/stitch/palette.dart paletteTone, yarn.dart Yarn.tone, scene_composer.dart _yarn): 색 조합을 고르면 실 하나하나(patch·cord·knot)를 색 조합의 가장 가까운 색으로 바꾸고 원래 밝기를 반쯤 남긴다. 털실 그림과 자수 도안(silhouette) 모두에 적용. 피부·눈·기본 머리색과 자유 요청에서 직접 말한 머리·옷 색, 그리고 그 밝고 어두운 변형만 예외. figures.dart 에 hairShades 공개. cross_stitch.dart 는 건드리지 않음.
+- 테스트: 칸별 기본 단추, paletteTone, 안내 문구·blocked 저장(Flutter 182개 통과), 스모크 테스트에 그릴 수 없는 요청·성적 요청·'성적표' 추가(114 PASS). flutter analyze 문제 없음. 430×900 웹 화면에서 단추와 '기본' 단추 확인.
+- 커밋·푸시하지 않음.

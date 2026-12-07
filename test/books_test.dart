@@ -315,10 +315,10 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 50)),
         );
         await tester.pump();
-        final button = tester.widget<TextButton>(
+        final button = tester.widget<ButtonStyleButton>(
           find.ancestor(
             of: find.text(PictureDownloadButton.label),
-            matching: find.byWidgetPredicate((w) => w is TextButton),
+            matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
           ),
         );
         if (button.onPressed != null) break;

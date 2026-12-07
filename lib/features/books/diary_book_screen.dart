@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme/colors.dart';
 import '../../app/theme/typography.dart';
 import '../../models/story.dart';
 import '../../services/ai_service.dart';
 import '../../services/library.dart';
+import '../../widgets/action_pill.dart';
 import '../../widgets/paper_page.dart';
 import '../../widgets/picture_download_button.dart';
 import 'book_viewer.dart';
@@ -78,42 +78,42 @@ class DiaryBookScreen extends StatelessWidget {
                 ),
               ),
             ),
-            // 자유 요청 가운데 그리지 못한 것은 조용히 버리지 않고 알린다.
-            if (record.page.scene.unmet.isNotEmpty)
-              Padding(
-                key: const ValueKey('diary-wish-unmet'),
-                padding: const EdgeInsets.fromLTRB(8, 2, 8, 2),
-                child: Text(
-                  wishUnmetText(record.page.scene.unmet),
-                  textAlign: TextAlign.center,
-                  style: NCBookText.small.copyWith(
-                    color: NCColors.cherryBurgundy,
-                  ),
-                ),
-              ),
-            // 날짜·그림·꾸밈·글이 담긴 쪽 전체를 한 장의 그림으로 내려받는다.
-            Center(
-              child: PictureDownloadButton(
-                record: () => library.recordById(record.id) ?? record,
-                photo: library.photoFor(record.id),
-                showsOriginal: library.journalShowsOriginal,
-                number: number,
-              ),
-            ),
-            // 조작 단추는 책과 같은 가운데선에 둔다.
-            Wrap(
-              alignment: WrapAlignment.center,
+            const SizedBox(height: 6),
+            // 조작 단추는 책과 같은 가운데선에 둔다. 위 줄은 그림, 아래 줄은 페이지를 다룬다.
+            ActionPillRow(
               children: [
-                TextButton(
+                // 날짜·그림·꾸밈·글이 담긴 쪽 전체를 한 장의 그림으로 내려받는다.
+                PictureDownloadButton(
+                  record: () => library.recordById(record.id) ?? record,
+                  photo: library.photoFor(record.id),
+                  showsOriginal: library.journalShowsOriginal,
+                  number: number,
+                ),
+                ActionPill(
+                  onPressed: () => redrawRecord(
+                    context,
+                    library: library,
+                    aiService: aiService,
+                    recordId: record.id,
+                  ),
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text(redrawLabel),
+                ),
+              ],
+            ),
+            ActionPillRow(
+              children: [
+                ActionPill(
                   onPressed: () => editRecord(
                     context,
                     library: library,
                     aiService: aiService,
                     recordId: record.id,
                   ),
-                  child: const Text(editLabel),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text(editLabel),
                 ),
-                TextButton(
+                ActionPill(
                   onPressed: () => Navigator.push<bool>(
                     context,
                     MaterialPageRoute(
@@ -123,20 +123,14 @@ class DiaryBookScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  child: const Text(decorateLabel),
+                  icon: const Icon(Icons.brush_outlined),
+                  label: const Text(decorateLabel),
                 ),
-                TextButton(
-                  onPressed: () => redrawRecord(
-                    context,
-                    library: library,
-                    aiService: aiService,
-                    recordId: record.id,
-                  ),
-                  child: const Text(redrawLabel),
-                ),
-                TextButton(
+                ActionPill(
                   onPressed: () => _delete(context, record),
-                  child: const Text(deleteLabel),
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  label: const Text(deleteLabel),
+                  danger: true,
                 ),
               ],
             ),

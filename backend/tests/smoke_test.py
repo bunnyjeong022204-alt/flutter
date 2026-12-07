@@ -277,6 +277,18 @@ try:
     check("unsupported pose words are not read as objects", "나무" not in _dec.mock_text("", {"event": "", "wish": "물구나무"}))
     _sc = _wish.apply_wish({**_base, "background": "bus"}, "누워 있다", place_chosen=True)
     check("lying in a bus is reported", any("버스" in n for n in _sc.get("unmet", [])))
+    # 그릴 수 없는 요청: '{키워드}는 그릴 수 없는 그림이에요', 그릴 것이 없으면 그림을 바꾸지 않는다(blocked).
+    _sc = _wish.apply_wish(_base, "고래")
+    check("undrawable wish -> keyword notice and blocked", _sc.get("unmet") == ["고래는 그릴 수 없는 그림이에요"]
+          and _sc.get("blocked") is True)
+    _sc = _wish.apply_wish(_base, "빨간 옷에 고래")
+    check("partly drawable wish is drawn, not blocked", _sc["outfit"] == "red" and "blocked" not in _sc
+          and any("고래" in n for n in _sc["unmet"]))
+    _d, _err = _dec.clean_decor({"wish": "야한 그림"})
+    _sc = _dec.apply_decor(_base, _d, "")
+    check("sexual wish is refused politely, not passed on", _err is None and _d["wish"] == "" and _sc["blocked"] is True
+          and _sc["unmet"] == [_wish.SEXUAL_NOTE] and "야한" not in _dec.hints(_d))
+    check("grades are not sexual", not _wish.sexual("성적표를 받았다"))
     _sc = _wish.apply_wish(_base, "여자 둘이 침대에 누워 있다")
     check("only one person lies down, reported", any("한 사람만" in n for n in _sc.get("unmet", [])))
 finally:

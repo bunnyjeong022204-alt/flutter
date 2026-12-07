@@ -156,6 +156,52 @@ void main() {
     expect(choices.toJson().containsKey('photo'), isFalse);
   });
 
+  testWidgets('칸마다 "기본" 단추로 그 칸만 기본값으로 되돌린다', (tester) async {
+    await open(tester);
+    Future<void> reset(String label) async {
+      final finder = find.byKey(ValueKey('reset-$label'));
+      await tester.ensureVisible(finder);
+      await settle(tester);
+      await tester.tap(finder);
+      await settle(tester);
+    }
+
+    bool resettable(String label) =>
+        tester
+            .widget<ButtonStyleButton>(find.byKey(ValueKey('reset-$label')))
+            .onPressed !=
+        null;
+
+    // 처음에는 모두 기본값이라 누를 수 없다.
+    for (final label in ['자유 요청', '배경', '분위기', '색감']) {
+      expect(resettable(label), isFalse, reason: label);
+    }
+    await tester.enterText(find.byType(TextField).first, '고래');
+    await tap(tester, '강의실');
+    await tap(tester, '따뜻');
+    await tester.ensureVisible(find.byType(PaletteChip).first);
+    await settle(tester);
+    await tester.tap(find.byType(PaletteChip).first);
+    await settle(tester);
+    for (final label in ['자유 요청', '배경', '분위기', '색감']) {
+      expect(resettable(label), isTrue, reason: label);
+    }
+    // 배경만 되돌리면 다른 칸은 그대로다.
+    await reset('배경');
+    expect(resettable('배경'), isFalse);
+    expect(resettable('분위기'), isTrue);
+    await reset('자유 요청');
+    await reset('분위기');
+    await reset('색감');
+
+    await tap(tester, DecorPanel.drawLabel);
+    final choices = asked.single;
+    expect(choices.wish, '');
+    expect(choices.place, DecorChoices.defaultPlace);
+    expect(choices.mood, isNull);
+    expect(choices.palette, isNull);
+  });
+
   test('다시 만들기 패널은 그림 테마와 같은 칸에서, 대화 중에 고른 테마로 시작한다', () {
     final messages = DecorPanel.messages(
       initial: const DecorChoices(place: 'cafe', mood: 'chic', wish: '검은 머리'),

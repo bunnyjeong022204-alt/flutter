@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 /// 입력창 옆의 마이크. 누르면 음성 입력 상태가 되고, 다시 누르면 글쓰기로 돌아온다.
-/// 코바늘로 뜬 마이크 배지 사진이고, 입력창 왼쪽에 풍선 전송 단추와 같은 높이로 놓인다.
+/// 분홍 실로 땋은 마이크 그림이고(2026-12-07 사용자 첨부), 입력창 왼쪽에 전송 단추와 같은 높이로 놓인다.
 /// 켜지면 살짝 커지고 둘레에 분홍빛이 돈다.
 class MicButton extends StatelessWidget {
   const MicButton({
@@ -14,7 +14,7 @@ class MicButton extends StatelessWidget {
   static const startLabel = '음성 입력 시작';
   static const stopLabel = '음성 입력 끝내기';
   static const offLabel = '음성 입력 꺼짐';
-  static const asset = 'assets/icons/mic-crochet.png';
+  static const asset = 'assets/icons/mic-knit.png';
 
   /// 풍선 전송 단추와 같은 누를 자리와 그림 높이. 두 그림의 위아래 끝이 같은 선에 맞는다.
   static const tapSize = Size(48, 48);

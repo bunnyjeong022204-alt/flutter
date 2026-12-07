@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/typography.dart';
 import '../../app/look_scope.dart';
+import 'call_controller.dart';
 import '../../models/chat_message.dart';
 import '../../models/look.dart';
 import '../stitch/figures.dart' as figures;
@@ -444,10 +445,11 @@ class _RisingWordsState extends State<RisingWords>
             ),
           ),
         ),
-        // 답이 보이기 시작하면 숨 고르는 표시는 거둔다.
+        // 답이 보이기 시작하면 숨 고르는 표시는 거둔다. 첫 메시지 대기 안내는 답이 아니다.
         if (widget.waiting &&
             (widget.messages.isEmpty ||
-                widget.messages.last.role == ChatRole.user))
+                widget.messages.last.role == ChatRole.user ||
+                widget.messages.last.text == CallController.wakeNotice))
           const Positioned(
             left: 0,
             right: 0,

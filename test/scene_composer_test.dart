@@ -1,11 +1,14 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/painting.dart' show Color, HSLColor;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:night_call/features/decorate/decor_choices.dart';
 import 'package:night_call/features/stitch/figures.dart';
 import 'package:night_call/features/stitch/objects.dart';
+import 'package:night_call/features/stitch/palette.dart';
 import 'package:night_call/features/stitch/scene_composer.dart';
+import 'package:night_call/features/stitch/yarn.dart';
 import 'package:night_call/models/story.dart';
 
 import 'support/fakes.dart';
@@ -177,6 +180,36 @@ void main() {
     }
   });
 
+  test('색 조합을 고르면 실 색이 그 색 중심이 되고, 피부·눈·머리와 직접 말한 색은 그대로다', () {
+    const espresso = [
+      Color(0xFF0A0908),
+      Color(0xFF49111C),
+      Color(0xFFF2F4F3),
+      Color(0xFFA9927D),
+      Color(0xFF5E503F),
+    ];
+    final tone = paletteTone(espresso, [Wool.skin, Wool.ink]);
+    double hueGap(Color a, Color b) {
+      final d =
+          (HSLColor.fromColor(a).hue - HSLColor.fromColor(b).hue).abs() % 360;
+      return d > 180 ? 360 - d : d;
+    }
+
+    // 하늘색 실은 하늘색으로 남지 않고 색 조합의 색으로 바뀐다.
+    final sky = tone(Wool.sky.first);
+    expect(sky, isNot(Wool.sky.first));
+    expect(
+      espresso.any(
+        (p) => hueGap(p, sky) < 1 || HSLColor.fromColor(sky).saturation < 0.15,
+      ),
+      isTrue,
+    );
+    // 피부·눈과 그 밝고 어두운 변형은 그대로다.
+    expect(tone(Wool.skin), Wool.skin);
+    expect(tone(darken(Wool.skin, 0.12)), darken(Wool.skin, 0.12));
+    expect(tone(Wool.ink), Wool.ink);
+  });
+
   test('말한 수만큼 사람과 동물을 그린다', () {
     int count(List<String> things) =>
         composeScene(spec('park', 'clear', things), 1).length;
@@ -288,7 +321,7 @@ void main() {
       outfit: 'red',
       genders: ['f', 'm'],
       held: ['tteokbokki', 'tumbler'],
-      unmet: ['그릴 수 없어 빠진 요청: 고래'],
+      unmet: ['고래는 그릴 수 없는 그림이에요'],
     );
     final back = SceneSpec.fromJson(scene.toJson());
     expect(back.hair, 'blonde');
@@ -296,7 +329,13 @@ void main() {
     expect(back.outfit, 'red');
     expect(back.genders, ['f', 'm']);
     expect(back.held, ['tteokbokki', 'tumbler']);
-    expect(back.unmet, ['그릴 수 없어 빠진 요청: 고래']);
+    expect(back.unmet, ['고래는 그릴 수 없는 그림이에요']);
+    expect(wishUnmetText(back.unmet), '고래는 그릴 수 없는 그림이에요.');
+    expect(back.blocked, isFalse);
+    expect(
+      SceneSpec.fromJson({...back.toJson(), 'blocked': true}).blocked,
+      isTrue,
+    );
     // 예전에 저장한 장면에는 없는 칸이다.
     final old = SceneSpec.fromJson(spec('plain', 'clear', ['person']).toJson());
     expect(old.hair, isNull);

@@ -237,6 +237,8 @@ void main() {
     await tester.tap(find.bySemanticsLabel(GateScreen.settingsLabel));
     await settle(tester);
     expect(find.byType(DiarySettingsScreen), findsOneWidget);
+    // 음성 입력 안내가 있다.
+    expect(find.text(DiarySettingsScreen.voiceNote), findsOneWidget);
     final soundSwitch = find.widgetWithText(
       SwitchListTile,
       DiarySettingsScreen.soundLabel,
@@ -302,10 +304,10 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 50)),
         );
         await tester.pump();
-        final button = tester.widget<TextButton>(
+        final button = tester.widget<ButtonStyleButton>(
           find.ancestor(
             of: find.text(PictureDownloadButton.label),
-            matching: find.byWidgetPredicate((w) => w is TextButton),
+            matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
           ),
         );
         if (button.onPressed != null) break;

@@ -13,7 +13,12 @@ const appendSeparator = '\n\n';
 
 /// 'yyyy-mm-dd'. 한 날짜에 한 페이지를 둔다.
 /// 자유 요청 가운데 그리지 못한 것의 안내 한 줄. 오늘의 페이지와 다시 만들기 미리보기에 쓴다.
-String wishUnmetText(List<String> unmet) => '자유 요청 안내: ${unmet.join(' · ')}';
+/// 그리지 못한 요청의 안내 한 번('{키워드}는 그릴 수 없는 그림이에요', 2026-12-07 사용자 요청).
+String wishUnmetText(List<String> unmet) => [
+  for (final note in unmet)
+    if (note.trim().isNotEmpty)
+      note.trim().endsWith('.') ? note.trim() : '${note.trim()}.',
+].join(' ');
 
 String dateKey(DateTime at) {
   String two(int n) => n.toString().padLeft(2, '0');
@@ -39,6 +44,7 @@ class SceneSpec {
     this.genders = const [],
     this.held = const [],
     this.unmet = const [],
+    this.blocked = false,
     this.palette,
   });
 
@@ -64,6 +70,7 @@ class SceneSpec {
     ],
     held: ((json['held'] as List?) ?? const []).whereType<String>().toList(),
     unmet: ((json['unmet'] as List?) ?? const []).whereType<String>().toList(),
+    blocked: json['blocked'] == true,
     palette: DecorChoices.paletteColors.containsKey(json['palette'])
         ? json['palette'] as String
         : null,
@@ -114,8 +121,12 @@ class SceneSpec {
   /// 자유 요청에서 손에 들어 달라고 한 물건(도안 이름). 이것부터 손에 든다.
   final List<String> held;
 
-  /// 자유 요청 가운데 그리지 못한 것의 안내. 오늘의 페이지에 보여 준다.
+  /// 자유 요청 가운데 그리지 못한 것의 안내. 그림을 만든 때에 한 번 알린다.
   final List<String> unmet;
+
+  /// 자유 요청에서 그릴 수 있는 것이 없었다(그릴 수 없는 것·성적인 요청뿐).
+  /// 다시 만들기에서는 다른 그림으로 바꾸지 않고 지금 그림을 그대로 둔 채 안내만 한다.
+  final bool blocked;
 
   /// 그림 테마·다시 만들기에서 고른 색 조합([DecorChoices.palettes]). 옷·벽과 그림 전체에 입힌다.
   final String? palette;
@@ -149,6 +160,7 @@ class SceneSpec {
     genders: genders,
     held: held,
     unmet: unmet,
+    blocked: blocked,
     palette: palette,
   );
 
@@ -167,6 +179,7 @@ class SceneSpec {
     if (genders.isNotEmpty) 'genders': genders,
     if (held.isNotEmpty) 'held': held,
     if (unmet.isNotEmpty) 'unmet': unmet,
+    if (blocked) 'blocked': true,
     'palette': ?palette,
   };
 }

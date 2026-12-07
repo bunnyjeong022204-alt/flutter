@@ -95,7 +95,8 @@ void main() {
     onPartial('산책 좋았겠어요');
     expect(call.messages.last.text, '산책 좋았겠어요');
     expect(call.messages.where((m) => m.role == ChatRole.user), hasLength(1));
-    expect(call.messages.length, CallController.openingLines.length + 2);
+    // 보낸 말, 첫 메시지 안내, 만드는 중인 답
+    expect(call.messages.length, CallController.openingLines.length + 3);
     // 보관하는 대화에는 만드는 중인 답이 없다.
     expect(
       call.snapshot().messages.length,
@@ -105,7 +106,7 @@ void main() {
     ai.reply('산책 좋았겠어요.');
     await sending;
     expect(call.messages.last.text, '산책 좋았겠어요.');
-    expect(call.messages.length, CallController.openingLines.length + 2);
+    expect(call.messages.length, CallController.openingLines.length + 3);
     expect(
       call.snapshot().messages.length,
       CallController.openingLines.length + 2,
@@ -123,5 +124,56 @@ void main() {
     expect(await sending, isFalse);
     expect(call.messages.length, CallController.openingLines.length);
     expect(call.error, '로컬 AI의 답이 너무 오래 걸려요.');
+  });
+
+  test('첫 메시지를 보내면 AI 서버 대기 안내가 바로 한 번만 보이고, AI 요청·보관에는 들어가지 않는다', () async {
+    final ai = FakeAi();
+    final call = CallController(ai);
+    final sending = call.send('공원에서 산책했어');
+    // 답을 기다리는 동안 바로 보인다.
+    expect(call.messages.last.text, CallController.wakeNotice);
+    expect(CallController.wakeNotice, contains('최대 1분 정도 걸릴 수 있어요'));
+    await Future<void>.delayed(Duration.zero);
+    expect(
+      ai.requests.single.map((m) => m.text),
+      isNot(contains(CallController.wakeNotice)),
+    );
+    ai.reply('산책 좋았겠어요.');
+    await sending;
+    expect(
+      call.snapshot().messages.map((m) => m.text),
+      isNot(contains(CallController.wakeNotice)),
+    );
+
+    final next = call.send('저녁도 먹었어');
+    await Future<void>.delayed(Duration.zero);
+    ai.reply('맛있었겠어요.');
+    await next;
+    expect(
+      call.messages.where((m) => m.text == CallController.wakeNotice),
+      hasLength(1),
+    );
+    expect(
+      ai.requests.last.map((m) => m.text),
+      isNot(contains(CallController.wakeNotice)),
+    );
+  });
+
+  test('첫 메시지를 보내지 못하면 안내도 거두고, 다시 보낼 때 한 번 보인다', () async {
+    final ai = FakeAi();
+    final call = CallController(ai);
+    final sending = call.send('공원에서 산책했어');
+    await Future<void>.delayed(Duration.zero);
+    ai.fail('로컬 AI의 답이 너무 오래 걸려요.');
+    expect(await sending, isFalse);
+    expect(
+      call.messages.where((m) => m.text == CallController.wakeNotice),
+      isEmpty,
+    );
+    final again = call.send('공원에서 산책했어');
+    expect(call.messages.last.text, CallController.wakeNotice);
+    await Future<void>.delayed(Duration.zero);
+    ai.reply('좋았겠어요.');
+    await again;
   });
 }

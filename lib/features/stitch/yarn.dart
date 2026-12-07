@@ -45,6 +45,11 @@ class Yarn {
   final math.Random random;
   final stitches = <Stitch>[];
 
+  /// 놓는 실의 색을 바꾸는 규칙. 색 조합을 고르면 그림 전체가 그 색 중심이 된다([paletteTone]).
+  Color Function(Color)? tone;
+
+  Color _tone(Color c) => tone?.call(c) ?? c;
+
   double between(double a, double b) => a + random.nextDouble() * (b - a);
 
   double jitter(double amount) => between(-amount, amount);
@@ -77,6 +82,7 @@ class Yarn {
 
   /// 실 아래에 깔리는 바탕천 조각.
   void patch(Path shape, Color color, {bool shadow = false}) {
+    color = _tone(color);
     stitches.add((canvas) {
       if (shadow) {
         canvas.drawPath(
@@ -92,6 +98,7 @@ class Yarn {
 
   /// 꼰 털실 한 가닥: 그림자, 몸통, 꼬임 무늬, 빛.
   void cord(Path path, Color color, double width, {Path? within}) {
+    color = _tone(color);
     final below = path.shift(Offset(width * 0.12, width * 0.22));
     final above = path.shift(Offset(-width * 0.08, -width * 0.17));
     final twist = _twist(path, width);
@@ -272,6 +279,7 @@ class Yarn {
 
   /// 작은 매듭.
   void knot(Offset center, double radius, Color color) {
+    color = _tone(color);
     stitches.add((canvas) {
       canvas.drawCircle(
         center + Offset(radius * 0.2, radius * 0.35),

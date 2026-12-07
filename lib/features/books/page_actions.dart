@@ -86,6 +86,11 @@ Future<void> redrawRecord(
     },
   );
   if (picked == null) return;
+  // 그릴 수 있는 것이 없는 요청이면 다른 그림으로 바꾸지 않고 안내만 한 번 한다.
+  if (picked.scene.blocked) {
+    if (context.mounted) showNotice(context, wishUnmetText(picked.scene.unmet));
+    return;
+  }
   // 패널을 연 사이 지웠을 수 있다.
   final current = library.recordById(recordId);
   if (current == null) return;

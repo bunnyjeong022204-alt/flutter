@@ -54,6 +54,11 @@ class DiarySettingsScreen extends StatefulWidget {
   static const aiLabel = 'AI 정리글 (음성 메모 시 편해요)';
   static const savedNotice = '설정을 저장했어요.';
   static const soundLabel = '효과음';
+  static const voiceTitle = '음성 입력';
+
+  /// 음성 입력 안내(2026-12-07 사용자 요청).
+  static const voiceNote =
+      'Chrome 음성 입력을 사용하면 음성이 텍스트로 변환되는 과정에서 Google에 전송될 수 있어요.';
   static const soundNote = '대문이 열릴 때와 페이지를 만들 때 나는 소리예요. 바로 적용되고 이 브라우저에 저장돼요.';
   static const maxLabelLength = 12;
   static const volumeCardTitle = '다이어리 시작일과 완성 기준';
@@ -609,6 +614,18 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
               ),
               const SizedBox(height: 14),
             ],
+            const PaperPage(
+              key: ValueKey('voice-note'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(DiarySettingsScreen.voiceTitle, style: NCBookText.title),
+                  SizedBox(height: 4),
+                  Text(DiarySettingsScreen.voiceNote, style: NCBookText.small),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
             PaperPage(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

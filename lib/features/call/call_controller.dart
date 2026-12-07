@@ -31,6 +31,11 @@ class CallController extends ChangeNotifier {
   /// 통화를 받으면 상대가 먼저 건네는 말.
   static const openingLines = ['여보세요? 오늘 하루는 어떠셨어요?', '오늘 있었던 일을 적어봐요.'];
 
+  /// 새 대화의 첫 메시지를 보낼 때 한 번만 보여 주는 안내(2026-12-07 사용자 요청).
+  /// 화면에만 보이고 AI 요청·보관·저장에는 들어가지 않는다.
+  static const wakeNotice =
+      '처음 연결할 때 AI 서버를 깨우는 데 최대 1분 정도 걸릴 수 있어요. 잠시 기다려 주세요.';
+
   final AiService _ai;
   final DateTime Function() _clock;
 
@@ -44,13 +49,23 @@ class CallController extends ChangeNotifier {
 
   /// 만들어지는 중인 답. 화면에는 보이지만 보관·저장하지 않는다.
   ChatMessage? _streaming;
+
+  /// 첫 메시지와 함께 띄운 [wakeNotice]. 화면에만 보인다.
+  ChatMessage? _notice;
   bool _isMock = false;
   String? _error;
 
   /// 통화 화면을 벗어난 뒤에 도착한 응답은 버린다.
   bool _disposed = false;
 
+  /// 화면에 보이는 말(안내 포함).
   List<ChatMessage> get messages => List.unmodifiable(_messages);
+
+  /// AI에 보내고 보관하는 대화. 화면 안내와 만들어지는 중인 답은 뺀다.
+  List<ChatMessage> get _conversation => [
+    for (final m in _messages)
+      if (!identical(m, _streaming) && !identical(m, _notice)) m,
+  ];
   DateTime get startedAt => _startedAt;
   bool get waiting => _waiting;
   bool get isMock => _isMock;
@@ -87,10 +102,7 @@ class CallController extends ChangeNotifier {
   CallDraft snapshot() => CallDraft(
     sessionId: sessionId,
     startedAt: _startedAt,
-    messages: [
-      for (final m in _messages)
-        if (!identical(m, _streaming)) m,
-    ],
+    messages: _conversation,
     diaryDate: _diaryDate == null ? null : diaryDate,
     theme: _theme,
     appendConfirmedOn: _appendConfirmedOn,
@@ -114,17 +126,24 @@ class CallController extends ChangeNotifier {
     final text = raw.trim();
     if (text.isEmpty || _waiting) return false;
 
+    final first = !_messages.any((m) => m.role == ChatRole.user);
     final mine = ChatMessage(ChatRole.user, text);
     _messages.add(mine);
+    // 새 대화의 첫 메시지에만, 요청과 함께 바로 안내를 띄운다.
+    if (first) {
+      _notice = const ChatMessage(ChatRole.assistant, wakeNotice);
+      _messages.add(_notice!);
+    }
     _waiting = true;
     _error = null;
     notifyListeners();
 
     try {
+      final conversation = _conversation;
       final reply = await _ai.sendMessage(
         sessionId,
-        messages,
-        memories: recall?.call(messages) ?? const [],
+        conversation,
+        memories: recall?.call(conversation) ?? const [],
         today: diaryDate,
         onPartial: _showPartial,
       );
@@ -140,6 +159,11 @@ class CallController extends ChangeNotifier {
       _messages.removeWhere((m) => identical(m, _streaming));
       _streaming = null;
       _messages.remove(mine);
+      // 첫 메시지를 보내지 못했으면 안내도 거둔다. 다시 보낼 때 한 번 더 보인다.
+      if (first) {
+        _messages.removeWhere((m) => identical(m, _notice));
+        _notice = null;
+      }
       _error = e.message;
       _waiting = false;
       notifyListeners();

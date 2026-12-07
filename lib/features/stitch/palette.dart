@@ -1,5 +1,7 @@
 import 'dart:ui';
 
+import 'package:flutter/painting.dart' show HSLColor;
+
 /// 바랜 그림책의 파스텔. 모든 그림이 같은 실만 써서 한 권처럼 보인다.
 abstract final class Wool {
   static const sky = [
@@ -142,4 +144,60 @@ abstract final class Wool {
   static const skin = Color(0xFFE9BC9D);
 
   static const flowers = [rose, blush, berry, white, cornflower, lilac, peach];
+}
+
+/// 고른 색 조합으로 그림 전체를 다시 물들인다(2026-12-07 사용자 요청).
+///
+/// 실 색 하나하나를 색 조합에서 가장 가까운 색으로 바꾸되, 원래의 밝기를 반쯤 남겨
+/// 하늘·땅·그림자처럼 밝고 어두운 결은 그대로 보이게 한다. [keep] 의 색(피부·눈·머리처럼
+/// 다른 색을 쓸 수밖에 없는 것, 사용자가 직접 말한 색)과 그 밝고 어두운 변형은 바꾸지 않는다.
+Color Function(Color) paletteTone(List<Color> palette, List<Color> keep) {
+  final swatches = [for (final c in palette) HSLColor.fromColor(c)];
+  final cache = <int, Color>{};
+
+  bool kept(Color c) {
+    for (final base in keep) {
+      for (final end in const [Color(0xFF2A1B16), Color(0xFFFFFBF2)]) {
+        if (_nearSegment(c, base, end)) return true;
+      }
+    }
+    return false;
+  }
+
+  return (Color c) => cache.putIfAbsent(c.toARGB32(), () {
+    if (kept(c)) return c;
+    final hsl = HSLColor.fromColor(c);
+    final grey = hsl.saturation < 0.12;
+    HSLColor? best;
+    var bestScore = double.infinity;
+    for (final s in swatches) {
+      final light = (hsl.lightness - s.lightness).abs();
+      var hue = (hsl.hue - s.hue).abs();
+      if (hue > 180) hue = 360 - hue;
+      // 무채색 실은 밝기만 보고, 색 있는 실은 색상과 밝기를 함께 본다.
+      final score = grey || s.saturation < 0.12
+          ? light * 1.6 + (grey ? 0 : 0.35)
+          : hue / 180 + light;
+      if (score < bestScore) {
+        bestScore = score;
+        best = s;
+      }
+    }
+    final s = best!;
+    final lightness = (s.lightness * 0.5 + hsl.lightness * 0.5).clamp(0.0, 1.0);
+    return s.withLightness(lightness).toColor().withValues(alpha: c.a);
+  });
+}
+
+/// [c] 가 [base] 에서 [end] 쪽으로 섞은 색(darken·lighten 결과) 가까이에 있는지.
+bool _nearSegment(Color c, Color base, Color end) {
+  final bx = base.r, by = base.g, bz = base.b;
+  final dx = end.r - bx, dy = end.g - by, dz = end.b - bz;
+  final len = dx * dx + dy * dy + dz * dz;
+  var t = len == 0
+      ? 0.0
+      : ((c.r - bx) * dx + (c.g - by) * dy + (c.b - bz) * dz) / len;
+  t = t.clamp(0.0, 0.75);
+  final ex = bx + dx * t - c.r, ey = by + dy * t - c.g, ez = bz + dz * t - c.b;
+  return ex * ex + ey * ey + ez * ez < 0.0004;
 }

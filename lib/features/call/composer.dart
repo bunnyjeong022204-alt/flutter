@@ -98,7 +98,7 @@ class Composer extends StatelessWidget {
           Transform.rotate(
             angle: -0.0035,
             child: Container(
-              // 마이크 · 입력창 · 풍선이 한 줄 가운데에 놓이고 양 끝 여백이 같다.
+              // 마이크 · 입력창 · 전송 단추가 한 줄 가운데에 놓이고 양 끝 여백이 같다.
               padding: const EdgeInsets.all(6),
               decoration: NCTextures.paper(
                 color: NCColors.cream,

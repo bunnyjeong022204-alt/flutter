@@ -102,6 +102,8 @@ abstract final class DecorCatalog {
           ),
         ),
         'value': CommonSchemas.dynamicStringList,
+        // '기본' 단추로 되돌릴 값. 없으면 아무것도 고르지 않은 상태다.
+        'defaultValue': Schema.list(items: Schema.string()),
         'multiple': Schema.boolean(),
         'optional': Schema.boolean(),
       },
@@ -114,6 +116,18 @@ abstract final class DecorCatalog {
       final write = props.writable('value');
       final label = props.string('label') ?? '';
       final hint = props.string('hint');
+      final defaults = props.list('defaultValue').whereType<String>().toList();
+      final isDefault =
+          selected.length == defaults.length &&
+          selected.toSet().containsAll(defaults);
+      void reset() {
+        try {
+          write?.set(defaults);
+        } on A2uiDataError {
+          // 쓸 수 없는 곳에 묶였으면 그대로 둔다.
+        }
+      }
+
       void toggle(String value) {
         final on = selected.contains(value);
         final List<String> next;
@@ -138,6 +152,7 @@ abstract final class DecorCatalog {
       return _Field(
         label: label,
         hint: hint,
+        onReset: write == null || isDefault ? null : reset,
         child: Wrap(
           spacing: 6,
           runSpacing: 6,
@@ -182,6 +197,8 @@ abstract final class DecorCatalog {
         'placeholder': CommonSchemas.dynamicString,
         'value': CommonSchemas.dynamicString,
         'maxLength': Schema.integer(),
+        // '기본' 단추로 되돌릴 글. 없으면 빈칸이다.
+        'defaultValue': Schema.string(),
         // 맨 위에 눈에 띄게 둘 칸이면 true.
         'emphasis': Schema.boolean(),
       },
@@ -191,6 +208,14 @@ abstract final class DecorCatalog {
       label: props.string('label') ?? '',
       hint: props.string('hint'),
       emphasis: props.boolean('emphasis') ?? false,
+      onReset:
+          props.writable('value') == null ||
+              (props.string('value') ?? '') ==
+                  (props.string('defaultValue') ?? '')
+          ? null
+          : () => props
+                .writable('value')!
+                .set(props.string('defaultValue') ?? ''),
       child: _BoundTextField(
         value: props.string('value') ?? '',
         placeholder: props.string('placeholder'),
@@ -337,11 +362,17 @@ class _Field extends StatelessWidget {
     required this.label,
     this.hint,
     this.emphasis = false,
+    this.onReset,
     required this.child,
   });
 
+  static const resetLabel = '기본';
+
   final String label;
   final String? hint;
+
+  /// 이 칸을 기본값으로 되돌린다. 이미 기본값이면 null 이라 '기본' 단추가 흐리게 보인다.
+  final VoidCallback? onReset;
 
   /// 강조하는 칸은 테두리 있는 바탕 위에 조금 큰 제목으로 놓는다.
   final bool emphasis;
@@ -354,12 +385,39 @@ class _Field extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (label.isNotEmpty)
-          Text(
-            label,
-            style: (emphasis ? NCBookText.title : NCBookText.body).copyWith(
-              fontWeight: FontWeight.w700,
-              color: emphasis ? NCColors.cherryBurgundy : null,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: (emphasis ? NCBookText.title : NCBookText.body)
+                      .copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: emphasis ? NCColors.cherryBurgundy : null,
+                      ),
+                ),
+              ),
+              // 이 칸만 기본값으로 되돌린다(2026-12-07 사용자 요청).
+              Semantics(
+                button: true,
+                label: '$label $resetLabel값으로 되돌리기',
+                excludeSemantics: true,
+                child: TextButton.icon(
+                  key: ValueKey('reset-$label'),
+                  onPressed: onReset,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    visualDensity: VisualDensity.compact,
+                    foregroundColor: NCColors.cherryBurgundy,
+                    textStyle: DefaultTextStyle.of(context).style
+                        .copyWith(fontSize: 13),
+                  ),
+                  icon: const Icon(Icons.restart_alt_rounded, size: 16),
+                  label: const Text(resetLabel),
+                ),
+              ),
+            ],
           ),
         if (hint != null) Text(hint!, style: NCBookText.small),
         const SizedBox(height: 6),
