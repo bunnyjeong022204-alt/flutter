@@ -82,9 +82,10 @@ enum ChatSky {
 }
 
 /// 언덕 위에 서서 이야기를 듣는 캐릭터. 기본은 사용자가 준 그림, 나머지는 털실로 그린다.
+/// 털실 사람은 메인 캐릭터에서 뺐다(2026-12-07 사용자 요청). 예전에 고른 'person' 은
+/// 기본(책 든 소녀)으로 읽는다. 그림 속 털실 사람은 그대로다.
 enum Companion {
   girl('girl', '책 든 소녀'),
-  person('person', '털실 사람'),
   rabbit('rabbit', '털실 토끼'),
   cat('cat', '털실 고양이');
 
@@ -95,4 +96,28 @@ enum Companion {
 
   static Companion fromKey(Object? key) =>
       values.firstWhere((v) => v.key == key, orElse: () => girl);
+}
+
+/// 설정에서 사진을 올려 바꿀 수 있는 자리(2026-12-07 사용자 요청). 올린 사진은 이 브라우저의
+/// IndexedDB 에만 저장하고 밖으로 보내지 않는다. 사진을 빼면 고른 기본 모양으로 돌아간다.
+enum LookSlot {
+  sky('sky', '대화창 배경', 1600),
+  companion('companion', '메인 캐릭터', 1000),
+  cover('cover', '다이어리 커버', 1200);
+
+  const LookSlot(this.key, this.label, this.maxSide);
+
+  /// 브라우저 저장소의 이름.
+  final String key;
+  final String label;
+
+  /// 올릴 때 긴 변을 이 픽셀 안으로 줄인다.
+  final int maxSide;
+
+  static LookSlot? fromKey(Object? key) {
+    for (final slot in values) {
+      if (slot.key == key) return slot;
+    }
+    return null;
+  }
 }

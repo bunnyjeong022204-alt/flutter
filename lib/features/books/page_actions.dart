@@ -60,7 +60,7 @@ Future<void> setPageStyle(
   if (!saved && context.mounted) showNotice(context, '화풍을 저장하지 못했어요.');
 }
 
-/// 사용자가 고른 때에만 그림을 새로 만든다. 꾸미기 패널에서 조건을 고르고 미리 본 뒤,
+/// 사용자가 고른 때에만 그림을 새로 만든다. 대화창의 그림 테마와 같은 칸에서 조건을 고르고 미리 본 뒤,
 /// 적용했을 때만 저장한다. 취소하거나 실패하면 지금 그림이 그대로 남는다.
 Future<void> redrawRecord(
   BuildContext context, {
@@ -100,7 +100,15 @@ Future<void> redrawRecord(
     ),
   );
   if (context.mounted) {
-    showNotice(context, saved ? redrawnNotice : '그림을 저장하지 못했어요.');
+    final unmet = picked.scene.unmet;
+    showNotice(
+      context,
+      !saved
+          ? '그림을 저장하지 못했어요.'
+          : unmet.isEmpty
+          ? redrawnNotice
+          : '$redrawnNotice ${wishUnmetText(unmet)}',
+    );
   }
 }
 

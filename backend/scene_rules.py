@@ -20,7 +20,7 @@ PLACE_WORDS = [
     ("cafe", re.compile(r"카페|커피숍")),
     ("restaurant", re.compile(r"식당|음식점|레스토랑|밥집|맛집")),
     ("sea", re.compile(r"바다|해변|해수욕")),
-    ("school", re.compile(r"학교|교실")),
+    ("school", re.compile(r"학교|교실|강의실")),
     ("office", re.compile(r"회사|사무실")),
     ("park", re.compile(r"공원|정원")),
     ("room", re.compile(r"침대|내 방|방에서|집에서")),

@@ -12,6 +12,9 @@ const defaultTitle = '오늘의 이야기';
 const appendSeparator = '\n\n';
 
 /// 'yyyy-mm-dd'. 한 날짜에 한 페이지를 둔다.
+/// 자유 요청 가운데 그리지 못한 것의 안내 한 줄. 오늘의 페이지와 다시 만들기 미리보기에 쓴다.
+String wishUnmetText(List<String> unmet) => '자유 요청 안내: ${unmet.join(' · ')}';
+
 String dateKey(DateTime at) {
   String two(int n) => n.toString().padLeft(2, '0');
   return '${at.year}-${two(at.month)}-${two(at.day)}';
@@ -30,6 +33,12 @@ class SceneSpec {
     this.dreamy = false,
     this.tint,
     this.pose = 'stand',
+    this.hair,
+    this.hairLength,
+    this.outfit,
+    this.genders = const [],
+    this.held = const [],
+    this.unmet = const [],
   });
 
   factory SceneSpec.fromJson(Map<String, dynamic> json) => SceneSpec(
@@ -43,6 +52,17 @@ class SceneSpec {
     dreamy: json['dreamy'] == true,
     tint: json['tint'] is int ? json['tint'] as int : null,
     pose: poses.contains(json['pose']) ? json['pose'] as String : 'stand',
+    hair: json['hair'] is String ? json['hair'] as String : null,
+    hairLength: const ['long', 'short'].contains(json['hairLength'])
+        ? json['hairLength'] as String
+        : null,
+    outfit: json['outfit'] is String ? json['outfit'] as String : null,
+    genders: [
+      for (final g in (json['genders'] as List?) ?? const [])
+        if (g == 'm' || g == 'f') g as String,
+    ],
+    held: ((json['held'] as List?) ?? const []).whereType<String>().toList(),
+    unmet: ((json['unmet'] as List?) ?? const []).whereType<String>().toList(),
   );
 
   /// 인물의 표정. 사용자가 말한 감정이나 보이는 상황(잠든·춤추는)에 맞춘다. 없으면 calm.
@@ -56,7 +76,7 @@ class SceneSpec {
   ];
 
   /// 주인공의 자세. 서 있기·앉기·누워 있기·춤추기.
-  static const poses = ['stand', 'sit', 'lie', 'dance'];
+  static const poses = ['stand', 'sit', 'squat', 'lie', 'dance'];
 
   final String description;
   final String background;
@@ -74,6 +94,25 @@ class SceneSpec {
   /// 주인공의 자세([poses]).
   final String pose;
 
+  /// 자유 요청에서 읽은 인물 조건(2026-12-07 사용자 요청). 없으면 한국인 느낌의 기본 머리색·옷이다.
+  /// 색 이름은 backend/wish_rules.py 의 COLORS 와 같다.
+  final String? hair;
+
+  /// 'long' 또는 'short'. 없으면 성별이나 기본값을 따른다.
+  final String? hairLength;
+
+  /// 옷 색 이름. 모든 인물에게 입힌다.
+  final String? outfit;
+
+  /// 인물마다의 성별('m'·'f'). 앞에서부터 차례로 쓴다.
+  final List<String> genders;
+
+  /// 자유 요청에서 손에 들어 달라고 한 물건(도안 이름). 이것부터 손에 든다.
+  final List<String> held;
+
+  /// 자유 요청 가운데 그리지 못한 것의 안내. 오늘의 페이지에 보여 준다.
+  final List<String> unmet;
+
   SceneSpec copyWith({String? weather, int? tint}) => SceneSpec(
     description: description,
     background: background,
@@ -83,6 +122,12 @@ class SceneSpec {
     dreamy: dreamy,
     tint: tint ?? this.tint,
     pose: pose,
+    hair: hair,
+    hairLength: hairLength,
+    outfit: outfit,
+    genders: genders,
+    held: held,
+    unmet: unmet,
   );
 
   Map<String, dynamic> toJson() => {
@@ -94,6 +139,12 @@ class SceneSpec {
     'dreamy': dreamy,
     'tint': ?tint,
     if (pose != 'stand') 'pose': pose,
+    'hair': ?hair,
+    'hairLength': ?hairLength,
+    'outfit': ?outfit,
+    if (genders.isNotEmpty) 'genders': genders,
+    if (held.isNotEmpty) 'held': held,
+    if (unmet.isNotEmpty) 'unmet': unmet,
   };
 }
 

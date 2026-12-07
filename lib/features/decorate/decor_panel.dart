@@ -12,8 +12,6 @@ abstract final class DecorPanel {
   static const photoHint =
       '사진의 색감과 밝기를 새 그림에 입혀요. 사진은 이 기기 안에서만 읽고 서버로 보내지 않아요.';
   static const drawLabel = '이대로 그리기';
-  static const lookHint =
-      '고르지 않으면 실제로 있을 법한 일상 장면으로 그려요. 몽환적은 색과 연출만 바뀌고 장소·사람·사건은 그대로예요.';
   static const applyLabel = '새 그림 적용';
   static const cancelLabel = '취소';
 
@@ -22,6 +20,14 @@ abstract final class DecorPanel {
   static const themeTitle = '그림 테마';
   static const themeHint = '고른 테마는 페이지를 만들 때 그림에 입혀져요. 오늘의 페이지에서 다시 바꿀 수 있어요.';
   static const themeSaveLabel = '테마 적용';
+  static const themeWishHint =
+      '적은 조건이 먼저 그려져요. 예: 검은 머리 여자 둘, 손에 떡볶이와 텀블러, 벽에 시계, 의자에 앉아 있다. '
+      '그릴 수 없는 것은 오늘의 페이지에 따로 알려 드려요.';
+
+  /// 다시 만들기에서는 미리보기 아래에 바로 알린다.
+  static const redrawWishHint =
+      '적은 조건이 먼저 그려져요. 예: 검은 머리 여자 둘, 손에 떡볶이와 텀블러, 벽에 시계, 침대에 누워 있다. '
+      '그릴 수 없는 것은 미리보기 아래에 알려 드려요.';
 
   static const _version = 'v0.9';
 
@@ -44,7 +50,8 @@ abstract final class DecorPanel {
       key: {'path': '/$key'},
   };
 
-  /// [theme] 이면 대화창의 그림 테마 패널이다. 같은 고르기 칸을 쓰고,
+  /// [theme] 이면 대화창의 그림 테마 패널이다. 다시 만들기 패널도 그림 테마와 같은 칸
+  /// (자유 요청·배경·분위기·색감)을 쓴다(2026-12-07 사용자 요청). 테마 패널은
   /// 사진·미리보기 없이 [initial] 에서 시작해 고른 값을 '테마 적용'으로 돌려준다.
   static List<Map<String, Object?>> messages({
     bool theme = false,
@@ -61,105 +68,89 @@ abstract final class DecorPanel {
         'updateDataModel': {
           'surfaceId': id,
           'path': '/',
-          'value': initial?.toData() ?? DecorChoices.initialData(),
+          'value': (initial ?? const DecorChoices()).forTheme().toData(),
         },
       },
       {
         'version': _version,
         'updateComponents': {
           'surfaceId': id,
-          'components': theme ? _themeComponents() : _components(),
+          'components': _components(theme: theme),
         },
       },
     ];
   }
 
-  static List<Map<String, Object?>> _themeComponents() => [
-    {
-      'id': 'root',
-      'component': 'DecorPanel',
-      'title': themeTitle,
-      'children': [
-        'event',
-        'place',
-        'mood',
-        'palette',
-        'extras',
-        'wish',
-        'look',
-        'actions',
+  /// 자유 요청을 맨 위에 강조하고 배경·분위기·색감만 고른다(2026-12-07 사용자 요청).
+  /// 그릴 순간·곁들일 요소·표현 칸은 없다. 다시 만들기 패널은 여기에 참고 사진과 미리보기를 더한다.
+  static List<Map<String, Object?>> _components({required bool theme}) {
+    final fields = {for (final f in _fields()) f['id']: f};
+    return [
+      {
+        'id': 'root',
+        'component': 'DecorPanel',
+        'title': theme ? themeTitle : title,
+        'children': [
+          'wish',
+          'place',
+          'mood',
+          'palette',
+          if (!theme) ...['photo', 'preview'],
+          'actions',
+        ],
+      },
+      {
+        ...fields['wish']!,
+        'emphasis': true,
+        'hint': theme ? themeWishHint : redrawWishHint,
+      },
+      fields['place']!,
+      fields['mood']!,
+      fields['palette']!,
+      if (!theme) ...[
+        {
+          'id': 'photo',
+          'component': 'DecorPhoto',
+          'label': photoLabel,
+          'hint': photoHint,
+        },
+        {'id': 'preview', 'component': 'DecorPreview', 'label': '미리보기'},
       ],
-    },
-    ..._fields(),
-    {
-      'id': 'actions',
-      'component': 'DecorRow',
-      'children': ['cancel', 'save'],
-    },
-    _button('cancel', cancelLabel),
-    _button('save', themeSaveLabel, primary: true, context: _choiceContext()),
-  ];
-
-  static List<Map<String, Object?>> _components() => [
-    {
-      'id': 'root',
-      'component': 'DecorPanel',
-      'title': title,
-      'children': [
-        'event',
-        'place',
-        'mood',
-        'palette',
-        'extras',
-        'wish',
-        'look',
-        'photo',
-        'preview',
-        'actions',
+      {
+        'id': 'actions',
+        'component': 'DecorRow',
+        'children': theme ? ['cancel', 'save'] : ['cancel', 'draw', 'apply'],
+      },
+      _button('cancel', cancelLabel),
+      if (theme)
+        _button(
+          'save',
+          themeSaveLabel,
+          primary: true,
+          context: _choiceContext(),
+        )
+      else ...[
+        _button('draw', drawLabel, context: _choiceContext()),
+        _button('apply', applyLabel, primary: true),
       ],
-    },
-    ..._fields(),
-    {
-      'id': 'photo',
-      'component': 'DecorPhoto',
-      'label': photoLabel,
-      'hint': photoHint,
-    },
-    {'id': 'preview', 'component': 'DecorPreview', 'label': '미리보기'},
-    {
-      'id': 'actions',
-      'component': 'DecorRow',
-      'children': ['cancel', 'draw', 'apply'],
-    },
-    _button('cancel', cancelLabel),
-    _button('draw', drawLabel, context: _choiceContext()),
-    _button('apply', applyLabel, primary: true),
-  ];
+    ];
+  }
 
   /// 두 패널이 함께 쓰는 고르기 칸.
   static List<Map<String, Object?>> _fields() => [
-    {
-      'id': 'event',
-      'component': 'DecorText',
-      'label': '그릴 순간',
-      'hint': '비워 두면 일기에서 가장 중요한 순간을 그려요.',
-      'placeholder': '예: 친구와 우산을 같이 쓴 순간',
-      'value': {'path': '/event'},
-      'maxLength': DecorChoices.maxText,
-    },
     {
       'id': 'place',
       'component': 'DecorChoice',
       'label': '배경',
       'hint': '기본은 일기 속 장소, 없으면 도시의 일상 공간이에요.',
-      'options': options(DecorChoices.places),
+      'options': options(DecorChoices.themePlaces),
       'value': {'path': '/place'},
     },
     {
       'id': 'mood',
       'component': 'DecorChoice',
       'label': '분위기',
-      'options': options(DecorChoices.moods),
+      'options': options(DecorChoices.themeMoods),
       'value': {'path': '/mood'},
       'optional': true,
     },
@@ -172,30 +163,12 @@ abstract final class DecorPanel {
       'optional': true,
     },
     {
-      'id': 'extras',
-      'component': 'DecorChoice',
-      'label': '곁들일 요소',
-      'hint': '사건을 가리지 않게 남는 자리에만 놓여요. 나비는 작은 새로, 별은 밤하늘로 수놓아요.',
-      'options': options(DecorChoices.extraOptions),
-      'value': {'path': '/extras'},
-      'multiple': true,
-    },
-    {
       'id': 'wish',
       'component': 'DecorText',
       'label': '자유 요청',
       'placeholder': '예: 조금 더 따뜻한 느낌으로',
       'value': {'path': '/wish'},
       'maxLength': DecorChoices.maxText,
-    },
-    {
-      'id': 'look',
-      'component': 'DecorChoice',
-      'label': '표현',
-      'hint': lookHint,
-      'options': options(DecorChoices.looks),
-      'value': {'path': '/look'},
-      'optional': true,
     },
   ];
 

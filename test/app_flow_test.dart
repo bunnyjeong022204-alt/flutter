@@ -321,7 +321,7 @@ void main() {
     ai.page();
     await settle(tester);
     await download();
-    expect(names, ['일필로_그림_${dateKey(DateTime.now())}.png']);
+    expect(names, ['일필로_페이지_${dateKey(DateTime.now())}.png']);
     expect(find.text(PictureDownloadButton.startedNotice), findsOneWidget);
     // 내려받기는 저장이 아니다.
     expect(library.records, isEmpty);

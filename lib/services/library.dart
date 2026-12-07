@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -6,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/look.dart';
 import '../models/story.dart';
 import '../models/volume.dart';
+import 'look_images.dart';
 
 /// 기기에 글자를 저장하는 최소한의 기능. 테스트와 저장할 수 없는 환경에서는 메모리를 쓴다.
 abstract interface class KeyValueStore {
@@ -56,13 +58,19 @@ class MemoryStore implements KeyValueStore {
 
 /// 저장한 페이지, 만들다 만 통화, 보기 설정. 두 책은 여기의 같은 기록을 본다.
 class Library extends ChangeNotifier {
-  Library(this._store, {this.persistent = true, DateTime Function()? clock})
-    : now = clock ?? DateTime.now {
+  Library(
+    this._store, {
+    this.persistent = true,
+    DateTime Function()? clock,
+    LookImageStore? lookImages,
+  }) : now = clock ?? DateTime.now,
+       _lookImages = lookImages ?? MemoryLookImages() {
     _records = _load(_recordsKey, DailyRecord.fromJson);
     _drafts = _load(_draftsKey, CallDraft.fromJson);
     _textHidden = _readHidden();
     _settings = _readSettings();
     _garden = _readGarden();
+    lookImagesReady = _loadLookImages();
   }
 
   static const _recordsKey = 'records.v1';
@@ -133,6 +141,55 @@ class Library extends ChangeNotifier {
     final ok = await _store.write(_lookKey, jsonEncode(next));
     if (ok) notifyListeners();
     return ok;
+  }
+
+  // ── 설정에서 올린 겉모습 사진 ──
+
+  /// 올린 사진 한 장이 이 크기를 넘으면 받지 않는다.
+  static const maxLookImageBytes = 8 * 1024 * 1024;
+
+  final LookImageStore _lookImages;
+  final _lookImageCache = <LookSlot, LookImage>{};
+
+  /// 저장된 겉모습 사진을 다 읽었을 때 끝난다.
+  late final Future<void> lookImagesReady;
+
+  /// 이 자리에 올린 사진. 없으면 null 이고 고른 기본 모양을 쓴다.
+  LookImage? lookImage(LookSlot slot) => _lookImageCache[slot];
+
+  Future<void> _loadLookImages() async {
+    final saved = await _lookImages.readAll();
+    var changed = false;
+    for (final MapEntry(:key, :value) in saved.entries) {
+      final slot = LookSlot.fromKey(key);
+      if (slot == null) continue;
+      final image = await LookImage.decode(value);
+      if (image == null) continue;
+      _lookImageCache[slot] = image;
+      changed = true;
+    }
+    if (changed) notifyListeners();
+  }
+
+  /// 사진을 이 자리에 둔다. 읽을 수 없거나 너무 큰 사진, 저장하지 못한 경우 false.
+  /// 사진은 이 브라우저(IndexedDB)에만 저장하고 밖으로 보내지 않는다.
+  Future<bool> setLookImage(LookSlot slot, Uint8List bytes) async {
+    if (bytes.isEmpty || bytes.length > maxLookImageBytes) return false;
+    final image = await LookImage.decode(bytes);
+    if (image == null) return false;
+    if (!await _lookImages.write(slot.key, bytes)) return false;
+    _lookImageCache[slot] = image;
+    notifyListeners();
+    return true;
+  }
+
+  /// 올린 사진을 지우고 기본 모양으로 돌아간다.
+  Future<bool> clearLookImage(LookSlot slot) async {
+    if (!_lookImageCache.containsKey(slot)) return true;
+    if (!await _lookImages.write(slot.key, null)) return false;
+    _lookImageCache.remove(slot);
+    notifyListeners();
+    return true;
   }
 
   /// 효과음을 켜 두었는지. 고른 적이 없으면 켜져 있다(사용자 결정, 2026-12-03).
@@ -480,5 +537,35 @@ class Library extends ChangeNotifier {
     }
     if (damaged) _store.write('$key.unreadable', raw);
     return items;
+  }
+}
+
+/// 설정에서 올린 겉모습 사진 한 장과 그 가로세로 비율.
+class LookImage {
+  const LookImage(this.bytes, this.aspect);
+
+  final Uint8List bytes;
+
+  /// 가로 / 세로.
+  final double aspect;
+
+  /// 사진으로 읽을 수 있으면 비율과 함께 돌려준다.
+  static Future<LookImage?> decode(Uint8List bytes) async {
+    try {
+      final codec = await ui
+          .instantiateImageCodec(bytes)
+          .timeout(const Duration(seconds: 10));
+      final frame = await codec.getNextFrame().timeout(
+        const Duration(seconds: 10),
+      );
+      final image = frame.image;
+      final aspect = image.width / image.height;
+      image.dispose();
+      codec.dispose();
+      if (!aspect.isFinite || aspect <= 0) return null;
+      return LookImage(bytes, aspect);
+    } catch (_) {
+      return null;
+    }
   }
 }

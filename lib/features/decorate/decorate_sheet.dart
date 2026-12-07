@@ -50,11 +50,13 @@ Future<DecorPhoto?> pickGalleryPhoto() async {
 }
 
 /// 다시 그리기 꾸미기 패널을 연다. 적용하면 새 그림을, 취소하거나 닫으면 null을 돌려준다.
+/// 대화창의 그림 테마와 같은 칸을 쓰고, [initial] (대화 중에 고른 테마)에서 시작한다.
 Future<DecorResult?> showDecorateSheet(
   BuildContext context, {
   required PictureStyle style,
   required int seed,
   required SceneDrawer draw,
+  DecorChoices? initial,
   PhotoPicker? pickPhoto,
 }) {
   return showModalBottomSheet<DecorResult>(
@@ -69,6 +71,7 @@ Future<DecorResult?> showDecorateSheet(
       style: style,
       seed: seed,
       draw: draw,
+      initial: initial,
       pickPhoto: pickPhoto ?? photoPicker,
     ),
   );
@@ -81,6 +84,7 @@ class DecorateSheet extends StatefulWidget {
     required this.seed,
     required this.draw,
     required this.pickPhoto,
+    this.initial,
   });
 
   static const onePhotoNotice = '사진은 하나만 첨부할 수 있어요.';
@@ -91,6 +95,9 @@ class DecorateSheet extends StatefulWidget {
   final int seed;
   final SceneDrawer draw;
   final PhotoPicker pickPhoto;
+
+  /// 처음 채워 둘 그림 테마. 없으면 기본값에서 시작한다.
+  final DecorChoices? initial;
 
   @override
   State<DecorateSheet> createState() => _DecorateSheetState();
@@ -121,7 +128,7 @@ class _DecorateSheetState extends State<DecorateSheet> {
         _subscriptions.add(surface.onAction.subscribe(_onAction));
       }),
     );
-    _processor.processMessages(DecorPanel.messages());
+    _processor.processMessages(DecorPanel.messages(initial: widget.initial));
   }
 
   @override
@@ -196,7 +203,9 @@ class _DecorateSheetState extends State<DecorateSheet> {
         }
       });
     } on Exception {
-      if (mounted) setState(() => _photoNotice = DecorateSheet.photoFailedNotice);
+      if (mounted) {
+        setState(() => _photoNotice = DecorateSheet.photoFailedNotice);
+      }
     } finally {
       _picking = false;
     }

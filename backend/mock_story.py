@@ -10,20 +10,22 @@ BACKGROUND_WORDS = [
     ("restaurant", r"식당|음식점|레스토랑|밥집|맛집|외식"),
     ("sea", r"바다|해변|해수욕"),
     ("park", r"공원|산책"),
-    ("school", r"학교|교실|수업|학원"),
+    ("school", r"학교|교실|강의실|수업|학원"),
     ("office", r"회사|사무실|출근|회의|발표"),
     ("street", r"길에|가는 길|퇴근|걸었|걸어"),
     ("room", r"집에서|집에 |방에|방에서|침대|누워|누웠|낮잠"),
 ]
 # 인물의 자세. 사용자가 말한 상황에서만 고른다. 없으면 서 있다.
+# 쪼그려 앉기는 '앉'보다 먼저 찾는다. 누운 모습은 침대(밖이면 돗자리)에 엎드린 모습이다.
 POSE_WORDS = [
-    ("lie", r"누워|누웠|눕|침대에|침대 위|낮잠|잠들|뒹굴"),
+    ("lie", r"누워|누웠|눕|엎드려|엎드렸|엎드린|침대에|침대 위|낮잠|잠들|뒹굴"),
     ("dance", r"춤|댄스|안무|발레"),
-    ("sit", r"앉아|앉았|앉고|앉은"),
+    ("squat", r"쪼그려|쪼그리|쪼그린|쭈그려|쭈그리|쭈그린|웅크"),
+    ("sit", r"앉아|앉았|앉고|앉은|의자에"),
 ]
 # 그림에 세는 동물. 같은 이름이 여러 번이면 여러 마리를 그린다.
 ANIMAL_WORDS = [
-    ("dog", r"강아지|반려견|멍멍이|개(?=[가는를와랑도]|\s|$)"),
+    ("dog", r"강아지|반려견|멍멍이|(?<![가-힣])개(?=[가는를와랑도]|\s|$)"),
     ("cat", r"고양이|냥이"),
     ("rabbit", r"토끼"),
     ("deer", r"사슴|고라니"),
@@ -46,6 +48,22 @@ EXPRESSION_WORDS = [
     ("sad", r"슬펐|슬프|속상|울었|우울|서운"),
     ("smile", r"웃었|웃으|웃겨|웃음|즐거|재밌|재미있|신났|신나|행복|기뻤|좋았|설렜|맛있"),
 ]
+# 구체적인 음식. 일기나 자유 요청에 나오면 그 음식 모양으로 그린다(2026-12-07 사용자 요청).
+# 이름은 앱의 도안 이름(lib/features/stitch/objects.dart)과 같다. 앞에 있을수록 먼저 고른다.
+FOOD_WORDS = [
+    ("tteokbokki", r"떡볶이|떡꼬치"),
+    ("gimbap", r"김밥"),
+    ("noodles", r"라면|국수|우동|짜장면|짬뽕|냉면|파스타|스파게티|쌀국수"),
+    ("pizza", r"피자"),
+    ("burger", r"햄버거|버거"),
+    ("chicken", r"치킨|통닭|닭다리"),
+    ("sushi", r"초밥|스시"),
+    ("stew", r"찌개|국밥|전골|감자탕|삼계탕|곰탕"),
+    ("bread", r"빵|크루아상|베이글|샌드위치|토스트"),
+    ("icecream", r"아이스크림|소프트콘|젤라또"),
+    ("donut", r"도넛|도너츠"),
+    ("fruit", r"과일|사과|딸기|귤|바나나|수박|복숭아"),
+]
 COMPANION = r"친구|엄마|아빠|할머니|할아버지|아저씨|아주머니|이모|삼촌|기사님|동생|언니|오빠|누나|선배|후배|동료|사람|연인|애인|가족|선생"
 OBJECT_WORDS = [
     ("umbrella", r"우산"),
@@ -56,8 +74,10 @@ OBJECT_WORDS = [
     ("bird", r"새를|새가|참새|비둘기|까치"),
     ("cake", r"케이크|생일"),
     ("gift", r"선물"),
+    ("tumbler", r"텀블러|보온병"),
     ("cup", r"커피|라떼|음료|카페|차를 마"),
-    ("food", r"밥|점심|저녁|아침|먹|맛있|라면"),
+    *FOOD_WORDS,
+    ("food", r"밥|점심|저녁|아침|먹|맛있"),
     ("laptop", r"노트북|컴퓨터|발표|회의|과제"),
     ("book", r"(?<!산)책|공부|시험|도서"),
     ("flower", r"꽃"),
@@ -221,6 +241,8 @@ def scene(text):
     animals = {name for name, _ in ANIMAL_WORDS}
     objects += [name for name, pattern in OBJECT_WORDS
                 if name not in animals and re.search(pattern, text)]
+    if any(name in objects for name, _ in FOOD_WORDS) and "food" in objects:
+        objects.remove("food")  # 무엇을 먹었는지 말했으면 그 음식만 그린다.
     if pose == "lie" and "bed" not in objects and re.search(r"침대", text):
         objects.append("bed")
     expression = _first(EXPRESSION_WORDS, text, None)

@@ -17,4 +17,8 @@ class LookScope extends InheritedNotifier<Library> {
 
   static Companion companionOf(BuildContext context) =>
       _of(context)?.companion ?? Companion.girl;
+
+  /// 설정에서 이 자리에 올린 사진. 없으면 고른 기본 모양을 쓴다.
+  static LookImage? imageOf(BuildContext context, LookSlot slot) =>
+      _of(context)?.lookImage(slot);
 }

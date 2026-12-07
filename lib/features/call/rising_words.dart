@@ -18,11 +18,26 @@ class FogBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 설정에서 올린 배경 사진이 있으면 하늘 대신 깔고, 안개·입자·가장자리 그늘은 그 위에 얹는다.
+    final photo = LookScope.imageOf(context, LookSlot.sky);
     return Stack(
       fit: StackFit.expand,
       children: [
+        if (photo != null)
+          Image.memory(
+            photo.bytes,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            filterQuality: FilterQuality.medium,
+            excludeFromSemantics: true,
+          ),
         RepaintBoundary(
-          child: CustomPaint(painter: _FogPainter(LookScope.skyOf(context))),
+          child: CustomPaint(
+            painter: _FogPainter(
+              LookScope.skyOf(context),
+              photo: photo != null,
+            ),
+          ),
         ),
         child,
       ],
@@ -31,24 +46,31 @@ class FogBackground extends StatelessWidget {
 }
 
 class _FogPainter extends CustomPainter {
-  const _FogPainter(this.sky);
+  const _FogPainter(this.sky, {this.photo = false});
 
   /// 설정에서 고른 하늘.
   final ChatSky sky;
 
+  /// 아래에 올린 사진이 깔려 있으면 하늘을 칠하지 않고, 글이 잘 보이게 살짝 어둡게만 한다.
+  final bool photo;
+
   @override
   void paint(Canvas canvas, Size size) {
     final area = Offset.zero & size;
-    canvas.drawRect(
-      area,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: sky.colors,
-          stops: const [0, 0.35, 0.72, 1],
-        ).createShader(area),
-    );
+    if (photo) {
+      canvas.drawRect(area, Paint()..color = const Color(0x40141019));
+    } else {
+      canvas.drawRect(
+        area,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: sky.colors,
+            stops: const [0, 0.35, 0.72, 1],
+          ).createShader(area),
+      );
+    }
     // 아래에서 피어오르는 옅은 안개
     canvas.drawRect(
       area,
@@ -106,7 +128,7 @@ class _FogPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _FogPainter oldDelegate) =>
-      oldDelegate.sky != sky;
+      oldDelegate.sky != sky || oldDelegate.photo != photo;
 }
 
 /// 언덕 위 바위 곁에 선 사람. 언덕과 바위는 털실로 그리고, 사람은 사용자가 준
@@ -177,11 +199,6 @@ class StandingFigure extends StatelessWidget {
         final y = Yarn(23);
         final feet = Offset(character.center.dx, character.bottom);
         switch (companion) {
-          case Companion.person:
-            // 사람 그림은 머리까지 약 205 높이다.
-            y.place(feet, character.height / 205, () {
-              figures.personFront(y, 3, expression: 'smile');
-            });
           case Companion.rabbit:
             y.place(feet, 0.78, () => figures.rabbit(y, 1));
           case Companion.cat:
@@ -201,6 +218,8 @@ class StandingFigure extends StatelessWidget {
   Widget build(BuildContext context) {
     // 설정에서 고른 캐릭터. 기본은 사용자가 준 책 든 소녀 그림이다.
     final companion = LookScope.companionOf(context);
+    // 설정에서 올린 캐릭터 사진이 있으면 그 사진을 같은 자리에 세운다.
+    final photo = LookScope.imageOf(context, LookSlot.companion);
     return ExcludeSemantics(
       child: AspectRatio(
         aspectRatio: design.aspectRatio,
@@ -212,7 +231,21 @@ class StandingFigure extends StatelessWidget {
                 Positioned.fill(
                   child: CustomPaint(painter: _FigurePainter(_picture)),
                 ),
-                if (companion == Companion.girl)
+                if (photo != null)
+                  Positioned(
+                    left: character.left * unit,
+                    top: character.top * unit,
+                    width: character.width * unit,
+                    height: character.height * unit,
+                    child: Image.memory(
+                      photo.bytes,
+                      fit: BoxFit.contain,
+                      alignment: Alignment.bottomCenter,
+                      gaplessPlayback: true,
+                      filterQuality: FilterQuality.medium,
+                    ),
+                  )
+                else if (companion == Companion.girl)
                   Positioned(
                     left: character.left * unit,
                     top: character.top * unit,

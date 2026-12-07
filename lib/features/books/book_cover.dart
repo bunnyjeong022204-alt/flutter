@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/look_scope.dart';
 import '../../models/look.dart';
 import '../../models/story.dart';
 
@@ -175,9 +176,12 @@ class _PhotoCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 설정에서 올린 커버 사진이 있으면 그 사진을 쓴다.
+    final custom = LookScope.imageOf(context, LookSlot.cover);
+    final aspect = custom?.aspect ?? kind.photoAspect;
     return LayoutBuilder(
       builder: (context, box) {
-        final width = math.min(box.maxWidth, height * kind.photoAspect);
+        final width = math.min(box.maxWidth, height * aspect);
         return SizedBox(
           width: box.maxWidth.isFinite ? box.maxWidth : width,
           height: height,
@@ -185,13 +189,24 @@ class _PhotoCover extends StatelessWidget {
             alignment: Alignment.bottomCenter,
             child: SizedBox(
               width: width,
-              height: width / kind.photoAspect,
-              child: Image.asset(
-                kind.photo,
-                fit: BoxFit.contain,
-                filterQuality: FilterQuality.medium,
-                excludeFromSemantics: true,
-              ),
+              height: width / aspect,
+              child: custom == null
+                  ? Image.asset(
+                      kind.photo,
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.medium,
+                      excludeFromSemantics: true,
+                    )
+                  : ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.memory(
+                        custom.bytes,
+                        fit: BoxFit.cover,
+                        gaplessPlayback: true,
+                        filterQuality: FilterQuality.medium,
+                        excludeFromSemantics: true,
+                      ),
+                    ),
             ),
           ),
         );
@@ -347,15 +362,25 @@ class _Riffle extends StatelessWidget {
                     right: Radius.circular(6),
                   ),
                   // 사진 가장자리의 투명한 여백이 보이지 않게 가운데를 조금 키운다.
-                  child: Transform.scale(
-                    scale: 1.35,
-                    child: Image.asset(
-                      kind.photo,
+                  // 설정에서 올린 커버 사진은 여백이 없으니 그대로 채운다.
+                  child: switch (LookScope.imageOf(context, LookSlot.cover)) {
+                    final custom? => Image.memory(
+                      custom.bytes,
                       fit: BoxFit.cover,
+                      gaplessPlayback: true,
                       filterQuality: FilterQuality.medium,
                       excludeFromSemantics: true,
                     ),
-                  ),
+                    null => Transform.scale(
+                      scale: 1.35,
+                      child: Image.asset(
+                        kind.photo,
+                        fit: BoxFit.cover,
+                        filterQuality: FilterQuality.medium,
+                        excludeFromSemantics: true,
+                      ),
+                    ),
+                  },
                 ),
               ),
               Center(

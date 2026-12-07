@@ -40,17 +40,31 @@ class _Scene {
   double? _orbX;
 
   static const _ground = 585.0;
-  static const _picnic = {
-    'cup',
-    'cake',
-    'food',
-    'gift',
-    'book',
-    'laptop',
-    'phone',
-    'ball',
-  };
   static const _animals = {'cat', 'dog', 'rabbit', 'deer'};
+
+  /// 자유 요청의 머리색·옷 색(2026-12-07). 없으면 null 이라 한국인 느낌의 기본값을 쓴다.
+  List<Color>? get _hairColors => namedColors(scene.hair);
+  List<Color>? get _outfit => namedColors(scene.outfit);
+
+  /// [i] 번째 사람의 머리 길이. 요청한 길이, 그다음 성별(여자는 긴 머리, 남자는 짧은 머리).
+  bool? _longHair(int i) => switch (scene.hairLength) {
+    'long' => true,
+    'short' => false,
+    _ => i < scene.genders.length ? scene.genders[i] == 'f' : null,
+  };
+
+  /// 손에 들 것. 자유 요청에서 들어 달라고 한 것이 먼저다.
+  List<String> _handItems(int max) {
+    final held = [
+      for (final h in scene.held)
+        if (handItems.contains(h) || h == 'flower') h,
+    ];
+    return [
+      ...held,
+      for (final o in objects)
+        if (handItems.contains(o) && !held.contains(o)) o,
+    ].take(max).toList();
+  }
 
   String get weather => scene.weather;
   bool get night => weather == 'night';
@@ -647,6 +661,9 @@ class _Scene {
           sitting: sitting,
           reach: !sitting,
           turn: turn,
+          coatColors: _outfit,
+          hairColors: _hairColors,
+          longHair: _longHair(i),
         ),
       );
     }
@@ -667,21 +684,14 @@ class _Scene {
       );
     }
     // 손에 든 물건은 무릎 위에
-    final items = [
-      for (final name in objects)
-        if (_picnic.contains(name)) name,
-    ].take(2).toList();
+    final items = _handItems(2);
     for (var i = 0; i < items.length; i++) {
-      y.place(lap + Offset(i * 46.0 - 20, 0), 0.8, switch (items[i]) {
-        'cup' => () => cup(y),
-        'cake' => () => cake(y),
-        'food' => () => food(y),
-        'gift' => () => gift(y),
-        'book' => () => book(y),
-        'laptop' => () => laptop(y),
-        'phone' => () => phone(y),
-        _ => () => ball(y),
-      });
+      final variant = y.random.nextInt(6);
+      y.place(
+        lap + Offset(i * 46.0 - 20, 0),
+        0.8,
+        () => handItem(y, items[i], variant),
+      );
     }
     // 동물은 발치에
     var spot = 0;
@@ -1115,6 +1125,7 @@ class _Scene {
     if (has('bed') && pose != 'lie') {
       y.place(const Offset(330, 700), 1.6, () => bed(y));
     }
+    _props();
     for (final (name, at) in [
       ('bus', const Offset(330, 720)),
       ('car', const Offset(340, 726)),
@@ -1127,6 +1138,41 @@ class _Scene {
           _ => () => bicycle(y),
         });
       }
+    }
+  }
+
+  /// 자유 요청의 배경 소품(2026-12-07): 시계·화분·액자·조명. 인물이 선 오른쪽을 비워 왼쪽에 둔다.
+  void _props() {
+    if (has('clock')) {
+      // 교실 벽에는 이미 시계가 있다.
+      if (interior && scene.background != 'school') {
+        y.place(const Offset(880, 196), 1.1, () => clock(y));
+      } else if (!interior) {
+        y.place(const Offset(480, 700), 1, () => clock(y, pole: true));
+      }
+    }
+    if (has('frame')) {
+      // 실내에서는 칠판·메뉴판·창문을 피해 가운데 벽에 건다.
+      y.place(
+        interior
+            ? Offset(
+                scene.background == 'school' ? 560 : 530,
+                scene.background == 'school' ? 520 : 390,
+              )
+            : const Offset(150, 760),
+        interior ? 1.0 : 1.1,
+        () => frame(y),
+      );
+    }
+    if (has('lamp')) {
+      y.place(
+        interior ? const Offset(80, 760) : const Offset(60, 740),
+        1,
+        () => lamp(y, street: !interior),
+      );
+    }
+    if (has('plant')) {
+      y.place(const Offset(560, 770), 1.1, () => plant(y));
     }
   }
 
@@ -1147,15 +1193,18 @@ class _Scene {
     final xs = [
       for (var i = 0; i < n; i++) center + (i - (n - 1) / 2) * spacing,
     ];
-    final coat = tint == null
-        ? null
-        : [tint!, darken(tint!, 0.14), lighten(tint!, 0.14)];
+    // 자유 요청의 옷 색이 참고 사진의 색보다 앞선다.
+    final coat =
+        _outfit ??
+        (tint == null
+            ? null
+            : [tint!, darken(tint!, 0.14), lighten(tint!, 0.14)]);
 
     if (lying && n > 0) {
-      _lyingInBed(scale, coat);
+      _lyingDown(coat);
     }
-    // 실내에서 앉은 사람은 의자에 앉힌다(의자를 먼저 그려 사람 뒤에 둔다).
-    if (pose == 'sit' && interior && !lying) {
+    // 앉은 사람은 의자에 앉힌다(의자를 먼저 그려 사람 뒤에 둔다). 밖에서도 의자에 앉는다.
+    if (pose == 'sit' && !lying) {
       for (final x in xs) {
         final s = scale;
         y.fill(
@@ -1198,9 +1247,12 @@ class _Scene {
           variant,
           expression: scene.expression,
           sitting: pose == 'sit',
+          squat: pose == 'squat',
           dance: dance,
           turn: turn,
-          coatColors: i == 0 ? coat : null,
+          coatColors: i == 0 || _outfit != null ? coat : null,
+          hairColors: _hairColors,
+          longHair: _longHair(i),
         ),
       );
     }
@@ -1240,10 +1292,7 @@ class _Scene {
     if (has('bird')) y.place(const Offset(690, 150), 1.3, () => bluebird(y, 1));
 
     // 소풍 담요 위의 물건들
-    final items = [
-      for (final name in objects)
-        if (_picnic.contains(name)) name,
-    ].take(4).toList();
+    final items = _handItems(4);
     if (items.isEmpty) return;
     // 몽환적이거나 공원이면 소풍 담요 위에, 아니면 사람들 손 높이에 든다.
     final picnic = (dreamy || green) && !lying;
@@ -1269,63 +1318,71 @@ class _Scene {
       for (var i = lying ? 1 : 0; i < xs.length; i++)
         lying ? 600 - i * spacing * 0.8 : xs[i],
     ];
+    // 앉거나 쪼그리면 몸이 내려온 만큼 손도 낮다.
+    final handUp = switch (pose) {
+      'sit' => 48.0,
+      'squat' => 20.0,
+      _ => 70.0,
+    };
     final hands = [
       for (final x in standing.isEmpty ? const [880.0] : standing) ...[
-        Offset(x - 41 * scale, _feet - 70 * scale),
-        Offset(x + 41 * scale, _feet - 70 * scale),
+        Offset(x - 41 * scale, _feet - handUp * scale),
+        Offset(x + 41 * scale, _feet - handUp * scale),
       ],
+    ];
+    // 오른손부터 한 사람씩 채우고, 그다음 왼손에 든다. 한 손에 두 개를 겹쳐 들지 않는다.
+    final order = [
+      for (var h = 1; h < hands.length; h += 2) hands[h],
+      for (var h = 0; h < hands.length; h += 2) hands[h],
     ];
     for (var i = 0; i < items.length; i++) {
       final at = picnic || dance
           ? Offset(880 + (i - (items.length - 1) / 2) * 96, 774)
-          : hands[(i * 2 + 1) % hands.length];
-      y.place(at, picnic || dance ? 1.0 : 0.62 * k, switch (items[i]) {
-        'cup' => () => cup(y),
-        'cake' => () => cake(y),
-        'food' => () => food(y),
-        'gift' => () => gift(y),
-        'book' => () => book(y),
-        'laptop' => () => laptop(y),
-        'phone' => () => phone(y),
-        _ => () => ball(y),
-      });
+          : order[i % order.length];
+      final variant = y.random.nextInt(6);
+      y.place(
+        at,
+        picnic || dance ? 1.0 : 0.62 * k,
+        () => handItem(y, items[i], variant),
+      );
     }
   }
 
-  /// 침대에 누운 주인공. 머리는 베개 쪽(왼쪽), 이불이 몸을 덮는다.
-  void _lyingInBed(double scale, List<Color>? coat) {
-    const at = Offset(880, _feet);
-    const bedScale = 3.3;
-    // 침대 크기에 맞춰 몸과 이불 위치도 함께 늘린다(2.7 배일 때 맞춘 값).
-    const f = bedScale / 2.7;
-    y.place(at, bedScale, () => bed(y));
+  /// 엎드려 누운 주인공(2026-12-07 사용자 요청). 방이거나 침대를 말했으면 침대 위에,
+  /// 아니면 바닥에 편 돗자리 위에 엎드린다.
+  void _lyingDown(List<Color>? coat) {
     final variant = y.random.nextInt(80);
-    final body = scale * 0.85;
-    y.place(
-      Offset(at.dx + 200 * f, at.dy - 112 * f),
-      body,
-      rotate: -math.pi / 2,
-      () => personFront(
+    void body(Offset at, double scale) => y.place(
+      at,
+      scale,
+      () => personProne(
         y,
         variant,
         expression: scene.expression,
         coatColors: coat,
+        hairColors: _hairColors,
+        longHair: _longHair(0),
       ),
     );
-    // 가슴 아래를 덮는 이불
+    if (has('bed') || scene.background == 'room') {
+      const at = Offset(880, _feet);
+      const bedScale = 3.3;
+      y.place(at, bedScale, () => bed(y));
+      body(const Offset(872, 606), 1.6);
+      return;
+    }
+    // 돗자리
     y.fill(
-      polygon([
-        Offset(at.dx - 40 * f, at.dy - 160 * f),
-        Offset(at.dx + 205 * f, at.dy - 156 * f),
-        Offset(at.dx + 205 * f, at.dy - 30 * f),
-        Offset(at.dx - 40 * f, at.dy - 36 * f),
-      ]),
-      const [Wool.blush, Wool.rose, Wool.cream],
-      width: 6,
-      angle: 1.1,
+      Path()..addOval(
+        Rect.fromCenter(center: const Offset(870, 752), width: 560, height: 64),
+      ),
+      const [Wool.blush, Wool.cream],
+      width: 7,
+      angle: 0.03,
       shadow: true,
-      edge: Wool.berry,
+      edge: Wool.rose,
     );
+    body(const Offset(850, 748), 1.9);
   }
 
   // ── 방·연습실 안 ──
@@ -1652,8 +1709,10 @@ class _Scene {
 
   void _foreground() {
     // 장미 덤불과 가장자리 꽃은 몽환적일 때만. 일기에 나온 꽃은 언제나 그린다.
+    // 손에 든 꽃은 손에만 그린다.
+    final flower = has('flower') && !scene.held.contains('flower');
     if (!dreamy) {
-      if (has('flower')) {
+      if (flower) {
         y.place(const Offset(1120, 770), 1.1, () => flowers(y));
       }
       return;
@@ -1679,7 +1738,7 @@ class _Scene {
         y.flower(at, y.between(20, 26), y.pick(Wool.flowers), Wool.butter);
       }
     }
-    if (has('flower')) y.place(const Offset(1120, 770), 1.1, () => flowers(y));
+    if (flower) y.place(const Offset(1120, 770), 1.1, () => flowers(y));
     // 오른쪽 아래 가장자리의 작은 꽃
     for (var i = 0; i < 5; i++) {
       y.rosette(

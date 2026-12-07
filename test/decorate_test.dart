@@ -140,29 +140,88 @@ void main() {
     expect(result!.seed, 4);
   });
 
-  testWidgets('고른 분위기·배경·색감·요소·요청을 그대로 보낸다', (tester) async {
+  testWidgets('다시 만들기도 그림 테마와 같은 칸(자유 요청·배경·분위기·색감)만 두고, 고른 값을 그대로 보낸다', (
+    tester,
+  ) async {
     await open(tester);
-    await tester.enterText(find.byType(TextField).first, '우산을 같이 쓴 순간');
-    await tap(tester, '밤하늘');
-    await tap(tester, '포근한');
+    // 그림 테마에 없는 칸은 없다.
+    expect(find.text('그릴 순간'), findsNothing);
+    expect(find.text('곁들일 요소'), findsNothing);
+    expect(find.text('몽환적'), findsNothing);
+    expect(find.text(DecorPanel.redrawWishHint), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, '침대에 누워 있다');
+    await tap(tester, '강의실');
+    await tap(tester, '따뜻');
     await tap(tester, '파스텔');
-    await tap(tester, '나비');
-    await tap(tester, '작은 집');
-    await tap(tester, '나비'); // 다시 누르면 빠진다.
-    await tester.enterText(find.byType(TextField).at(1), '따뜻하게');
-    await tap(tester, '몽환적');
     await settle(tester);
 
     await tap(tester, DecorPanel.drawLabel);
     final choices = asked.single;
-    expect(choices.dreamy, isTrue);
-    expect(choices.event, '우산을 같이 쓴 순간');
-    expect(choices.place, 'night_sky');
-    expect(choices.mood, 'cozy');
+    expect(choices.dreamy, isFalse);
+    expect(choices.event, '');
+    expect(choices.place, 'school');
+    expect(choices.mood, 'warm');
     expect(choices.palette, 'pastel');
-    expect(choices.extras, ['house']);
-    expect(choices.wish, '따뜻하게');
+    expect(choices.extras, isEmpty);
+    expect(choices.wish, '침대에 누워 있다');
     expect(choices.toJson().containsKey('photo'), isFalse);
+  });
+
+  testWidgets('그리지 못한 자유 요청은 미리보기 아래에 알린다', (tester) async {
+    await open(tester);
+    await tap(tester, DecorPanel.drawLabel);
+    pending.single.complete(
+      const GeneratedScene(
+        SceneSpec(
+          description: '',
+          background: 'park',
+          weather: 'rain',
+          objects: ['person'],
+          unmet: ['물구나무 자세는 그릴 수 없어 서 있는 모습으로 그렸어요'],
+        ),
+        isMock: false,
+      ),
+    );
+    await settle(tester);
+    expect(
+      find.text('자유 요청 안내: 물구나무 자세는 그릴 수 없어 서 있는 모습으로 그렸어요'),
+      findsOneWidget,
+    );
+  });
+
+  test('다시 만들기 패널은 그림 테마와 같은 칸에서, 대화 중에 고른 테마로 시작한다', () {
+    final messages = DecorPanel.messages(
+      initial: const DecorChoices(place: 'cafe', mood: 'chic', wish: '검은 머리'),
+    );
+    final components = [
+      for (final m in messages)
+        if (m['updateComponents'] case {'components': final List c})
+          for (final x in c) x as Map,
+    ];
+    final root = components.firstWhere((c) => c['id'] == 'root');
+    expect(root['children'], [
+      'wish',
+      'place',
+      'mood',
+      'palette',
+      'photo',
+      'preview',
+      'actions',
+    ]);
+    final place = components.firstWhere((c) => c['id'] == 'place');
+    expect(
+      [for (final o in place['options'] as List) (o as Map)['value']],
+      [for (final p in DecorChoices.themePlaces) p.value],
+    );
+    final data =
+        messages
+                .map((m) => m['updateDataModel'])
+                .whereType<Map>()
+                .single['value']
+            as Map;
+    expect(data['place'], ['cafe']);
+    expect(data['mood'], ['chic']);
+    expect(data['wish'], '검은 머리');
   });
 
   testWidgets('사진은 한 장만 받고, 빼면 다시 고를 수 있다', (tester) async {
@@ -303,8 +362,81 @@ void main() {
         if (m['updateComponents'] case {'components': final List c})
           for (final x in c) (x as Map)['id'],
     ];
-    expect(ids, containsAll(['event', 'place', 'look', 'save', 'cancel']));
+    expect(ids, containsAll(['wish', 'place', 'mood', 'save', 'cancel']));
     expect(ids, isNot(contains('draw')));
     expect(ids, isNot(contains('photo')));
+  });
+
+  test('그림 테마: 자유 요청이 맨 위, 그릴 순간·곁들일 요소·표현은 없고 배경·분위기는 정해진 것만', () {
+    final messages = DecorPanel.messages(
+      theme: true,
+      initial: const DecorChoices(
+        event: '우산',
+        place: 'flowers',
+        mood: 'cozy',
+        extras: ['star'],
+        wish: '따뜻하게',
+        dreamy: true,
+      ),
+    );
+    final components = [
+      for (final m in messages)
+        if (m['updateComponents'] case {'components': final List c})
+          for (final x in c) x as Map,
+    ];
+    final byId = {for (final c in components) c['id']: c};
+    expect(byId['root']!['children'], [
+      'wish',
+      'place',
+      'mood',
+      'palette',
+      'actions',
+    ]);
+    expect(byId.keys, isNot(contains('event')));
+    expect(byId.keys, isNot(contains('extras')));
+    expect(byId.keys, isNot(contains('look')));
+    expect(byId['wish']!['emphasis'], isTrue);
+    List<Object?> labels(String id) => [
+      for (final o in byId[id]!['options'] as List) (o as Map)['label'],
+    ];
+    // 배경은 그림 코드에 실제로 있는 배경 전부(꽃밭·비 오는 정원 제외).
+    expect(labels('place'), [
+      '도시 일상',
+      '거리',
+      '카페',
+      '식당',
+      '강의실',
+      '회사',
+      '연습실',
+      '내 방',
+      '공원',
+      '숲속',
+      '바다',
+      '버스 안',
+      '지하철 안',
+      '밤하늘',
+    ]);
+    expect(labels('place'), isNot(contains('꽃밭')));
+    expect(labels('place'), isNot(contains('비 오는 정원')));
+    expect(labels('mood'), ['차분', '따뜻', '미니멀', '시크', '로맨틱']);
+
+    // 예전에 보관한 테마의 보이지 않는 값은 비우고 자유 요청은 남긴다.
+    final data = [
+      for (final m in messages)
+        if (m['updateDataModel'] case {'value': final Map v}) v,
+    ].single;
+    final shown = DecorChoices.fromData(data.cast<String, Object?>());
+    expect(shown.wish, '따뜻하게');
+    expect(shown.event, isEmpty);
+    expect(shown.extras, isEmpty);
+    expect(shown.dreamy, isFalse);
+    expect(shown.place, DecorChoices.defaultPlace);
+    expect(shown.mood, isNull);
+
+    // 새 분위기 값은 저장했다 그대로 읽는다.
+    final romantic = DecorChoices.fromData({
+      'mood': ['romantic'],
+    });
+    expect(DecorChoices.fromJson(romantic.toJson()).mood, 'romantic');
   });
 }

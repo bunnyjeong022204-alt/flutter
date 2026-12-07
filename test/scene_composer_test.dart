@@ -2,6 +2,8 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:night_call/features/stitch/figures.dart';
+import 'package:night_call/features/stitch/objects.dart';
 import 'package:night_call/features/stitch/scene_composer.dart';
 import 'package:night_call/models/story.dart';
 
@@ -112,6 +114,29 @@ void main() {
     );
   });
 
+  test('서기·의자에 앉기·쪼그려 앉기·엎드려 눕기는 서로 다른 모습이고, 누우면 침대나 돗자리에 눕는다', () {
+    SceneSpec posed(String background, String pose, [List<String>? things]) =>
+        SceneSpec(
+          description: '',
+          background: background,
+          weather: 'clear',
+          objects: things ?? const ['person'],
+          pose: pose,
+        );
+    for (final background in ['room', 'park', 'school']) {
+      final counts = {
+        for (final pose in ['stand', 'sit', 'squat', 'lie'])
+          pose: composeScene(posed(background, pose), 2).length,
+      };
+      expect(counts.values.toSet(), hasLength(4), reason: background);
+    }
+    // 방이 아니어도 침대를 말했으면 침대 위에 눕는다.
+    expect(
+      composeScene(posed('school', 'lie', ['person', 'bed']), 2).length,
+      isNot(composeScene(posed('school', 'lie'), 2).length),
+    );
+  });
+
   test('말한 수만큼 사람과 동물을 그린다', () {
     int count(List<String> things) =>
         composeScene(spec('park', 'clear', things), 1).length;
@@ -210,5 +235,97 @@ void main() {
       composeScene(cafeScene, 0).length,
       isNot(composeScene(rainScene, 0).length),
     );
+  });
+
+  test('자유 요청의 인물·물건 조건을 저장하고, 모든 배경에서 그린다', () {
+    const scene = SceneSpec(
+      description: '',
+      background: 'school',
+      weather: 'clear',
+      objects: ['person', 'person', 'tteokbokki', 'tumbler', 'clock'],
+      hair: 'blonde',
+      hairLength: 'short',
+      outfit: 'red',
+      genders: ['f', 'm'],
+      held: ['tteokbokki', 'tumbler'],
+      unmet: ['그릴 수 없어 빠진 요청: 고래'],
+    );
+    final back = SceneSpec.fromJson(scene.toJson());
+    expect(back.hair, 'blonde');
+    expect(back.hairLength, 'short');
+    expect(back.outfit, 'red');
+    expect(back.genders, ['f', 'm']);
+    expect(back.held, ['tteokbokki', 'tumbler']);
+    expect(back.unmet, ['그릴 수 없어 빠진 요청: 고래']);
+    // 예전에 저장한 장면에는 없는 칸이다.
+    final old = SceneSpec.fromJson(spec('plain', 'clear', ['person']).toJson());
+    expect(old.hair, isNull);
+    expect(old.held, isEmpty);
+    expect(old.unmet, isEmpty);
+
+    for (final background in backgrounds) {
+      for (final pose in SceneSpec.poses) {
+        final drawn = SceneSpec.fromJson({
+          ...scene.toJson(),
+          'background': background,
+          'pose': pose,
+          'objects': [...scene.objects, 'plant', 'frame', 'lamp', 'flower'],
+          'held': ['flower', 'tteokbokki'],
+        });
+        expect(composeScene(drawn, 3), isNotEmpty, reason: '$background $pose');
+        bounds(drawn, 3);
+      }
+    }
+  });
+
+  test('손에 들 음식은 종류마다 모양이 다르다', () {
+    const foods = [
+      'tteokbokki',
+      'gimbap',
+      'noodles',
+      'pizza',
+      'burger',
+      'chicken',
+      'sushi',
+      'stew',
+      'bread',
+      'icecream',
+      'donut',
+      'fruit',
+      'food',
+    ];
+    final counts = {
+      for (final f in foods)
+        f: composeScene(
+          SceneSpec(
+            description: '',
+            background: 'plain',
+            weather: 'clear',
+            objects: ['person', f],
+            held: [f],
+          ),
+          0,
+        ).length,
+    };
+    for (final f in foods) {
+      expect(handItems, contains(f));
+    }
+    // 같은 실 수가 거의 없을 만큼 저마다 다른 도안이다.
+    expect(counts.values.toSet().length, greaterThan(foods.length - 3));
+  });
+
+  test('자유 요청의 색 이름은 서버(wish_rules.py)와 같고, 모두 실 색이 있다', () {
+    final source = File('backend/wish_rules.py').readAsStringSync();
+    final body = RegExp(r'COLORS = \[([\s\S]*?)\n\]')
+        .firstMatch(source)!
+        .group(1)!;
+    final names = [
+      for (final m in RegExp(r'\("(\w+)",').allMatches(body)) m.group(1)!,
+    ];
+    expect(names, isNotEmpty);
+    for (final name in names) {
+      expect(namedColors(name), isNotNull, reason: name);
+    }
+    expect(namedColors(null), isNull);
   });
 }

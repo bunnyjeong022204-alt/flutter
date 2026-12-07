@@ -12,20 +12,52 @@ Path _oval(double x, double y, double rx, double ry) => Path()
     Rect.fromCenter(center: Offset(x, y), width: rx * 2, height: ry * 2),
   );
 
+/// 기본 옷: 요즘 한국의 일상복 느낌(베이지·네이비·아이보리 니트·그레이·카키·더스티 핑크·카멜).
+/// 2026-12-07 사용자 요청: 인물은 한국인 느낌을 기본으로 한다.
 const _coats = [
-  [Color(0xFFE08FA6), Color(0xFFD27791), Color(0xFFECACBD)],
-  [Color(0xFFEFE4CF), Color(0xFFDFCFB5), Color(0xFFF8F0E0)],
-  [Color(0xFF8FA9C9), Color(0xFF7590B3), Color(0xFFAAC0DA)],
-  [Color(0xFFA9558A), Color(0xFF8F4474), Color(0xFFBE6FA0)],
-  [Color(0xFF9DB58A), Color(0xFF84A073), Color(0xFFB7CBA2)],
+  [Color(0xFFD9C7AA), Color(0xFFC6B293), Color(0xFFE6D7BE)],
+  [Color(0xFF3F4D6B), Color(0xFF323E59), Color(0xFF55637F)],
+  [Color(0xFFEFE6D6), Color(0xFFDDD1BD), Color(0xFFF8F2E6)],
+  [Color(0xFF9C9EA6), Color(0xFF85878F), Color(0xFFB3B5BC)],
+  [Color(0xFF8C9474), Color(0xFF767E60), Color(0xFFA3AA8A)],
+  [Color(0xFFD7A9A8), Color(0xFFC59291), Color(0xFFE5BFBD)],
+  [Color(0xFFB98A5E), Color(0xFFA2754C), Color(0xFFCB9F75)],
 ];
 
+/// 기본 머리색: 검은색과 짙은 갈색(한국인 느낌).
 const _hairs = [
-  [Color(0xFF9E4E30), Color(0xFF833D25), Color(0xFFB4643E)],
-  [Color(0xFFE0B265), Color(0xFFCB984C), Color(0xFFEDC884)],
-  [Color(0xFF5C4033), Color(0xFF47302A), Color(0xFF735244)],
-  [Color(0xFF35292B), Color(0xFF241C1F), Color(0xFF4C3A3C)],
+  [Color(0xFF241C1E), Color(0xFF171214), Color(0xFF392D2F)],
+  [Color(0xFF2E2424), Color(0xFF1F1818), Color(0xFF443636)],
+  [Color(0xFF3D2A23), Color(0xFF2C1E19), Color(0xFF523A30)],
+  [Color(0xFF47302A), Color(0xFF35231E), Color(0xFF5C4038)],
 ];
+
+/// 기본 바지: 청바지, 검정 슬랙스, 베이지 면바지, 짙은 회색.
+const _trousers = [
+  [Color(0xFF51678A), Color(0xFF415476), Color(0xFF657C9E)],
+  [Color(0xFF34303A), Color(0xFF26232B), Color(0xFF48434F)],
+  [Color(0xFFC3B092), Color(0xFFAE9B7D), Color(0xFFD3C3A8)],
+  [Color(0xFF5E5A6E), Color(0xFF4C4859), Color(0xFF706B82)],
+];
+
+/// 자유 요청의 색 이름(backend/wish_rules.py 의 COLORS)을 실 색 세 가닥으로.
+const _named = {
+  'black': [Color(0xFF241C1E), Color(0xFF171214), Color(0xFF392D2F)],
+  'navy': [Color(0xFF34405C), Color(0xFF28324A), Color(0xFF4A5675)],
+  'brown': [Color(0xFF7A4E33), Color(0xFF633E28), Color(0xFF93633F)],
+  'beige': [Color(0xFFDCCBAE), Color(0xFFC9B797), Color(0xFFEADDC6)],
+  'blonde': [Color(0xFFE0B86A), Color(0xFFCCA052), Color(0xFFEDCB8A)],
+  'red': [Color(0xFFC0464F), Color(0xFFA5363F), Color(0xFFD5636B)],
+  'pink': [Color(0xFFE59AB0), Color(0xFFD5829A), Color(0xFFF0B5C6)],
+  'white': [Color(0xFFF4F0E8), Color(0xFFE2DDD2), Color(0xFFFBF9F4)],
+  'grey': [Color(0xFFA7A7AD), Color(0xFF8F8F96), Color(0xFFBEBEC3)],
+  'blue': [Color(0xFF6F93C6), Color(0xFF5A7DB0), Color(0xFF8AA9D6)],
+  'green': [Color(0xFF7E9A68), Color(0xFF688455), Color(0xFF98B282)],
+  'purple': [Color(0xFF9B7BB7), Color(0xFF8565A1), Color(0xFFB194C9)],
+};
+
+/// 색 이름의 실 색. 모르는 이름이면 null.
+List<Color>? namedColors(String? name) => _named[name];
 
 /// 뒤에서 본 사람. 옷자락과 머리카락이 실의 결을 따라 흐른다.
 void person(Yarn y, int variant) {
@@ -422,7 +454,8 @@ void bluebird(Yarn y, int variant) {
 }
 
 /// 앞에서 본 사람. 얼굴의 눈과 입으로 [expression](calm·smile·sad·surprised·sleepy·angry)을 보인다.
-/// [dance] 면 두 팔을 머리 위로 벌린다. [coatColors] 가 있으면 그 색 웃옷을 입는다(참고 사진의 색).
+/// [dance] 면 두 팔을 머리 위로 벌린다. [coatColors] 가 있으면 그 색 웃옷을 입는다(참고 사진·자유 요청의 색).
+/// [hairColors]·[longHair] 는 자유 요청의 머리색·길이(성별)다. 없으면 기본 머리다.
 /// [sitting] 이면 무릎을 굽혀 앉고, [reach] 면 한 손을 들어 손잡이를 잡는다.
 /// [turn] 은 얼굴이 향하는 쪽(-1 왼쪽, 0 정면, 1 오른쪽)이다. 서로 바라볼 때 쓴다.
 void personFront(
@@ -430,18 +463,38 @@ void personFront(
   int variant, {
   String expression = 'calm',
   bool sitting = false,
+  bool squat = false,
   bool reach = false,
   bool dance = false,
   double turn = 0,
   List<Color>? coatColors,
+  List<Color>? hairColors,
+  bool? longHair,
 }) {
   final coat = coatColors ?? _coats[variant % _coats.length];
-  final hair = _hairs[(variant ~/ 5) % _hairs.length];
-  final long = (variant ~/ 40).isEven;
-  const trousers = [Color(0xFF5E5A6E), Color(0xFF4C4859), Color(0xFF706B82)];
+  final hair = hairColors ?? _hairs[(variant ~/ 5) % _hairs.length];
+  final long = longHair ?? (variant ~/ 40).isEven;
+  final trousers = _trousers[(variant ~/ 7) % _trousers.length];
 
   // 다리와 신발
-  if (sitting) {
+  if (squat) {
+    // 쪼그려 앉으면 발을 벌리고 정강이가 짧게 보인다. 무릎은 웃옷 위에 따로 놓는다.
+    for (final side in const [-1.0, 1.0]) {
+      y.ribbon(
+        smooth([Offset(26 * side, -46), Offset(24 * side, -10)]),
+        (t) => 10,
+        trousers,
+        width: 6,
+      );
+      y.coil(
+        Offset(26 * side, -6),
+        12,
+        [Wool.ink, Wool.trunk[3]],
+        width: 5,
+        squash: 0.6,
+      );
+    }
+  } else if (sitting) {
     for (final side in const [-1.0, 1.0]) {
       // 아래로 내린 정강이. 무릎은 웃옷 위에 따로 놓는다.
       y.ribbon(
@@ -584,7 +637,22 @@ void personFront(
     _face(y, face + Offset(turn * 5, 0), expression);
   }
 
-  if (sitting) {
+  if (squat) {
+    // 몸이 많이 내려오고, 양 무릎이 웃옷 자락 앞으로 올라온다. 손은 무릎 위에 놓인다.
+    y.place(const Offset(0, 50), 1, upper);
+    for (final side in const [-1.0, 1.0]) {
+      y.fill(
+        _oval(22 * side, -38, 15, 13),
+        trousers,
+        width: 5.5,
+        angle: math.pi / 2,
+        shadow: true,
+        edge: trousers[1],
+      );
+      // 무릎 위에 얹은 손
+      y.knot(Offset(30 * side, -42), 7, Wool.skin);
+    }
+  } else if (sitting) {
     // 앉으면 몸이 내려오고, 앞으로 나온 무릎이 웃옷 자락을 덮는다.
     y.place(const Offset(0, 22), 1, upper);
     y.fill(
@@ -596,6 +664,113 @@ void personFront(
     );
   } else {
     upper();
+  }
+}
+
+/// 엎드려 누운 사람(옆에서 본 모습). 원점은 바닥(침대·돗자리) 위 몸 가운데이고,
+/// 머리는 왼쪽에서 두 팔꿈치로 턱을 괴고, 다리는 오른쪽으로 뻗고 한쪽 발을 들어 올린다.
+void personProne(
+  Yarn y,
+  int variant, {
+  String expression = 'calm',
+  List<Color>? coatColors,
+  List<Color>? hairColors,
+  bool? longHair,
+}) {
+  final coat = coatColors ?? _coats[variant % _coats.length];
+  final hair = hairColors ?? _hairs[(variant ~/ 5) % _hairs.length];
+  final long = longHair ?? (variant ~/ 40).isEven;
+  final trousers = _trousers[(variant ~/ 7) % _trousers.length];
+
+  // 다리: 하나는 뻗고, 하나는 무릎을 굽혀 발을 든다.
+  y.ribbon(
+    smooth(const [Offset(36, -24), Offset(100, -22), Offset(128, -62)]),
+    (t) => 10,
+    trousers,
+    width: 6,
+  );
+  y.knot(const Offset(130, -70), 9, Wool.skin);
+  y.ribbon(
+    smooth(const [Offset(36, -12), Offset(100, -10), Offset(150, -10)]),
+    (t) => 11,
+    trousers,
+    width: 6,
+  );
+  y.knot(const Offset(158, -12), 9, Wool.skin);
+  // 몸통(웃옷)
+  y.fill(
+    smooth(const [
+      Offset(-58, -38),
+      Offset(-10, -44),
+      Offset(40, -34),
+      Offset(48, -10),
+      Offset(0, -3),
+      Offset(-58, -6),
+    ], closed: true),
+    coat,
+    width: 7,
+    angle: 0.1,
+    wave: 4,
+    shadow: true,
+    edge: coat[1],
+  );
+  // 뒤로 늘어진 긴 머리(얼굴 뒤)
+  const face = Offset(-88, -92);
+  if (long) {
+    y.fill(
+      smooth([
+        face + const Offset(-22, -22),
+        face + const Offset(26, -26),
+        face + const Offset(40, 6),
+        face + const Offset(34, 34),
+        face + const Offset(14, 22),
+      ], closed: true),
+      hair,
+      width: 5.5,
+      angle: math.pi / 2,
+      wave: 3,
+    );
+  }
+  // 목과 얼굴
+  y.knot(const Offset(-76, -64), 8, Wool.skin);
+  y.fill(
+    _oval(face.dx, face.dy, 23, 25),
+    [Wool.skin, lighten(Wool.skin, 0.1), darken(Wool.skin, 0.04)],
+    width: 5,
+    angle: math.pi / 2,
+    edge: darken(Wool.skin, 0.12),
+  );
+  y.fill(
+    smooth([
+      face + const Offset(-25, 4),
+      face + const Offset(-24, -16),
+      face + const Offset(0, -30),
+      face + const Offset(24, -16),
+      face + const Offset(25, 4),
+      face + const Offset(16, -10),
+      face + const Offset(0, -13),
+      face + const Offset(-16, -10),
+    ], closed: true),
+    hair,
+    width: 5,
+    angle: 0.3,
+  );
+  _face(y, face, expression);
+  // 팔: 팔꿈치를 바닥에 대고 손으로 턱을 괸다.
+  for (final dx in const [0.0, 14.0]) {
+    y.ribbon(
+      smooth([
+        Offset(-40 + dx, -32),
+        Offset(-62 + dx, -8),
+        Offset(-92 + dx * 0.6, -56),
+      ]),
+      (t) => 10 - t * 2,
+      [coat[1], coat[0]],
+      width: 6,
+    );
+  }
+  for (final dx in const [-12.0, 8.0]) {
+    y.knot(Offset(-88 + dx, -62), 7, Wool.skin);
   }
 }
 

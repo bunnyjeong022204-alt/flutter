@@ -699,3 +699,79 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - Choices made without asking (the user may change them): page width cap 560px; minimum lined area of a few lines; the current-volume period change applies at once (the user asked for it, replacing the earlier "next volume only" rule for the current volume).
 - Checks: `flutter analyze` clean, `flutter test` 167 passed, `flutter build web` OK. Browser (:8000, 430×900, separate tab): page shows date → picture → text with no note; ‘새 기록 시작’ under the line; 꾸미기 drew one stroke from picture into text and a highlighter over text (text readable), then discarded with ‘버리기’; 글 수정 showed one body field and was cancelled; settings showed the new controls. No records were changed.
 - Not committed or pushed.
+
+## 2026-12-07 09:30 KST — 정성 조사 피드백 정리
+- Files: docs/QUALITATIVE_RESEARCH_FEEDBACK.md, AI_GUIDE/CHANGELOG.md.
+- Grouped interview notes into themes, retained unclear phrases verbatim, and noted follow-up clarifications without assuming product decisions or implementation status.
+- Checks: reviewed the new document text; tests not run (documentation-only change).
+- Not committed or pushed.
+
+## 2026-12-07 09:20 KST — 털실 사람 캐릭터 제외, 사진으로 배경·캐릭터·커버 바꾸기
+- User request: remove the yarn person from the main character only; let Settings upload a photo for the 대화창 background, the main character and the diary cover, each with a way back to the default; keep uploads in the browser (never sent to a server or AI API) in a storage suited to image size; place the photo settings above the 저장과 삭제 card.
+- Changes:
+  - lib/models/look.dart: `Companion.person` removed (a saved `person` reads as 책 든 소녀). New `LookSlot` (sky / companion / cover, with on-device resize limits 1600 / 1000 / 1200px).
+  - lib/features/call/rising_words.dart: the yarn person branch removed from `StandingFigure` (scene figures unchanged). `FogBackground` shows an uploaded sky photo under the fog/grain with a light dark wash; `StandingFigure` shows an uploaded character photo in the character box.
+  - lib/services/look_images.dart (+ `_web`, `_stub`, new): `LookImageStore`. Web uses IndexedDB (database `nightcall`, store `look`) through dart:js_interop, no new package. If the database exists without the store it reopens with a higher version to create it; connections close on `versionchange`; a failed write is retried once. Non-web uses memory.
+  - lib/services/library.dart: `lookImage`, `setLookImage` (decodes first; refuses unreadable or >8MB), `clearLookImage`, `lookImagesReady`, `LookImage(bytes, aspect)`. Not touched by 모든 기록 삭제.
+  - lib/main.dart: passes the IndexedDB store to `Library`.
+  - lib/app/look_scope.dart: `LookScope.imageOf`.
+  - lib/features/books/book_cover.dart: uploaded cover used on the floating book (its own aspect, rounded corners) and on the turning front cover.
+  - lib/features/books/diary_settings_screen.dart: ‘사진으로 바꾸기’ card between 모양 바꾸기 and 저장과 삭제 — per slot a preview (uploaded photo or the current default), ‘사진 올리기’/‘사진 바꾸기’ and ‘기본 이미지로’. Storage note mentions uploaded photos.
+  - Tests: look_test (person removed, store/persist/clear, refusal of bad or huge images, photos shown in chat/character/cover, settings card order and upload/reset).
+  - Docs: PROJECT_RULES, PRODUCT_TERMS, FEATURE_CATALOG.
+- Choices made without asking (the user may change them): resize sizes, the 8MB limit, the dark wash over a background photo, uploaded photos are kept on 모든 기록 삭제 (like the look choices).
+- Checks: `flutter analyze` clean, `flutter test` 172 passed, `flutter build web` OK. Browser (:8000, 430×900, separate tab): an earlier check script had created an empty `nightcall` database; the app repaired it (version 2 with `look`). Three test images put into that store showed as the chat sky, the character and the diary cover; the settings card showed them, and ‘기본 이미지로’ removed all three (store empty afterwards). No upload through the OS file picker was tried (cannot be driven here). No records or look choices were changed.
+- Not committed or pushed.
+
+## 2026-12-07 09:24 KST — 새 빌드가 브라우저에 바로 보이게
+- User report: the new settings did not show in the browser. The open tab was still running a cached old `main.dart.js` (the server sent no cache header, so the browser reused its copy).
+- Change: backend/app.py serves `/app` files with `cache-control: no-cache` (`_FreshStaticFiles`), so a normal reload checks for a new build (unchanged files return 304).
+- Checks: restarted the preview server, refreshed the browser cache once and reloaded the open tab; settings now show ‘사진으로 바꾸기’ above ‘저장과 삭제’. Backend smoke test run.
+- Not committed or pushed.
+
+## 2026-12-07 09:33 KST — 그림 테마 칸 정리
+- User request: in 그림 테마 remove ‘그릴 순간’, ‘곁들일 요소’, ‘표현’; put ‘자유 요청’ first and emphasized; backgrounds = existing ones except 꽃밭 and 비 오는 정원; moods = 차분·따뜻·미니멀·시크·로맨틱; keep make/save behaviour.
+- Changes:
+  - lib/features/decorate/decor_panel.dart: theme panel shows 자유 요청 (emphasized) → 배경 → 분위기 → 색감 → buttons. Opening it clears hidden or no-longer-offered values from a saved theme. The 그림 꾸미기 (redraw) panel is unchanged.
+  - lib/features/decorate/decor_choices.dart: `themeMoods` (calm, warm, minimal, chic, romantic), `themePlaces` (city, forest, night_sky), `allMoods`, `forTheme()`.
+  - lib/features/decorate/decor_catalog.dart: `DecorText` takes `emphasis` (bordered tinted box, larger title).
+  - backend/decor.py: `MOODS` accepts warm / minimal / chic / romantic so the theme still reaches `/api/scene` (reference text only; no new background, no paid call).
+  - Tests: decorate_test (theme fields, order, emphasis, options, cleared values, new mood round-trip).
+  - Docs: PROJECT_RULES, FEATURE_CATALOG.
+- Checks: `flutter analyze` clean, `flutter test` 173 passed, backend smoke test passed, `flutter build web` OK. Restarted the preview server. Browser (separate tab, 430×900): the panel shows 자유 요청 on top in a highlighted box, 배경 도시 일상·숲속·밤하늘, 분위기 차분·따뜻·미니멀·시크·로맨틱, 색감; closed with 취소 (nothing applied).
+- Not committed or pushed.
+
+## 2026-12-07 10:04 KST — 설정 카드 정리, 그림 테마 배경, 자유 요청 반영, 한국인 인물·음식 모양
+- Agent: Claude Code.
+- User request: put ‘설정 저장’ right above the 저장과 삭제 card and rename that card ‘삭제’; merge ‘모양 바꾸기’ and ‘사진 바꾸기’ into one card with a preview of the current photo, keeping every change feature; show more kinds and shapes of food; people look Korean by default in hair and clothes; apply the scene conditions written in ‘자유 요청’ (hair colour, gender, number of people, held items such as 떡볶이·텀블러, background items such as a clock) before the scene defaults and report what cannot be drawn; match the 그림 테마 backgrounds to the backgrounds already drawn (강의실, 카페 …) and apply the choice to the picture. No paid image generation or API.
+- Changes:
+  - lib/features/books/diary_settings_screen.dart: one ‘모양 바꾸기’ card; per item (커버, 대화창 배경, 캐릭터) a preview (uploaded photo or the current default), ‘사진 올리기/바꾸기’, ‘기본 이미지로’ and the shape chips. ‘설정 저장’ moved directly above the last card, now titled ‘삭제’.
+  - lib/features/decorate/decor_choices.dart: `themePlaces` = 도시 일상, 거리, 카페, 식당, 강의실, 회사, 연습실, 내 방, 공원, 숲속, 바다, 버스 안, 지하철 안, 밤하늘 (꽃밭·비 오는 정원 still excluded); `allPlaces` for reading saved values. decor_panel.dart: new 자유 요청 hint with examples.
+  - backend/decor.py: PLACES gains those backgrounds; a chosen one becomes the scene background. Calls `wish_rules.apply_wish` when there is a 자유 요청.
+  - backend/wish_rules.py (new): free regex rules that read hair colour/length, gender, head count, clothes colour, held items, props, animals and place from the 자유 요청, put them ahead of the diary defaults, and list what could not be drawn in `scene.unmet`.
+  - backend/mock_story.py: food kinds (`FOOD_WORDS`), 텀블러, 강의실 → classroom; fixed ‘무지개’ being read as a dog (개). scene_rules.py: 강의실 is a classroom. prompts.py: new object names.
+  - lib/models/story.dart: `SceneSpec` gains `hair`, `hairLength`, `outfit`, `genders`, `held`, `unmet` (older saved scenes read as before).
+  - lib/features/stitch/figures.dart: Korean default hair (black/dark brown), clothes and trousers; `namedColors`; `personFront(hairColors:, longHair:)`.
+  - lib/features/stitch/objects.dart: drawings for 떡볶이, 김밥, 라면/국수, 피자, 햄버거, 치킨, 초밥, 찌개, 빵, 아이스크림, 도넛, 과일, 텀블러, 시계, 화분, 액자, 조명; rice bowls vary; `handItem` / `handItems`.
+  - lib/features/stitch/scene_composer.dart: requested hair/clothes on every person, gender → hair length, requested items held first and spread over free hands, props placed left of the people (no second clock in the classroom), a held bouquet is not drawn again on the ground. cross_stitch.dart not touched.
+  - lib/features/preview/story_preview_screen.dart: ‘자유 요청 안내: …’ under the picture when something could not be drawn.
+  - Tests: look_test (one card, preview, save button above 삭제), journal_test (scrolls to the save button), decorate_test (theme backgrounds), scene_composer_test (new scene fields, every background × pose, food shapes differ, colour names match the server), backend smoke test (each theme background, 자유 요청 overrides, unmet report, 강의실, no dog from 무지개).
+  - Docs: PROJECT_RULES, PRODUCT_TERMS, FEATURE_CATALOG.
+- Choices made without asking (the user may change them): the Korean default colours; 여자 → long hair / 남자 → short hair unless a length is given; requested hair and clothes colour apply to every person; props placement; a place written in 자유 요청 only wins when 배경 is left at 도시 일상; at most 4 people and 4 held items.
+- Checks: `flutter analyze` clean, `flutter test` 176 passed, backend smoke test 102 passed, `flutter build web` OK. Sample pictures rendered off-screen (classroom with two black-haired women holding 떡볶이 and a tumbler; street with pizza/burger/ice cream, clock and lamp; park picnic foods; cafe with blonde/brown hair and red clothes) and checked by eye; moved the clock off a cafe lamp and stopped two items sharing one hand. Browser (:8000, separate tab, 430×900): 그림 테마 panel shows the 14 backgrounds and the new hint (closed without applying); 설정 shows the merged card with previews, ‘설정 저장’, then ‘삭제’. No records or look settings were changed.
+- Not committed or pushed.
+
+## 2026-12-07 10:35 KST — 다시 만들기는 그림 테마와 같은 칸, 쪽 전체 다운로드, 쪼그려 앉기·의자·엎드려 눕기 자세
+- Agent: Claude Code.
+- User request: when the picture is remade on 다이어리 and 오늘의 페이지, use the same settings as the chat's 그림 테마 (no separate theme setting); ‘그림 다운로드’ saves the whole page (date, picture, decorations, diary text) as one image like the attached screenshot; people can squat, sit on a chair and lie down — ‘침대에 누워 있다’ draws a bed with the person lying face down on it, not a standing person; poses or requests the picture code cannot draw are reported instead of being silently replaced.
+- Changes:
+  - lib/features/decorate/decor_panel.dart: the redraw panel uses the 그림 테마 fields (자유 요청 emphasized on top, the 14 backgrounds, 차분·따뜻·미니멀·시크·로맨틱, 색감) plus reference photo and preview. 그릴 순간·곁들일 요소·표현 fields removed from both panels. decorate_sheet.dart: `showDecorateSheet(initial:)`; story_preview_screen.dart passes the draft's theme. decor_catalog.dart: ‘자유 요청 안내’ under the preview. page_actions.dart: the applied notice includes it; diary_book_screen.dart shows it under the page.
+  - lib/widgets/picture_download_button.dart: `pagePng` renders the same `DiaryPage` off-screen (Overlay, animations off) and saves it as one PNG (`일필로_페이지_YYYY-MM-DD.png`, 1144 px wide). Diary passes the record, photo sticker and page number; 오늘의 페이지 passes the shown picture with the current text and, if the date already has a record, its decorations. Nothing is sent to the server.
+  - lib/models/story.dart: pose `squat`; `wishUnmetText`.
+  - lib/features/stitch/figures.dart: `personFront(squat:)`, new `personProne` (side view, chin on hands, one foot up). scene_composer.dart: sitting people always get a chair (outdoors too); lying = prone on a bed (room or bed mentioned) or on a mat; hand height follows the pose. cross_stitch.dart not touched.
+  - backend: mock_story.py `POSE_WORDS` gains squat (쪼그려…), 엎드려, 의자에; prompts.py `POSES` gains squat. wish_rules.py: the 자유 요청 pose wins, ‘침대’ adds a bed (and the room when 배경 is 도시 일상), unsupported poses (물구나무, 달리기·점프, 무릎 꿇기, 요가, 기대기, 업기·안기, 수영, 등 대고 눕기) and combinations (lying/squatting/dancing in a bus or subway, several people lying) are listed in `unmet`; those words are not read as objects (물구나무 ≠ 나무). decor.py uses the same stripping for the mock scene text.
+  - Tests: decorate_test (redraw fields = theme fields, starts from the theme, unmet under preview), books_test / app_flow_test (page PNG size and name), scene_composer_test (four poses differ, bed vs mat), backend smoke test (pose overrides and reports).
+  - Docs: PROJECT_RULES, PRODUCT_TERMS, FEATURE_CATALOG.
+- Choices made without asking (the user may change them): the button label stays ‘그림 다운로드’ but the file is now named 일필로_페이지_…; the export width; 몽환적 is no longer offered when remaking (old dreamy pictures still show); 다이어리 remakes start from the default theme because saved records keep no theme; lying outside a room without a bed uses a mat; only one person lies down.
+- Checks: `flutter analyze` clean, `flutter test` 179 passed, backend smoke test 108 passed, `flutter build web` OK. Sample pictures (bed, park mat, chair in park, squat on street) rendered and checked by eye. Restarted the preview server; `/api/scene` returned squat plus the 물구나무 notice; in a separate tab (430×900) the diary’s 그림 다시 만들기 opened the panel with the theme fields and was closed without applying. No records or look settings were changed; the download itself was not clicked in the browser (covered by widget tests).
+- Not committed or pushed.

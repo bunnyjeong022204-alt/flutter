@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/theme/colors.dart';
 import '../../app/theme/typography.dart';
 import '../../models/story.dart';
 import '../../services/ai_service.dart';
@@ -77,13 +78,26 @@ class DiaryBookScreen extends StatelessWidget {
                 ),
               ),
             ),
-            // 원본 그림(고른 화풍)을 이 기기에 내려받는다. 꾸밈은 담지 않는다.
+            // 자유 요청 가운데 그리지 못한 것은 조용히 버리지 않고 알린다.
+            if (record.page.scene.unmet.isNotEmpty)
+              Padding(
+                key: const ValueKey('diary-wish-unmet'),
+                padding: const EdgeInsets.fromLTRB(8, 2, 8, 2),
+                child: Text(
+                  wishUnmetText(record.page.scene.unmet),
+                  textAlign: TextAlign.center,
+                  style: NCBookText.small.copyWith(
+                    color: NCColors.cherryBurgundy,
+                  ),
+                ),
+              ),
+            // 날짜·그림·꾸밈·글이 담긴 쪽 전체를 한 장의 그림으로 내려받는다.
             Center(
               child: PictureDownloadButton(
-                scene: record.page.scene,
-                seed: record.page.seed,
-                style: record.page.style,
-                date: record.date,
+                record: () => library.recordById(record.id) ?? record,
+                photo: library.photoFor(record.id),
+                showsOriginal: library.journalShowsOriginal,
+                number: number,
               ),
             ),
             // 조작 단추는 책과 같은 가운데선에 둔다.

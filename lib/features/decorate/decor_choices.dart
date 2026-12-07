@@ -23,6 +23,23 @@ class DecorChoices {
     (value: 'mysterious', label: '신비로운'),
     (value: 'calm', label: '차분한'),
   ];
+
+  /// 그림 테마의 분위기(2026-12-07 사용자 요청). 그림에 직접 칠하지 않고 참고 조건으로만 간다.
+  static const themeMoods = [
+    (value: 'calm', label: '차분'),
+    (value: 'warm', label: '따뜻'),
+    (value: 'minimal', label: '미니멀'),
+    (value: 'chic', label: '시크'),
+    (value: 'romantic', label: '로맨틱'),
+  ];
+
+  /// 고를 수 있는 분위기 전부(다시 그리기 패널 + 그림 테마).
+  static final allMoods = [
+    ...moods,
+    for (final m in themeMoods)
+      if (!moods.any((o) => o.value == m.value)) m,
+  ];
+
   static const places = [
     (value: 'city', label: '도시 일상'),
     (value: 'flowers', label: '꽃밭'),
@@ -30,6 +47,33 @@ class DecorChoices {
     (value: 'forest', label: '숲속'),
     (value: 'night_sky', label: '밤하늘'),
   ];
+
+  /// 그림 테마의 배경: 그림 코드(scene_composer.dart)에 실제로 그려지는 배경 전부.
+  /// 꽃밭·비 오는 정원은 뺀다(2026-12-07 사용자 요청). 서버(backend/decor.py)의 PLACES 와 같은 값이다.
+  static const themePlaces = [
+    (value: 'city', label: '도시 일상'),
+    (value: 'street', label: '거리'),
+    (value: 'cafe', label: '카페'),
+    (value: 'restaurant', label: '식당'),
+    (value: 'school', label: '강의실'),
+    (value: 'office', label: '회사'),
+    (value: 'studio', label: '연습실'),
+    (value: 'room', label: '내 방'),
+    (value: 'park', label: '공원'),
+    (value: 'forest', label: '숲속'),
+    (value: 'sea', label: '바다'),
+    (value: 'bus', label: '버스 안'),
+    (value: 'subway', label: '지하철 안'),
+    (value: 'night_sky', label: '밤하늘'),
+  ];
+
+  /// 고를 수 있는 배경 전부(다시 그리기 패널 + 그림 테마).
+  static final allPlaces = [
+    ...places,
+    for (final p in themePlaces)
+      if (!places.any((o) => o.value == p.value)) p,
+  ];
+
   static const palettes = [
     (value: 'pastel', label: '파스텔'),
     (value: 'warm', label: '따뜻한 색'),
@@ -78,8 +122,8 @@ class DecorChoices {
     final extras = data['extras'];
     return DecorChoices(
       event: text(data['event']),
-      place: one(data['place'], places) ?? defaultPlace,
-      mood: one(data['mood'], moods),
+      place: one(data['place'], allPlaces) ?? defaultPlace,
+      mood: one(data['mood'], allMoods),
       palette: one(data['palette'], palettes),
       extras: [
         if (extras is List)
@@ -112,6 +156,15 @@ class DecorChoices {
     'wish': wish,
     'look': [if (dreamy) 'dreamy'],
   };
+
+  /// 그림 테마 패널에 없는 칸(그릴 순간, 곁들일 요소, 표현)과 테마에서 고를 수 없는 값을 비운다.
+  /// 예전에 보관한 테마로 패널을 열어도 보이지 않는 값이 남지 않는다.
+  DecorChoices forTheme() => DecorChoices(
+    place: themePlaces.any((p) => p.value == place) ? place : defaultPlace,
+    mood: themeMoods.any((m) => m.value == mood) ? mood : null,
+    palette: palette,
+    wish: wish,
+  );
 
   /// 보관해 둔 테마를 읽는다. 목록에 없는 값은 [fromData] 처럼 버린다.
   factory DecorChoices.fromJson(Map<String, dynamic> json) =>

@@ -230,6 +230,8 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
         context,
         style: page.style,
         seed: page.seed,
+        // 대화창에서 고른 그림 테마에서 시작한다. 따로 두는 테마는 없다.
+        initial: _draft.theme,
         draw: (choices) => widget.aiService.createScene(
           _draft.sessionId,
           _title.text,
@@ -253,6 +255,41 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
     } finally {
       if (mounted) setState(() => _drawing = false);
     }
+  }
+
+  /// 내려받을 쪽: 지금 보이는 그림과 지금 고친 글. 같은 날짜의 기록이 있으면 그 꾸밈도 담는다.
+  DailyRecord? _pageForDownload(StoryPage? shown) {
+    final page = _draft.page;
+    if (shown == null || page == null) return null;
+    final now = widget.clock();
+    final picture = page.copyWith(
+      title: _title.text.trim().isEmpty ? defaultTitle : _title.text.trim(),
+      body: _body.text.trim(),
+      scene: shown.scene,
+      seed: shown.seed,
+      style: shown.style,
+    );
+    final base = DailyRecord(
+      id: 'record_${_draft.sessionId}',
+      date: _draft.targetDate,
+      page: picture,
+      conversation: _draft.messages,
+      updatedAt: now,
+      createdAt: now,
+    );
+    final existing = _sameDay;
+    if (existing == null) return base;
+    return DailyRecord(
+      id: existing.id,
+      date: existing.date,
+      page: picture,
+      conversation: _draft.messages,
+      updatedAt: now,
+      createdAt: existing.createdAt,
+      journal: existing.journal,
+      pictureDecor: existing.pictureDecor,
+      pageDecor: existing.pageDecor,
+    );
   }
 
   /// 이 날짜에 기록이 있으면 이어 붙일지 묻는다. 새 기록을 따로 만들거나 기존 기록을 덮지 않는다.
@@ -421,6 +458,19 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
                   : '오늘의 실뜨기 그림',
               onCompleted: () => setState(() => _stitched = true),
             ),
+            // 자유 요청 가운데 그리지 못한 것은 조용히 버리지 않고 알린다(2026-12-07 사용자 요청).
+            if (shown?.scene.unmet case final unmet? when unmet.isNotEmpty)
+              Padding(
+                key: const ValueKey('wish-unmet'),
+                padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+                child: Text(
+                  wishUnmetText(unmet),
+                  textAlign: TextAlign.center,
+                  style: NCBookText.small.copyWith(
+                    color: NCColors.cherryBurgundy,
+                  ),
+                ),
+              ),
             // 저장하기 전에도 지금 보이는 그림을 이 기기에 내려받을 수 있다.
             // 같은 날짜에 그림이 있으면 옆의 단추로 남길 그림을 고른다.
             Wrap(
@@ -428,10 +478,11 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 PictureDownloadButton(
-                  scene: shown?.scene,
-                  seed: shown?.seed ?? 0,
-                  style: shown?.style ?? PictureStyle.yarn,
-                  date: _draft.targetDate,
+                  record: () => _pageForDownload(shown),
+                  photo: sameDay == null
+                      ? null
+                      : widget.library.photoFor(sameDay.id),
+                  showsOriginal: widget.library.journalShowsOriginal,
                 ),
                 if (sameDay != null && page != null)
                   TextButton.icon(

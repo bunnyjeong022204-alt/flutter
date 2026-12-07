@@ -121,6 +121,8 @@ void main() {
       await tester.enterText(find.byType(TextField).first, '하루 노트');
       await tester.tap(find.text(DiarySettingsScreen.aiLabel));
       await settle(tester);
+      // '설정 저장'은 삭제 카드 바로 위, 화면 아래쪽에 있다.
+      await tester.ensureVisible(find.text(DiarySettingsScreen.saveLabel));
       await tester.tap(find.text(DiarySettingsScreen.saveLabel));
       await settle(tester);
 
@@ -133,6 +135,8 @@ void main() {
       await tester.tap(find.text(DiarySettingsScreen.restoreLabel));
       await tester.tap(find.text(DiarySettingsScreen.originalLabel));
       await settle(tester);
+      // '설정 저장'은 삭제 카드 바로 위, 화면 아래쪽에 있다.
+      await tester.ensureVisible(find.text(DiarySettingsScreen.saveLabel));
       await tester.tap(find.text(DiarySettingsScreen.saveLabel));
       await settle(tester);
       expect(library.diaryLabel, Library.defaultDiaryLabel);

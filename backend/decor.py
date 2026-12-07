@@ -5,13 +5,26 @@
 """
 import re
 
-MOODS = {"cozy": "포근한", "bright": "밝은", "mysterious": "신비로운", "calm": "차분한"}
+import wish_rules
+
+MOODS = {"cozy": "포근한", "bright": "밝은", "mysterious": "신비로운", "calm": "차분한",
+         # 그림 테마의 분위기(2026-12-07). 참고 조건으로만 쓴다.
+         "warm": "따뜻한", "minimal": "미니멀한", "chic": "시크한", "romantic": "로맨틱한"}
 PLACES = {"city": "도시 일상", "flowers": "꽃밭", "rainy_garden": "비 오는 정원",
-          "forest": "숲속", "night_sky": "밤하늘"}
+          "forest": "숲속", "night_sky": "밤하늘",
+          # 그림 테마의 배경(2026-12-07): 그림 코드에 실제로 그려지는 배경을 그대로 고른다.
+          "street": "거리", "cafe": "카페", "restaurant": "식당", "school": "강의실",
+          "office": "회사", "studio": "연습실", "room": "내 방", "park": "공원", "sea": "바다",
+          "bus": "버스 안", "subway": "지하철 안"}
+# 고르면 장면의 배경을 그대로 그곳으로 바꾸는 배경.
+DIRECT_PLACES = ("street", "cafe", "restaurant", "school", "office", "studio", "room", "park",
+                 "sea", "bus", "subway")
 PALETTES = {"pastel": "파스텔", "warm": "따뜻한 색", "vivid": "선명한 색", "muted": "차분한 색"}
 EXTRAS = {"butterfly": "나비", "star": "별", "flower": "꽃", "house": "작은 집"}
 MAX_TEXT = 200
 MAX_OBJECTS = 8
+# 자유 요청으로 넣은 사람·물건까지 담을 수 있는 수.
+MAX_WISH_OBJECTS = 12
 
 # 공원·정원 배경은 일기나 요청에 나올 때만 쓴다. 그 밖에는 도시의 일상 공간을 쓴다.
 _GARDEN_WORDS = re.compile(r"공원|정원|꽃밭|숲|산책로")
@@ -89,7 +102,9 @@ def hints(decor):
 
 def mock_text(text, decor):
     """임시 응답 모드는 글자에서 도안을 고르므로, 사용자가 직접 쓴 사건과 요청을 덧붙인다."""
-    return " ".join(part for part in (text, decor["event"], decor["wish"]) if part)
+    # 그릴 수 없는 자세의 말(물구나무 등)은 도안으로 읽지 않는다. 안내는 wish_rules 가 한다.
+    wish = wish_rules.without_unsupported_poses(decor["wish"])
+    return " ".join(part for part in (text, decor["event"], wish) if part)
 
 
 def apply_decor(scene, decor, text):
@@ -109,6 +124,8 @@ def apply_decor(scene, decor, text):
         background, added = "park", ["tree"]
     elif place == "night_sky":
         weather = "night"
+    elif place in DIRECT_PLACES:
+        background = place
 
     for extra in decor["extras"]:
         if extra in ("flower", "house"):
@@ -118,12 +135,18 @@ def apply_decor(scene, decor, text):
         elif extra == "star" and weather not in ("rain", "snow"):
             weather = "night"  # 별은 밤하늘 날씨에 함께 수놓인다.
 
+    if background in ("bus", "subway"):
+        # 버스·지하철은 배경이다. 그 안에 버스 도안을 또 그리지 않는다.
+        scene = {**scene, "objects": [o for o in scene["objects"] if o != "bus"] or ["person"]}
     objects = list(scene["objects"])
     for name in added:
         if len(objects) >= MAX_OBJECTS:
             break
         if name not in objects:
             objects.append(name)
-    return {**scene, "background": background, "weather": weather, "objects": objects,
-            # 몽환적은 그림의 표현만 바꾼다. 고르지 않으면 현실적인 장면이다.
-            "dreamy": bool(decor.get("dreamy"))}
+    out = {**scene, "background": background, "weather": weather, "objects": objects,
+           # 몽환적은 그림의 표현만 바꾼다. 고르지 않으면 현실적인 장면이다.
+           "dreamy": bool(decor.get("dreamy"))}
+    if decor["wish"]:
+        out = wish_rules.apply_wish(out, decor["wish"], place_chosen=place != "city")
+    return out

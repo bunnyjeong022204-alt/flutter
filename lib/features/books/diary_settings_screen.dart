@@ -1,11 +1,35 @@
+import 'dart:typed_data';
+
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../../app/theme/colors.dart';
 
 import '../../models/look.dart';
 import '../../models/volume.dart';
 import '../../services/library.dart';
 import '../../services/sound_service.dart';
 import '../../widgets/paper_page.dart';
+import '../call/rising_words.dart' show StandingFigure;
 import '../garden/gate_screen.dart' show pickFirstVolumeStart;
+
+/// 겉모습 사진 한 장을 고른다. 고르지 않으면 null.
+typedef LookPhotoPicker = Future<Uint8List?> Function(LookSlot slot);
+
+/// 갤러리에서 사진 한 장. 자리마다 정한 크기 안으로 기기에서 줄인 뒤 저장한다.
+Future<Uint8List?> pickLookPhoto(LookSlot slot) async {
+  final file = await ImagePicker().pickImage(
+    source: ImageSource.gallery,
+    maxWidth: slot.maxSide.toDouble(),
+    maxHeight: slot.maxSide.toDouble(),
+    imageQuality: 85,
+  );
+  return file?.readAsBytes();
+}
+
+/// 시험에서만 바꾼다.
+@visibleForTesting
+LookPhotoPicker lookPhotoPicker = pickLookPhoto;
 
 /// 다이어리 안의 설정: 다이어리의 이름과, 다이어리에 보여 줄 글.
 /// 보기 설정만 바꾸고 기록의 글(원문·AI 정리글)은 건드리지 않는다.
@@ -22,7 +46,7 @@ class DiarySettingsScreen extends StatefulWidget {
   static const restoreLabel = '기본 이름으로';
   static const nameTitle = '다이어리 이름';
   static const lookTitle = '모양 바꾸기';
-  static const lookNote = '고르면 바로 바뀌고 이 브라우저에 저장돼요. 기록은 그대로예요.';
+  static const lookNote = '모양을 고르거나 사진을 올리면 바로 바뀌고 이 브라우저에 저장돼요. 기록은 그대로예요.';
   static const coverLabel = '다이어리 커버';
   static const skyLabel = '대화창 배경';
   static const companionLabel = '캐릭터';
@@ -58,10 +82,19 @@ class DiarySettingsScreen extends StatefulWidget {
   static const deleteAllQuestion =
       '저장한 기록(글·그림·대화·사진)과 만들다 만 페이지를 모두 지울까요? 되돌릴 수 없어요.';
 
+  static const deleteTitle = '삭제';
+  static const photoNote =
+      '올린 사진은 밖으로 보내지 않고 '
+      '이 브라우저 안(IndexedDB)에만 저장해요. 암호화하지 않아요. 모든 기록 삭제로는 지워지지 않고, '
+      '‘기본 이미지로’를 누르면 지워져요.';
+  static const uploadLabel = '사진 올리기';
+  static const replaceLabel = '사진 바꾸기';
+  static const defaultImageLabel = '기본 이미지로';
+
   /// 실제 저장·전송 방식과 맞춘 안내. 사진은 어디로도 보내지 않는다.
   static const storageNote =
-      '글·그림·대화·사진은 이 브라우저에만 저장돼요. 암호화하지 않으며, '
-      '브라우저의 사이트 데이터를 지우면 함께 사라질 수 있어요.';
+      '글·그림·대화·사진은 이 브라우저에만 저장돼요. 설정에서 올린 사진도 마찬가지예요. '
+      '암호화하지 않으며, 브라우저의 사이트 데이터를 지우면 함께 사라질 수 있어요.';
   static const sendingNote =
       '사진은 밖으로 보내지 않아요(그림 참고 사진도 이 기기에서만 읽어요). '
       '대화 글은 이 컴퓨터에서 도는 앱 서버로 보내요. 답장은 이 컴퓨터의 무료 로컬 AI(Ollama)가 '
@@ -293,41 +326,31 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
     );
   }
 
-  /// 다이어리 커버, 대화창 배경, 캐릭터. 고르면 바로 이 브라우저에 저장된다.
+  /// 다이어리 커버, 대화창 배경, 캐릭터의 모양과 사진을 한 카드에서 바꾼다(2026-12-07 사용자 요청).
+  /// 모양은 고르면 바로, 사진은 올리면 바로 이 브라우저에 저장된다.
   Widget _lookCard() {
     final library = widget.library;
-    Widget group<T>(
-      String title,
+    Widget chips<T>(
       List<T> values,
       T selected,
       String Function(T) label,
       Future<bool> Function(T) pick,
-    ) => Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: NCBookText.body),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              for (final value in values)
-                ChoiceChip(
-                  label: Text(label(value)),
-                  selected: value == selected,
-                  onSelected: (_) async {
-                    final ok = await pick(value);
-                    if (!ok && mounted) {
-                      showNotice(context, '고른 모양을 저장하지 못했어요.');
-                    }
-                  },
-                ),
-            ],
+    ) => Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      children: [
+        for (final value in values)
+          ChoiceChip(
+            label: Text(label(value)),
+            selected: value == selected,
+            onSelected: (_) async {
+              final ok = await pick(value);
+              if (!ok && mounted) {
+                showNotice(context, '고른 모양을 저장하지 못했어요.');
+              }
+            },
           ),
-        ],
-      ),
+      ],
     );
     return PaperPage(
       child: Column(
@@ -336,27 +359,198 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
           const Text(DiarySettingsScreen.lookTitle, style: NCBookText.title),
           const SizedBox(height: 4),
           const Text(DiarySettingsScreen.lookNote, style: NCBookText.small),
-          group<BookKind>(
+          const SizedBox(height: 4),
+          const Text(DiarySettingsScreen.photoNote, style: NCBookText.small),
+          _lookSection(
+            LookSlot.cover,
             DiarySettingsScreen.coverLabel,
-            BookKind.values,
-            library.diaryCover,
-            (v) => v.title,
-            (v) => library.setLook(cover: v),
+            chips<BookKind>(
+              BookKind.values,
+              library.diaryCover,
+              (v) => v.title,
+              (v) => library.setLook(cover: v),
+            ),
           ),
-          group<ChatSky>(
+          _lookSection(
+            LookSlot.sky,
             DiarySettingsScreen.skyLabel,
-            ChatSky.values,
-            library.chatSky,
-            (v) => v.label,
-            (v) => library.setLook(sky: v),
+            chips<ChatSky>(
+              ChatSky.values,
+              library.chatSky,
+              (v) => v.label,
+              (v) => library.setLook(sky: v),
+            ),
           ),
-          group<Companion>(
+          _lookSection(
+            LookSlot.companion,
             DiarySettingsScreen.companionLabel,
-            Companion.values,
-            library.companion,
-            (v) => v.label,
-            (v) => library.setLook(companion: v),
+            chips<Companion>(
+              Companion.values,
+              library.companion,
+              (v) => v.label,
+              (v) => library.setLook(companion: v),
+            ),
           ),
+        ],
+      ),
+    );
+  }
+
+  bool _pickingPhoto = false;
+
+  /// 받침에 따라 '을' / '를'을 붙인다.
+  static String _object(String word) {
+    final last = word.codeUnitAt(word.length - 1);
+    final hasFinal =
+        last >= 0xAC00 && last <= 0xD7A3 && (last - 0xAC00) % 28 != 0;
+    return '$word${hasFinal ? '을' : '를'}';
+  }
+
+  Future<void> _uploadLook(LookSlot slot) async {
+    if (_pickingPhoto) return;
+    _pickingPhoto = true;
+    try {
+      final bytes = await lookPhotoPicker(slot);
+      if (bytes == null || !mounted) return;
+      final ok = await widget.library.setLookImage(slot, bytes);
+      if (!mounted) return;
+      showNotice(
+        context,
+        ok
+            ? '${_object(slot.label)} 바꿨어요.'
+            : '사진을 저장하지 못했어요. 다른 사진(${Library.maxLookImageBytes ~/ (1024 * 1024)}MB 이하)을 골라 주세요.',
+      );
+    } on Exception {
+      if (mounted) showNotice(context, '사진을 열지 못했어요.');
+    } finally {
+      _pickingPhoto = false;
+    }
+  }
+
+  Future<void> _resetLook(LookSlot slot) async {
+    final ok = await widget.library.clearLookImage(slot);
+    if (!mounted) return;
+    showNotice(
+      context,
+      ok ? '${_object(slot.label)} 기본 이미지로 되돌렸어요.' : '되돌리지 못했어요.',
+    );
+  }
+
+  /// 사진을 올리지 않은 자리에 지금 쓰는 기본 모양을 작게 보여 준다.
+  Widget _defaultPreview(LookSlot slot) {
+    final library = widget.library;
+    return switch (slot) {
+      LookSlot.sky => DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: library.chatSky.colors,
+          ),
+        ),
+      ),
+      LookSlot.companion => switch (library.companion) {
+        Companion.girl => Image.asset(
+          StandingFigure.characterAsset,
+          fit: BoxFit.contain,
+          excludeFromSemantics: true,
+        ),
+        final other => Center(
+          child: Text(
+            other.label,
+            textAlign: TextAlign.center,
+            style: NCBookText.small,
+          ),
+        ),
+      },
+      LookSlot.cover => Padding(
+        padding: const EdgeInsets.all(4),
+        child: Image.asset(
+          library.diaryCover.photo,
+          fit: BoxFit.contain,
+          excludeFromSemantics: true,
+        ),
+      ),
+    };
+  }
+
+  /// 한 자리(커버·배경·캐릭터)의 지금 모습 미리보기, 모양 고르기, 사진 올리기·되돌리기.
+  Widget _lookSection(LookSlot slot, String title, Widget choices) {
+    final image = widget.library.lookImage(slot);
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: NCBookText.body),
+          const SizedBox(height: 6),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                key: ValueKey('preview-${slot.key}'),
+                width: 64,
+                height: 64,
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: NCColors.cream,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: NCColors.botEdge),
+                ),
+                child: image == null
+                    ? _defaultPreview(slot)
+                    : Image.memory(
+                        image.bytes,
+                        fit: BoxFit.cover,
+                        gaplessPlayback: true,
+                        semanticLabel: '${slot.label} 사진',
+                      ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      image == null ? '지금: 기본 모양' : '지금: 올린 사진',
+                      style: NCBookText.small,
+                    ),
+                    Wrap(
+                      spacing: 4,
+                      children: [
+                        TextButton(
+                          key: ValueKey('upload-${slot.key}'),
+                          onPressed: () => _uploadLook(slot),
+                          child: Text(
+                            image == null
+                                ? DiarySettingsScreen.uploadLabel
+                                : DiarySettingsScreen.replaceLabel,
+                          ),
+                        ),
+                        TextButton(
+                          key: ValueKey('reset-${slot.key}'),
+                          onPressed: image == null
+                              ? null
+                              : () => _resetLook(slot),
+                          child: const Text(
+                            DiarySettingsScreen.defaultImageLabel,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          // 사진을 올려 두면 사진이 보이고, 고른 모양은 '기본 이미지로'를 누른 뒤에 보인다.
+          if (image != null)
+            const Text(
+              '사진을 올려 두는 동안에는 아래 모양 대신 사진이 보여요.',
+              style: NCBookText.small,
+            ),
+          choices,
         ],
       ),
     );
@@ -490,27 +684,31 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
               ),
             ),
             const SizedBox(height: 18),
-            FilledButton(
-              onPressed: _saving ? null : _save,
-              child: Text(_saving ? '저장 중…' : DiarySettingsScreen.saveLabel),
-            ),
-            const SizedBox(height: 18),
-            // 고르면 바로 저장되는 항목이라 '설정 저장' 단추 아래에 둔다.
             ListenableBuilder(
               listenable: widget.library,
               builder: (context, _) => _volumeCard(),
             ),
             const SizedBox(height: 18),
+            // 모양과 사진은 한 카드에서 바꾼다(2026-12-07 사용자 요청). 고르면 바로 저장된다.
             ListenableBuilder(
               listenable: widget.library,
               builder: (context, _) => _lookCard(),
+            ),
+            const SizedBox(height: 18),
+            // '설정 저장'은 삭제 카드 바로 위에 둔다(2026-12-07 사용자 요청).
+            FilledButton(
+              onPressed: _saving ? null : _save,
+              child: Text(_saving ? '저장 중…' : DiarySettingsScreen.saveLabel),
             ),
             const SizedBox(height: 18),
             PaperPage(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('저장과 삭제', style: NCBookText.title),
+                  const Text(
+                    DiarySettingsScreen.deleteTitle,
+                    style: NCBookText.title,
+                  ),
                   const SizedBox(height: 6),
                   const Text(
                     DiarySettingsScreen.storageNote,

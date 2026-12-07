@@ -232,6 +232,50 @@ try:
     st, j = call(18104, "/api/scene", {"messages": told, "decor": {"place": "moon"}}); check("unknown decor -> 400", st == 400)
     st, j = call(18104, "/api/scene", {"messages": told, "decor": {"wish": "가" * 201}}); check("long decor wish -> 400", st == 400)
     st, j = call(18104, "/api/scene", {"messages": told, "decor": {"extras": ["cat"]}}); check("unknown extra -> 400", st == 400)
+    # 그림 테마의 배경(2026-12-07): 고른 배경이 그대로 그림의 배경이 된다.
+    # (요청 수 제한에 걸리지 않게 규칙을 바로 부른다.)
+    import decor as _decor
+    for key in ("street", "cafe", "restaurant", "school", "office", "studio", "room", "park", "sea", "bus", "subway"):
+        _d, _err = _decor.clean_decor({"place": key})
+        _sc = _decor.apply_decor({"background": "plain", "weather": "clear", "objects": ["person", "bus"],
+                                  "expression": "calm", "pose": "stand"}, _d, "")
+        check(f"theme place {key} is drawn", _err is None and _sc["background"] == key)
+    st, j = call(18104, "/api/scene", {"messages": told, "decor": {"place": "school"}})
+    check("theme place reaches /api/scene", st == 200 and j["scene"]["background"] == "school")
+    # 자유 요청: 머리색·성별·인원·손에 든 물건·배경 물건이 일기의 기본값보다 앞선다.
+    st, j = call(18104, "/api/scene", {"messages": [{"role": "user", "content": "친구 셋이랑 밥 먹었다"}], "decor": {
+        "wish": "금발 여자 둘이 손에 떡볶이와 텀블러를 들고 있고 벽에 시계"}})
+    sc = j["scene"]
+    check("wish people override the diary", st == 200 and sc["objects"].count("person") == 2
+          and sc["genders"] == ["f", "f"] and sc["hair"] == "blonde")
+    check("wish held items come first", sc["held"] == ["tteokbokki", "tumbler"]
+          and sc["objects"][2:5] == ["tteokbokki", "tumbler", "clock"] and "food" not in sc["objects"])
+    check("all supported wish -> no unmet note", "unmet" not in sc)
+    st, j = call(18104, "/api/scene", {"messages": told, "decor": {"wish": "하늘을 나는 고래와 무지개, 빨간 원피스"}})
+    sc = j["scene"]
+    check("unsupported wish is reported, not dropped", st == 200 and any("고래" in n and "무지개" in n for n in sc["unmet"])
+          and any("원피스" in n for n in sc["unmet"]) and sc["outfit"] == "red" and "dog" not in sc["objects"])
+    st, j = call(18104, "/api/scene", {"messages": told, "decor": {"wish": "강의실에서 짧은 머리 남자 혼자"}})
+    sc = j["scene"]
+    check("wish place and hair length", st == 200 and sc["background"] == "school" and sc["hairLength"] == "short"
+          and sc["objects"].count("person") == 1)
+    # 자세: 자유 요청의 자세가 일기보다 앞서고, 그릴 수 없는 자세·조합은 알린다(서버를 거치지 않고 규칙만).
+    import wish_rules as _wish
+    _base = {"background": "school", "weather": "clear", "objects": ["person"], "expression": "calm", "pose": "stand"}
+    _sc = _wish.apply_wish(_base, "침대에 누워 있다")
+    check("wish lie in bed -> lie pose with a bed in the room", _sc["pose"] == "lie" and "bed" in _sc["objects"]
+          and _sc["background"] == "room" and "unmet" not in _sc)
+    check("wish squat / chair sit", _wish.apply_wish(_base, "쪼그려 앉아 있다")["pose"] == "squat"
+          and _wish.apply_wish(_base, "의자에 앉아 있다")["pose"] == "sit")
+    _sc = _wish.apply_wish(_base, "물구나무 서기")
+    check("unsupported pose is reported, not silently replaced", any("물구나무" in n for n in _sc.get("unmet", []))
+          and "tree" not in _sc["objects"])
+    import decor as _dec
+    check("unsupported pose words are not read as objects", "나무" not in _dec.mock_text("", {"event": "", "wish": "물구나무"}))
+    _sc = _wish.apply_wish({**_base, "background": "bus"}, "누워 있다", place_chosen=True)
+    check("lying in a bus is reported", any("버스" in n for n in _sc.get("unmet", [])))
+    _sc = _wish.apply_wish(_base, "여자 둘이 침대에 누워 있다")
+    check("only one person lies down, reported", any("한 사람만" in n for n in _sc.get("unmet", [])))
 finally:
     p.terminate()
 

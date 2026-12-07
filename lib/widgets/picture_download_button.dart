@@ -1,35 +1,50 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../app/theme/colors.dart';
+import '../app/theme/typography.dart';
+import '../features/books/diary_page.dart';
 import '../features/stitch/stitch_animation.dart';
 import '../models/story.dart';
 import '../services/file_download.dart';
 import 'paper_page.dart';
 
-/// 지금 보이는 그림을 PNG 로 이 기기에 내려받는다. 기기 안에서 그리고, 서버로 보내지 않는다.
+/// 다이어리 한 쪽 전체(날짜·그림·꾸밈·글)를 한 장의 PNG 로 이 기기에 내려받는다
+/// (2026-12-07 사용자 요청). 기기 안에서 그리고, 서버로 보내지 않는다.
 class PictureDownloadButton extends StatefulWidget {
   const PictureDownloadButton({
     super.key,
-    required this.scene,
-    required this.seed,
-    required this.style,
-    required this.date,
+    required this.record,
+    this.photo,
+    this.showsOriginal = false,
+    this.number,
   });
 
   static const label = '그림 다운로드';
   static const noPictureNotice = '아직 내려받을 그림이 없어요. 그림이 만들어진 뒤 다시 눌러 주세요.';
   static const failedNotice = '그림을 내려받지 못했어요. 잠시 뒤 다시 해 주세요.';
-  static const startedNotice = '그림 파일을 내려받기 시작했어요.';
+  static const startedNotice = '페이지 그림 파일을 내려받기 시작했어요.';
 
-  /// 없으면 아직 그림이 없다.
-  final SceneSpec? scene;
-  final int seed;
-  final PictureStyle style;
+  /// 내려받는 쪽의 너비(논리 픽셀)와 배율. 파일은 가로 [exportWidth] × [exportScale] 픽셀이다.
+  static const exportWidth = 540.0;
+  static const exportScale = 2.0;
 
-  /// 파일 이름에 들어갈 기록의 날짜.
-  final DateTime date;
+  /// 쪽 둘레의 여백(논리 픽셀).
+  static const exportMargin = 16.0;
 
-  /// `일필로_그림_2026-12-04.png`
-  static String fileName(DateTime date) => '일필로_그림_${dateKey(date)}.png';
+  /// 내려받을 쪽. 없으면 아직 그림이 없다. 누를 때 부르므로 지금 고친 글이 들어간다.
+  final DailyRecord? Function() record;
+
+  /// 쪽에 붙인 사진 스티커.
+  final Uint8List? photo;
+  final bool showsOriginal;
+  final int? number;
+
+  /// `일필로_페이지_2026-12-04.png`
+  static String fileName(DateTime date) => '일필로_페이지_${dateKey(date)}.png';
 
   @override
   State<PictureDownloadButton> createState() => _PictureDownloadButtonState();
@@ -39,24 +54,30 @@ class _PictureDownloadButtonState extends State<PictureDownloadButton> {
   bool _busy = false;
 
   Future<void> _download() async {
-    final scene = widget.scene;
-    if (scene == null) {
+    final record = widget.record();
+    if (record == null) {
       showNotice(context, PictureDownloadButton.noPictureNotice);
       return;
     }
     setState(() => _busy = true);
     var ok = false;
     try {
-      final png = await paintingPng(scene, widget.seed, widget.style);
+      final png = await pagePng(
+        context,
+        record: record,
+        photo: widget.photo,
+        showsOriginal: widget.showsOriginal,
+        number: widget.number,
+      );
       if (png != null) {
         ok = await FileDownload.save(
           png,
-          PictureDownloadButton.fileName(widget.date),
+          PictureDownloadButton.fileName(record.date),
           'image/png',
         );
       }
     } catch (e) {
-      debugPrint('그림 파일을 만들지 못했어요: $e');
+      debugPrint('페이지 그림 파일을 만들지 못했어요: $e');
     }
     if (!mounted) return;
     setState(() => _busy = false);
@@ -80,5 +101,88 @@ class _PictureDownloadButtonState extends State<PictureDownloadButton> {
           : const Icon(Icons.download_rounded, size: 18),
       label: const Text(PictureDownloadButton.label),
     );
+  }
+}
+
+/// 다이어리와 같은 [DiaryPage] 를 화면 밖에 한 번 그려 PNG 로 굽는다.
+/// 화면에 보이는 쪽과 같은 배치라 꾸밈(사진 스티커·형광펜·손글씨)도 같은 자리에 들어간다.
+Future<Uint8List?> pagePng(
+  BuildContext context, {
+  required DailyRecord record,
+  Uint8List? photo,
+  bool showsOriginal = false,
+  int? number,
+}) async {
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  if (overlay == null) return null;
+  // 그림과 사진을 먼저 준비해 두면 쪽이 처음 그려질 때 이미 다 들어 있다.
+  final page = record.page;
+  await YarnArtwork.load(page.scene, page.seed, page.style);
+  if (photo != null && context.mounted) {
+    await precacheImage(MemoryImage(photo), context);
+  }
+  if (!context.mounted) return null;
+
+  const width = PictureDownloadButton.exportWidth;
+  const margin = PictureDownloadButton.exportMargin;
+  final key = GlobalKey();
+  final entry = OverlayEntry(
+    builder: (context) => Positioned(
+      // 화면 밖(왼쪽)에 둔다. 사용자에게는 보이지 않는다.
+      left: -(width + margin * 2) * 3,
+      top: 0,
+      width: width + margin * 2,
+      child: IgnorePointer(
+        child: ExcludeSemantics(
+          child: MediaQuery(
+            // 수놓는 움직임 없이 다 된 그림으로 그린다.
+            data: MediaQuery.of(context).copyWith(
+              disableAnimations: true,
+              textScaler: TextScaler.noScaling,
+            ),
+            child: A2zScope(
+              child: Material(
+                type: MaterialType.transparency,
+                child: RepaintBoundary(
+                  key: key,
+                  child: ColoredBox(
+                    color: NCColors.cream,
+                    child: Padding(
+                      padding: const EdgeInsets.all(margin),
+                      child: DiaryPage(
+                        record: record,
+                        photo: photo,
+                        showsOriginal: showsOriginal,
+                        number: number,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  overlay.insert(entry);
+  try {
+    // 그림이 들어오고(한 프레임) 바늘이 끝까지 가는(한 프레임) 동안 기다린다.
+    for (var i = 0; i < 4; i++) {
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    final boundary = key.currentContext?.findRenderObject();
+    if (boundary is! RenderRepaintBoundary) return null;
+    final image = await boundary.toImage(
+      pixelRatio: PictureDownloadButton.exportScale,
+    );
+    try {
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      return data?.buffer.asUint8List();
+    } finally {
+      image.dispose();
+    }
+  } finally {
+    entry.remove();
   }
 }

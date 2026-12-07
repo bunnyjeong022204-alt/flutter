@@ -163,12 +163,15 @@ abstract final class DecorCatalog {
         'placeholder': CommonSchemas.dynamicString,
         'value': CommonSchemas.dynamicString,
         'maxLength': Schema.integer(),
+        // 맨 위에 눈에 띄게 둘 칸이면 true.
+        'emphasis': Schema.boolean(),
       },
       required: ['label', 'value'],
     ),
     builder: (context, node, props, buildChild) => _Field(
       label: props.string('label') ?? '',
       hint: props.string('hint'),
+      emphasis: props.boolean('emphasis') ?? false,
       child: _BoundTextField(
         value: props.string('value') ?? '',
         placeholder: props.string('placeholder'),
@@ -311,27 +314,47 @@ class PreviewFailed extends DecorPreviewState {
 }
 
 class _Field extends StatelessWidget {
-  const _Field({required this.label, this.hint, required this.child});
+  const _Field({
+    required this.label,
+    this.hint,
+    this.emphasis = false,
+    required this.child,
+  });
 
   final String label;
   final String? hint;
+
+  /// 강조하는 칸은 테두리 있는 바탕 위에 조금 큰 제목으로 놓는다.
+  final bool emphasis;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    final column = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         if (label.isNotEmpty)
           Text(
             label,
-            style: NCBookText.body.copyWith(fontWeight: FontWeight.w700),
+            style: (emphasis ? NCBookText.title : NCBookText.body).copyWith(
+              fontWeight: FontWeight.w700,
+              color: emphasis ? NCColors.cherryBurgundy : null,
+            ),
           ),
         if (hint != null) Text(hint!, style: NCBookText.small),
         const SizedBox(height: 6),
         child,
       ],
+    );
+    if (!emphasis) return column;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: NCColors.userPaper,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: NCColors.cherryBurgundy, width: 1.4),
+      ),
+      child: Padding(padding: const EdgeInsets.all(12), child: column),
     );
   }
 }
@@ -542,11 +565,28 @@ class _Preview extends StatelessWidget {
         '$message 지금 그림은 그대로예요.',
         style: NCBookText.small.copyWith(color: NCColors.danger),
       ),
-      PreviewReady(:final scene, :final seed, :final style) => PictureSpread(
-        scene: scene,
-        seed: seed,
-        style: style,
-        label: '새 ${style.label} 그림 미리보기',
+      PreviewReady(:final scene, :final seed, :final style) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PictureSpread(
+            scene: scene,
+            seed: seed,
+            style: style,
+            label: '새 ${style.label} 그림 미리보기',
+          ),
+          // 그리지 못한 요청은 조용히 버리지 않고 알린다(2026-12-07 사용자 요청).
+          if (scene.unmet.isNotEmpty)
+            Padding(
+              key: const ValueKey('preview-unmet'),
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                wishUnmetText(scene.unmet),
+                style: NCBookText.small.copyWith(
+                  color: NCColors.cherryBurgundy,
+                ),
+              ),
+            ),
+        ],
       ),
     };
     return Semantics(liveRegion: true, child: body);

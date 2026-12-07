@@ -287,7 +287,9 @@ void main() {
     expect(photos, {'assets/books/diary_heart_lock.webp'});
   });
 
-  testWidgets('다이어리에서 지금 그림을 PNG 원본 크기로 내려받고, 실패하면 알린다', (tester) async {
+  testWidgets('다이어리에서 날짜·그림·꾸밈·글이 담긴 쪽 전체를 한 장으로 내려받고, 실패하면 알린다', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1100, 1500);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -326,17 +328,24 @@ void main() {
 
     await download();
     final (bytes, name, type) = saved.single;
-    expect(name, '일필로_그림_2026-12-01.png');
+    expect(name, '일필로_페이지_2026-12-01.png');
     expect(type, 'image/png');
     // PNG 머리글
     expect(bytes.take(8), [137, 80, 78, 71, 13, 10, 26, 10]);
-    // 가로 1200, 세로 800(IHDR) — 그림의 원래 크기
+    // 쪽 전체(여백 포함 가로 572 × 2배). 세로는 그림(가로의 2/3)보다 길어 날짜와 글이 함께 담긴다.
     int word(int at) =>
         (bytes[at] << 24) |
         (bytes[at + 1] << 16) |
         (bytes[at + 2] << 8) |
         bytes[at + 3];
-    expect((word(16), word(20)), (1200, 800));
+    const w =
+        (PictureDownloadButton.exportWidth +
+            PictureDownloadButton.exportMargin * 2) *
+        PictureDownloadButton.exportScale;
+    expect(word(16), w.round());
+    expect(word(20), greaterThan(w * 1.0));
+    // 화면 밖에 잠시 그린 쪽은 남지 않는다.
+    expect(find.byType(DiaryPage), findsOneWidget);
     expect(find.text(PictureDownloadButton.startedNotice), findsOneWidget);
     // 그림 데이터는 서버로 가지 않는다.
     expect(ai.sceneRequests, isEmpty);

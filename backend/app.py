@@ -304,8 +304,18 @@ middleware = [Middleware(CORSMiddleware, allow_origins=origins, allow_methods=["
 routes = [Route("/", index), Route("/api/health", health), Route("/api/chat", chat, methods=["POST"]),
           Route("/api/page", page, methods=["POST"]),
           Route("/api/scene", scene, methods=["POST"])]
+class _FreshStaticFiles(StaticFiles):
+    """새로 빌드한 앱이 바로 보이도록, 브라우저가 앱 파일을 쓸 때마다 바뀌었는지 묻게 한다.
+    바뀌지 않았으면 304 로 끝나 다시 받지 않는다."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["cache-control"] = "no-cache"
+        return response
+
+
 if (FLUTTER_WEB / "index.html").is_file():
-    routes.append(Mount("/app", app=StaticFiles(directory=FLUTTER_WEB, html=True)))
+    routes.append(Mount("/app", app=_FreshStaticFiles(directory=FLUTTER_WEB, html=True)))
 routes.append(Mount("/voice", app=StaticFiles(directory=VOICE_ASSETS, check_dir=False)))
 
 @contextlib.asynccontextmanager
