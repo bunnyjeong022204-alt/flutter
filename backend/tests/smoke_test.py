@@ -395,6 +395,47 @@ try:
 finally:
     p.terminate()
 
+# 5) Render/Gemini 무료 경로: 비밀 키는 서버에서만 쓰고, 429 뒤에는 프로세스 안에서 호출을 멈춘다.
+from http.server import BaseHTTPRequestHandler as _BaseHandler, ThreadingHTTPServer as _HTTPServer
+gemini_state = {"quota": False, "calls": 0, "key": None}
+
+class _FakeGemini(_BaseHandler):
+    def log_message(self, *a): pass
+    def do_POST(self):
+        gemini_state["calls"] += 1
+        gemini_state["key"] = self.headers.get("x-goog-api-key")
+        self.rfile.read(int(self.headers.get("content-length", "0")))
+        if gemini_state["quota"]:
+            data = b'{"error":{"status":"RESOURCE_EXHAUSTED"}}'
+            self.send_response(429); self.send_header("content-length", str(len(data)))
+            self.end_headers(); self.wfile.write(data); return
+        data = b'data: {"candidates":[{"content":{"parts":[{"text":"오늘 이야기를 들려주셔서 고마워요."}]}}]}\n\n'
+        self.send_response(200); self.send_header("content-type", "text/event-stream")
+        self.send_header("content-length", str(len(data))); self.end_headers(); self.wfile.write(data)
+
+_gemini_server = _HTTPServer(("127.0.0.1", 18191), _FakeGemini)
+threading.Thread(target=_gemini_server.serve_forever, daemon=True).start()
+p = start(18114, {"AI_PROVIDER": "gemini", "GEMINI_API_KEY": "test-secret",
+                  "NIGHTCALL_GEMINI_URL": "http://127.0.0.1:18191/generate", "NIGHTCALL_WARMUP": "0"})
+try:
+    st, j = call(18114, "/api/health")
+    check("Gemini server reports free provider without exposing its key",
+          st == 200 and j["mode"] == "gemini-free" and "test-secret" not in json.dumps(j))
+    st, j = call(18114, "/api/chat", {"messages": HIST})
+    check("Gemini request streams text with server-only key", st == 200 and j["reply"]
+          and gemini_state["key"] == "test-secret")
+    gemini_state["quota"] = True
+    st, j = call(18114, "/api/chat", {"messages": HIST})
+    first_quota_calls = gemini_state["calls"]
+    st2, j2 = call(18114, "/api/chat", {"messages": HIST})
+    check("Gemini quota exhaustion blocks later upstream requests",
+          st == 429 and "한도" in j["error"] and st2 == 429 and gemini_state["calls"] == first_quota_calls)
+    st, j = call(18114, "/api/health")
+    check("health discloses quota stop", st == 200 and "한도" in j.get("notice", ""))
+finally:
+    p.terminate()
+    _gemini_server.shutdown()
+
 import os as _os
 _os.environ["NIGHTCALL_OLLAMA_URL"] = "http://example.com/api/chat"
 check("remote Ollama address is refused", _providers.ollama_url() == "http://localhost:11434/api/chat")

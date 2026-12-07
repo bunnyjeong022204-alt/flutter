@@ -1,4 +1,6 @@
-import 'voice_stub.dart' if (dart.library.js_interop) 'voice_web.dart';
+import 'voice_stub.dart'
+    if (dart.library.js_interop) 'voice_web.dart'
+    if (dart.library.io) 'voice_mobile.dart';
 
 /// 음성 입력 중 생긴 문제. 화면은 이 값을 보고 글쓰기로 돌아간다.
 enum VoiceError {
@@ -33,13 +35,13 @@ enum ListenSupport {
 /// 말하면 글자로 바꾸고(받아쓰기), 글을 소리 내어 읽는다(읽어 주기).
 ///
 /// 둘 다 기기 안에서 처리하는 방식만 쓴다.
-/// - 받아쓰기: 브라우저 음성 인식의 기기 내 모드(`processLocally`)만 쓴다.
+/// - 받아쓰기: 브라우저 음성 인식의 기기 내 모드(`processLocally`) 또는 Android on-device recognizer.
 ///   이 모드를 쓸 수 없으면 클라우드 인식으로 넘기지 않고 마이크를 끈다.
 /// - 읽어 주기: Supertonic 3 모델을 이 브라우저 안(onnxruntime-web)에서 돌린다.
 ///   모델 파일은 앱 서버가 이 컴퓨터에서 내려준다. 브라우저의 기본 목소리(speechSynthesis)는
 ///   온라인 목소리를 쓸 수 있어 쓰지 않는다.
 abstract class VoiceService {
-  /// 지금 플랫폼에 맞는 구현. 웹이 아니면 아무 기능도 없는 구현이다.
+  /// 지금 플랫폼에 맞는 구현.
   factory VoiceService.platform() => createPlatformVoice();
 
   /// 기기 안 받아쓰기를 쓸 수 있는지 살핀다.

@@ -46,7 +46,7 @@ class DiarySettingsScreen extends StatefulWidget {
   static const restoreLabel = '기본 이름으로';
   static const nameTitle = '다이어리 이름';
   static const lookTitle = '모양 바꾸기';
-  static const lookNote = '모양을 고르거나 사진을 올리면 바로 바뀌고 이 브라우저에 저장돼요. 기록은 그대로예요.';
+  static const lookNote = '모양을 고르거나 사진을 올리면 바로 바뀌고 이 기기에 저장돼요. 기록은 그대로예요.';
   static const coverLabel = '다이어리 커버';
   static const skyLabel = '대화창 배경';
   static const companionLabel = '캐릭터';
@@ -84,8 +84,7 @@ class DiarySettingsScreen extends StatefulWidget {
 
   static const deleteTitle = '삭제';
   static const photoNote =
-      '올린 사진은 밖으로 보내지 않고 '
-      '이 브라우저 안(IndexedDB)에만 저장해요. 암호화하지 않아요. 모든 기록 삭제로는 지워지지 않고, '
+      '올린 사진은 밖으로 보내지 않고 이 기기에만 저장해요. 암호화하지 않아요. 모든 기록 삭제로는 지워지지 않고, '
       '‘기본 이미지로’를 누르면 지워져요.';
   static const uploadLabel = '사진 올리기';
   static const replaceLabel = '사진 바꾸기';
@@ -93,15 +92,16 @@ class DiarySettingsScreen extends StatefulWidget {
 
   /// 실제 저장·전송 방식과 맞춘 안내. 사진은 어디로도 보내지 않는다.
   static const storageNote =
-      '글·그림·대화·사진은 이 브라우저에만 저장돼요. 설정에서 올린 사진도 마찬가지예요. '
-      '암호화하지 않으며, 브라우저의 사이트 데이터를 지우면 함께 사라질 수 있어요.';
+      '저장한 글·그림·대화·사진과 설정은 이 기기에만 보관돼요. 웹에서는 브라우저의 사이트 데이터를 지우면 함께 사라질 수 있어요. '
+      '암호화하지 않아요.';
   static const sendingNote =
-      '사진은 밖으로 보내지 않아요(그림 참고 사진도 이 기기에서만 읽어요). '
-      '대화 글은 이 컴퓨터에서 도는 앱 서버로 보내요. 답장은 이 컴퓨터의 무료 로컬 AI(Ollama)가 '
-      '만들고, 이때 지금 이야기와 관련 있는 지난 기록 몇 개를 함께 읽어요. 페이지는 무료 규칙으로 '
-      '만들어요. 외부 AI로는 보내지 않아요. '
-      '음성 입력은 브라우저 받아쓰기의 기기 내 모드로만 듣고, 이 모드가 없는 브라우저에서는 '
-      '마이크를 꺼요. 답을 읽어 주는 목소리는 이 브라우저 안에서 Supertonic으로 만들어요.';
+      '사진 파일과 녹음 소리는 서버로 보내지 않아요. 대화 글과 선택된 관련 기록 일부는 '
+      'Render 앱 서버를 거쳐 Google Gemini 무료 등급으로 전송돼 답변에 사용돼요. '
+      'Google은 무료 등급에 입력된 내용을 제품 개선에 사용할 수 있어요. 페이지 글과 그림 장면은 '
+      'Render 서버의 무료 규칙으로 처리해요. 무료 한도에 닿으면 AI 답변 요청을 멈추며 결제를 시도하지 않아요. '
+      'Render 무료 서버가 잠들면 다시 깨어나는 첫 요청에 약 1분 걸릴 수 있어요. '
+      '음성 입력은 브라우저 또는 Android 기기 안에서 글로 바꿔요. 인식된 글을 보내면 위 대화 경로로 전송돼요. '
+      '기기 안 음성 답변을 사용할 수 없는 기기에서는 답을 글로 확인해 주세요.';
 
   final Library library;
 

@@ -1,5 +1,16 @@
 # IL FILO — 다음 AI를 위한 핸드오프
 
+## 2026-12-07 — Render·Gemini 무료 등급·Android 구현
+
+사용자가 일필로를 폰에서 어디서나 쓰기 위해 Render 배포와 Android APK 지원을 승인했다. 온라인 대화에는 Gemini API 무료 등급을 사용하고, 총 예산은 0원이다. 사용자는 Google Cloud Billing 계정을 연결하지 않기로 했고 무료 quota 소진 시 요청을 멈추도록 했다. Settings에는 대화 글·관련 기록이 Render와 Gemini로 전송됨, Google 무료 등급 입력이 제품 개선에 쓰일 수 있음, 사진과 녹음은 전송하지 않음, Render 무료 서버가 잠들면 첫 요청에 약 1분 걸릴 수 있음이 안내되어야 한다.
+
+- 이 변경은 원래 작업 폴더의 미커밋 변경을 보존하기 위해 별도 clone `.codex-mobile-work`에서 진행했다. clone은 최신 `main`에서 시작했고 이 변경은 아직 커밋/푸시하지 않았다.
+- `render.yaml`: Render Free Web Service, Python backend, Gemini provider, proxy HTTPS, health check, rate limit, secret-only `GEMINI_API_KEY`.
+- `backend/providers.py`: 고정 무료 모델 Gemini SSE 응답, API key는 server env만, 429 뒤 프로세스 동안 quota latch, 유료 fallback 없음. 로컬 Ollama는 개발 기본값, 페이지/장면은 규칙 기반.
+- Android는 `API_BASE_URL` 빌드 define을 사용한다. Debug emulator 기본 주소는 `10.0.2.2:8000`, release에는 실제 HTTPS URL을 넘겨야 한다. Android 음성 입력은 `SpeechRecognizer.createOnDeviceSpeechRecognizer`만 사용(API 31+); 기기 내 한국어 음성 모델이 없으면 사용 불가다. Android 음성 답장 읽기는 미구현이다. iOS는 Mac/Xcode 부재로 범위 제외.
+- 실제 Render 서비스 생성, Gemini 키 입력, 서비스 URL 설정, Android 실기기 마이크 검증은 사용자의 계정·기기에서 해야 한다. 결제 계정을 연결하지 않는다. 실제 Gemini API는 테스트하지 않았다.
+- 필수 검증은 `flutter analyze`, `flutter test`, backend smoke, APK build. 이 clone의 도구체인 상태를 확인하고 아직 실행하지 않은 검증을 완료된 것처럼 보고하지 않는다.
+
 작성 기준: 2026-12-03 (Asia/Seoul). 이 문서는 현재 진행 중인 포트폴리오 작업을 새 AI에게 넘기는 요약이다. 먼저 `AGENTS.md`, `AI_GUIDE/README.md`, `AI_GUIDE/PROJECT_RULES.md`, `AI_GUIDE/PRODUCT_TERMS.md`, `AI_GUIDE/CHANGELOG.md`와 이 문서의 링크된 PRD를 읽는다. 과거 Handoff나 GitHub README의 임시 결정보다 최신 사용자의 명시적 결정을 우선한다.
 
 ## 업데이트: PRD·디자인 시스템 감사 후 변경 사항
@@ -8,9 +19,9 @@
 
 - 마지막 확인 시 GitHub `main`은 `9af56a3` (`design: separate danger/warning colours, theme follows design tokens`)이었고 PRD는 v0.4였다. `docs/DESIGN_SYSTEM.md` v0.2와 `docs/design_tokens.json`이 `main`에 올라와 있다.
 - 디자인 시스템 v0.2에는 분리된 경고·오류 색, Material 기본 색을 역할 토큰에 연결하는 설정, 포트폴리오·슬라이드 본문 Pretendard가 반영됐다. 앱의 글꼴 지정은 바꾸지 않았다. A2Z와 Neujot은 사용자가 상업 이용 가능한 무료 글꼴이라고 확인했지만 저장소에 라이선스 원문은 없다.
-- GitHub `main`에는 브라우저 음성 입출력, 설정, 일지·그림 이름 변경, 원문/AI 정리글 선택, 같은 날짜 기록 이어 쓰기가 구현돼 있다. Chrome 음성 인식은 Google 서비스를 거칠 수 있다. RAG와 스토리 이미지 내보내기는 아직 계획이다.
+- 이 checkout의 앱에는 설정, 원문/AI 정리글 선택, 같은 날짜 기록 이어 쓰기, 앱 내 관련 기록 찾기와 전체 페이지 PNG 내보내기가 구현돼 있다. 웹 음성 인식은 기기 내 모드만 사용한다. 온라인 AI 전송·quota 처리와 Android on-device 음성 입력 상세는 이 문서 맨 위의 2026-12-07 업데이트를 따른다.
 - 사용자는 그림을 더 잘 만들기 위한 **참고 사진 반영과 장소별 배경 확장**을 2차 개발로 옮기기로 했다. 현재 코드의 기기 내 색감·밝기 반영은 실험 구현이며 MVP의 완료 약속으로 보장하지 않는다. 실내 배경은 연습실·방에 더해 카페·교실·식당을 지원한다(이후 사용자 요청으로 구현). 그 밖의 장소는 2차 개발이다.
-- 화면에 효과음 아이콘은 없고, 설정의 ‘효과음’ 스위치로 켜고 끈다(이 브라우저에 저장). 기본 상태는 켜짐이다. 설정은 다이어리와 오프닝 오른쪽 아래 아이콘에서 같은 화면으로 연다. 답장 읽어 주기는 음성으로 보낸 말의 답장에만 한다. 유료 AI 경로는 아예 없다.
+- 화면에 효과음 아이콘은 없고, 설정의 ‘효과음’ 스위치로 켜고 끈다(로컬에 저장). 기본 상태는 켜짐이다. 설정은 다이어리와 오프닝 오른쪽 아래 아이콘에서 같은 화면으로 연다. 온라인 AI는 사용자가 승인한 Gemini 무료 등급만 허용하며 Cloud Billing 계정을 연결하지 않는다. quota 초과 시 호출을 중단하고 paid fallback을 두지 않는다.
 - PRD v0.5와 관련 규칙 문서의 최신 수정은 현재 작업 폴더에만 있으며 아직 커밋·푸시되지 않았다. 여기에는 ‘제품명 미정’ 문구 삭제, 항상 0원 정책, 참고 사진·배경 확장의 2차 개발 분류가 반영돼 있다.
 - 후속 요청으로 백엔드의 Anthropic/OpenAI 제공자, 네트워크 호출 helper, API 키·제공자 선택 경로를 제거했다. 현재 로컬 `backend/providers.py`의 `make_provider()`는 mock만 반환한다. 관련 스모크 테스트도 mock 고정 동작에 맞게 고쳤지만 실행하지 않았다.
 - 위 백엔드·PRD 수정과 이 핸드오프 보강은 아직 로컬 미커밋 상태다. 별도 checkout의 AI는 GitHub `main`만 보고 최신 로컬 변경이 이미 올라왔다고 가정하지 않는다. 사용자의 지시 없이 이 변경을 되돌리거나 덮어쓰지 않는다.
@@ -55,7 +66,7 @@
 - 일지는 `내 원문만` 또는 `AI 정리글 (음성 메모 시 편해요)`를 선택해 보여주는 방향이다. 두 출처를 보존하고 설정은 다이어리 안에 둔다.
 - 사용자는 일지와 그림 화면 이름을 설정에서 바꿀 수 있어야 한다.
 - 실뜨기와 십자수 스타일을 유지한다. 그림은 사건·장소·인물의 핵심을 지키면서 색, 배경, 사물, 화풍을 사용자 의도에 맞게 조정한다.
-- 백엔드와 AI 모델 사용료는 모두 **0원**이다. 비용이 드는 Claude/OpenAI API를 호출하지 않는다. 무료가 확실하지 않으면 로컬 처리나 명확히 표시된 mock을 검토한다.
+- 예산은 **0원**이다. 온라인 대화는 승인된 Gemini 무료 등급, Render 배포는 무료 플랜. Google Cloud Billing 계정은 연결하지 않고 한도 초과 시 요청을 차단한다. API 키는 서버 비밀 환경변수로만 설정한다.
 - 개인용 웹 시제품이며 계정·공개 피드·다중 사용자 기능은 범위 밖이다. 로컬 저장은 암호화되지 않으므로 안전하다고 표현하지 않는다.
 
 ## 포트폴리오 상세 페이지의 권장 흐름
@@ -78,7 +89,7 @@
 
 구현된 흐름에는 정원 대문 오프닝, 텍스트 대화와 세션 맥락, ‘페이지 만들기’ 후 오늘의 페이지 생성(실제 API 또는 mock), 제목·본문 수정, 장면 다시 그리기, 털실·자수 표현, 기록 저장, 글 중심·그림 중심 책 보기와 페이지 넘김이 포함된다. 최근 main에는 날짜당 한 기록 규칙, 중복 날짜 저장 차단, 기존 일지 편집에서 본문 뒤에 내용을 덧붙이는 동작도 반영됐다.
 
-**GitHub main 기준 아직 구현되지 않은 항목:** 과거 기록 RAG와 셀카·그림 스토리 이미지 내보내기. 대화 응답은 mock 또는 당시 `main`의 명시적 유료 API 설정에 따라 달라질 수 있었다. 로컬 미커밋 변경에서는 유료 제공자 코드를 제거하고 mock만 사용한다. 새 작업은 최신 작업 폴더의 구현을 확인하고, 포트폴리오 문구에서 구현/계획/mock을 구분한다.
+**이 구현 체크아웃의 상태:** 앱 내 관련 기록 검색은 브라우저 로컬에 구현돼 있다. 온라인 대화는 Render/Gemini 무료 등급으로 응답한다. 배포 후 실제 API 키와 Render 주소를 사용해 검증하기 전에는 운영 상태를 완료로 적지 않는다. 포트폴리오 문구는 구현/계획/mock을 구분한다.
 
 ## 2차 발전 방향과 공유 사용 사례
 

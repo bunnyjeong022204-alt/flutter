@@ -1,12 +1,9 @@
-"""무료 로컬 대화 제공자.
-
-대화 답장은 이 컴퓨터의 Ollama(gemma3:4b)가 만들고, 글·장면은 무료 규칙(mock_story)으로 만든다.
-유료·클라우드 API는 없다. Ollama 주소는 이 컴퓨터(localhost)만 받는다.
-"""
+"""로컬 Ollama, 승인된 Gemini 무료 등급, 로컬 규칙 제공자."""
 import json
 import os
 import re
 import socket
+import threading
 import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
@@ -315,6 +312,127 @@ class OllamaProvider(MockProvider):
         return None if self.model in names else OLLAMA_NO_MODEL
 
 
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+GEMINI_TIMEOUT = 110
+GEMINI_LIMIT_NOTICE = (
+    "Gemini 무료 사용 한도에 닿아 AI 답변 요청을 멈췄어요. 결제는 시도하지 않아요. "
+    "무료 한도가 다시 열리면 서버를 재시작한 뒤 이용해 주세요."
+)
+
+
+class GeminiProvider(MockProvider):
+    """Render 용 Gemini 무료 등급 답장. 키는 서버 환경변수에서만 읽는다.
+
+    Google 의 429/quota 응답을 받으면 이 프로세스가 끝날 때까지 후속 Gemini 호출을 막는다.
+    Render 프로젝트는 결제 계정을 연결하지 않는다는 운영 조건과 함께 과금을 차단한다.
+    페이지와 장면은 상위 MockProvider 의 무료 규칙을 계속 사용한다.
+    """
+    name = "gemini-free"
+    mode = "gemini-free"
+
+    def __init__(self, api_key=None, model=GEMINI_MODEL, timeout=GEMINI_TIMEOUT):
+        self.api_key = api_key if api_key is not None else os.environ.get("GEMINI_API_KEY", "").strip()
+        self.model = model
+        self.timeout = timeout
+        self._quota_blocked = False
+        self._quota_lock = threading.Lock()
+
+    def status(self):
+        if not self.api_key:
+            return "Gemini API 키가 서버에 설정되지 않았어요. 앱 소유자가 Render 비밀 환경변수에 등록해야 해요."
+        with self._quota_lock:
+            return GEMINI_LIMIT_NOTICE if self._quota_blocked else None
+
+    def _url(self):
+        test_url = os.environ.get("NIGHTCALL_GEMINI_URL", "").strip()
+        if test_url:
+            parts = urlsplit(test_url)
+            if parts.scheme == "http" and parts.hostname in _LOOPBACK:
+                return test_url
+        return f"{GEMINI_BASE_URL}/{self.model}:streamGenerateContent?alt=sse"
+
+    def _reply(self, system, messages):
+        return "".join(self._reply_stream(system, messages))
+
+    def _reply_stream(self, system, messages):
+        with self._quota_lock:
+            if self._quota_blocked:
+                raise ProviderError(GEMINI_LIMIT_NOTICE, status=429)
+        if not self.api_key:
+            raise ProviderError(self.status(), status=503)
+
+        body = {
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": [
+                {"role": "model" if m["role"] == "assistant" else "user",
+                 "parts": [{"text": m["content"]}]}
+                for m in messages
+            ],
+            "generationConfig": {"temperature": 0.7, "maxOutputTokens": 300},
+        }
+        request = urllib.request.Request(
+            self._url(),
+            data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+            method="POST",
+            headers={
+                "content-type": "application/json",
+                "x-goog-api-key": self.api_key,
+            },
+        )
+        try:
+            response = urllib.request.urlopen(request, timeout=self.timeout)
+        except urllib.error.HTTPError as e:
+            try:
+                error_body = json.loads(e.read().decode("utf-8", "replace"))
+            except (ValueError, UnicodeError):
+                error_body = {}
+            status = error_body.get("error", {}).get("status")
+            if e.code == 429 or status == "RESOURCE_EXHAUSTED":
+                with self._quota_lock:
+                    self._quota_blocked = True
+                raise ProviderError(GEMINI_LIMIT_NOTICE, status=429) from None
+            if e.code in (401, 403):
+                raise ProviderError("Gemini API 키 또는 무료 등급 설정을 확인해 주세요.", status=503) from None
+            raise ProviderError("Gemini 서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.", status=502) from None
+        except (TimeoutError, socket.timeout):
+            raise ProviderError("Gemini 답변이 늦어지고 있어요. 잠시 뒤 다시 시도해 주세요.", status=504) from None
+        except (urllib.error.URLError, OSError, ValueError):
+            raise ProviderError("Gemini 서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.", status=502) from None
+
+        got = False
+        try:
+            with response as stream:
+                for raw in stream:
+                    line = raw.decode("utf-8", "replace").strip()
+                    if not line.startswith("data:"):
+                        continue
+                    try:
+                        data = json.loads(line[5:].strip())
+                    except ValueError:
+                        continue
+                    candidates = data.get("candidates", []) if isinstance(data, dict) else []
+                    if not candidates:
+                        continue
+                    content = candidates[0].get("content", {})
+                    for part in content.get("parts", []):
+                        text = part.get("text")
+                        if isinstance(text, str) and text:
+                            got = True
+                            yield text
+        except (TimeoutError, socket.timeout):
+            raise ProviderError("Gemini 답변이 늦어지고 있어요. 잠시 뒤 다시 시도해 주세요.", status=504) from None
+        except (OSError, ValueError):
+            raise ProviderError("Gemini 응답을 읽지 못했어요. 잠시 뒤 다시 시도해 주세요.", status=502) from None
+        if not got:
+            raise ProviderError("Gemini가 답을 만들지 못했어요. 입력한 글은 남아 있어요.", status=502)
+
+
 def make_provider():
-    """대화는 로컬 Ollama, 글·장면은 무료 규칙. 유료 API 설정·키는 읽지 않는다."""
+    """Provider 선택은 서버 환경변수만 따른다. 유료 제공자 경로는 없다."""
+    provider = os.environ.get("AI_PROVIDER", "ollama").strip().lower()
+    if provider == "gemini":
+        return GeminiProvider()
+    if provider == "mock":
+        return MockProvider()
     return OllamaProvider()

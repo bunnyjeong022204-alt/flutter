@@ -54,7 +54,7 @@ class Composer extends StatelessWidget {
   static const listeningTitle = '듣고 있어요…';
   static const listeningNote =
       '다 말하면 마이크나 ‘멈추기’를 눌러 주세요. 들은 글은 입력창에서 확인한 뒤 보내요. '
-      '브라우저의 기기 안 받아쓰기로만 들어요.';
+      '기기 안 받아쓰기로만 들어요.';
   static const stopLabel = '멈추기';
 
   final TextEditingController controller;

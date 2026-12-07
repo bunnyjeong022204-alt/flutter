@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: il-filo-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
+    healthCheckPath: /api/health
+    envVars:
+      - key: AI_PROVIDER
+        value: gemini
+      - key: HOST
+        value: 0.0.0.0
+      - key: TRUST_PROXY_HEADERS
+        value: "1"
+      - key: RATE_LIMIT_REQUESTS
+        value: "20"
+      - key: RATE_LIMIT_WINDOW_SECONDS
+        value: "60"
+      - key: GEMINI_API_KEY
+        sync: false

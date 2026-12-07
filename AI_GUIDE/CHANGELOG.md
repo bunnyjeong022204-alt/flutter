@@ -798,3 +798,17 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - Changed the handoff so both Codex and Claude Code may run/build/analyze/test Flutter and launch the app in a browser, subject to the available toolchain and current user direction.
 - Reason: the user confirmed Flutter can now be run from Codex; the Claude-only limitation was outdated.
 - Checks: reviewed the updated instruction and ran `git diff --check`. Flutter was not run for this documentation-only change. Not committed or pushed.
+
+## 2026-12-07 14:14 KST — Codex
+
+- Files: `render.yaml`, `backend/.env.example`, `backend/{README.md,app.py,providers.py,tests/smoke_test.py}`, `android/app/src/{main/AndroidManifest.xml,debug/AndroidManifest.xml,main/kotlin/com/example/night_call/MainActivity.kt}`, `lib/services/{ai_service.dart,voice_service.dart,voice_mobile.dart}`, `lib/features/{books/diary_settings_screen.dart,call/call_screen.dart,call/composer.dart}`, `test/app_flow_test.dart`, `README.md`, `diary_and_picture_book_prd.md`, `docs/{FEATURE_CATALOG.md,HANDOFF_FOR_NEXT_AI.md}`, `AI_GUIDE/PROJECT_RULES.md`.
+- Added Render Free Web Service configuration, server-side Gemini free-tier streaming, process-level 429 quota blocking, HTTPS/API base URL configuration and longer cold-start timeouts. Added Android internet/microphone permissions and on-device-only speech input. Updated Settings privacy/cold-start notice and deployment/product handoff documents. Added fake Gemini coverage and updated the microphone privacy expectation.
+- Reason: user approved Render + Gemini free tier with no billing account and requested a stop at quota, Settings disclosure, and a roughly one-minute wake-up notice; Android APK was the initial anywhere-phone target.
+- Checks: `flutter analyze --no-pub` passed; `flutter test --no-pub` passed (178 tests); `git diff --check` passed. `backend/tests/smoke_test.py` could not run because this checkout has no Python interpreter/venv. `flutter build apk` was attempted with `API_BASE_URL=https://il-filo-api.onrender.com` but could not run because Android SDK is not installed. Real Gemini/Render and Android device were not tested. No commit/push.
+
+## 2026-12-07 14:16 KST — Codex
+
+- Files: `docs/HANDOFF_FOR_NEXT_AI.md`, `docs/FEATURE_CATALOG.md`.
+- Replaced older handoff notes that incorrectly described Chrome speech as cloud-processed and RAG/page export as unimplemented; clarified that local storage is device-specific for Android and browser-specific for web.
+- Reason: align the durable feature/handoff snapshots with the newly approved deployment and current app behavior.
+- Checks: `git diff --check` passed. Documentation-only; Flutter was not rerun. Not committed or pushed.

@@ -51,7 +51,8 @@ MAX_OMITTED = 100000
 MAX_PAGE_MESSAGES = 120  # 페이지를 만들 때는 통화 앞부분까지 읽는다
 MAX_SESSION_ID = 64
 MAX_CHARS = 2000
-RATE_LIMIT, RATE_WINDOW = 20, 60  # IP당 60초에 20회
+RATE_LIMIT = max(1, int(os.environ.get("RATE_LIMIT_REQUESTS", "20")))
+RATE_WINDOW = max(1, int(os.environ.get("RATE_LIMIT_WINDOW_SECONDS", "60")))
 _hits = collections.defaultdict(collections.deque)
 
 
@@ -118,7 +119,7 @@ _warm_lock = threading.Lock()
 
 
 def warm_up_soon():
-    """로컬 AI 모델을 뒤에서 미리 올린다. 첫 답장을 기다리는 시간을 줄이려는 것이다."""
+    """로컬 개발 모델을 미리 올린다. 온라인 Gemini 제공자는 따로 준비할 모델이 없다."""
     if os.environ.get("NIGHTCALL_WARMUP", "1") == "0":
         return
     with _warm_lock:
@@ -142,7 +143,7 @@ async def health(request):
     out = {"ok": True, "provider": provider.name, "mode": provider.mode}
     status = getattr(provider, "status", None)
     if status:
-        # 로컬 AI(Ollama)가 꺼져 있거나 모델이 없으면 대화창이 처음부터 안내할 수 있게 한다.
+        # Ollama 문제나 Gemini 무료 quota 상태를 대화창이 처음부터 안내한다.
         notice = await run_in_threadpool(status)
         if notice:
             out["notice"] = notice
@@ -296,10 +297,10 @@ async def scene(request):
                               options=lambda payload: clean_decor(payload.get("decor")))
 
 
-# 같은 주소(127.0.0.1:8000)에서 연 페이지만 API를 쓰는 게 기본값. 다른 주소가 필요하면 .env의 ALLOWED_ORIGINS.
+# 브라우저 클라이언트의 출처를 제한한다. Android 네이티브 HTTP 요청은 CORS 대상이 아니다.
 origins = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()]
 middleware = [Middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST"],
-                         allow_headers=["content-type"])] if origins else []
+                         allow_headers=["content-type"], max_age=600)] if origins else []
 
 routes = [Route("/", index), Route("/api/health", health), Route("/api/chat", chat, methods=["POST"]),
           Route("/api/page", page, methods=["POST"]),
@@ -331,4 +332,10 @@ if __name__ == "__main__":
     import uvicorn
 
     log.info("provider=%s mode=%s", provider.name, provider.mode)
-    uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("PORT", "8000")))
+    uvicorn.run(
+        app,
+        host=os.environ.get("HOST", "127.0.0.1"),
+        port=int(os.environ.get("PORT", "8000")),
+        proxy_headers=os.environ.get("TRUST_PROXY_HEADERS", "0") == "1",
+        forwarded_allow_ips="*" if os.environ.get("TRUST_PROXY_HEADERS", "0") == "1" else "127.0.0.1",
+    )

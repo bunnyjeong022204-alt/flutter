@@ -355,7 +355,8 @@ void main() {
     await settle(tester);
     // 처음에는 소리가 어디로 가는지 알리고 묻는다. 취소하면 듣지 않는다.
     expect(find.textContaining('기기 내 모드로만'), findsOneWidget);
-    expect(find.textContaining('Google'), findsNothing);
+    expect(find.textContaining('Render'), findsOneWidget);
+    expect(find.textContaining('Gemini 무료 등급'), findsOneWidget);
     await tester.tap(find.text('취소'));
     await settle(tester);
     expect(voice.listening, isFalse);

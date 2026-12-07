@@ -97,21 +97,29 @@ class HttpAiService implements AiService {
   static const maxPageMessages = 120;
   static const maxBodyBytes = 200 * 1024;
 
-  static const _configured = String.fromEnvironment('API_BASE');
+  static const _configured = String.fromEnvironment('API_BASE_URL');
+  static const _legacyConfigured = String.fromEnvironment('API_BASE');
   static const _connectMessage = '서버에 연결하지 못했어요. 서버가 켜져 있는지 확인해 주세요.';
   static const _pageMessage = '페이지를 만들지 못했어요. 다시 시도해 주세요.';
 
-  /// 답장은 이 컴퓨터의 로컬 AI 가 CPU 로 만들어서, 처음에는 모델을 올리느라 오래 걸린다.
-  /// 서버의 Ollama 대기 시간(180초)보다 조금 길게 기다린다.
+  /// Gemini 답장과 Render 무료 인스턴스의 기동 시간을 기다린다.
   static const chatTimeout = Duration(seconds: 200);
 
   final http.Client _client;
   final Uri _base;
 
-  /// `--dart-define=API_BASE=...` 가 있으면 그 주소를 쓴다.
-  /// 없으면 웹은 화면을 내려준 서버, 그 밖에는 로컬 서버를 쓴다.
+  /// API_BASE_URL(또는 이전 API_BASE)을 지정하면 그 주소를 쓴다.
+  /// 없으면 웹은 같은 출처, Android debug는 emulator 서버를 사용한다.
   static Uri defaultBaseUrl() {
     if (_configured.isNotEmpty) return Uri.parse(_configured);
+    if (_legacyConfigured.isNotEmpty) return Uri.parse(_legacyConfigured);
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      return Uri.parse(
+        kReleaseMode
+            ? 'https://api-base-url-not-configured.invalid'
+            : 'http://10.0.2.2:8000',
+      );
+    }
     return kIsWeb ? Uri.base : Uri.parse('http://127.0.0.1:8000');
   }
 
@@ -119,7 +127,7 @@ class HttpAiService implements AiService {
   Future<bool> checkMockMode() async {
     final data = await _request(
       () => _client.get(_base.resolve('/api/health')),
-      timeout: const Duration(seconds: 8),
+      timeout: const Duration(seconds: 90),
     );
     final mode = data['mode'];
     if (mode is! String) throw const AiException(_connectMessage);
@@ -281,7 +289,7 @@ class HttpAiService implements AiService {
     String path,
     String sessionId,
     List<int> body, {
-    Duration timeout = const Duration(seconds: 45),
+    Duration timeout = const Duration(seconds: 120),
   }) async {
     final data = await _request(
       () => _client.post(

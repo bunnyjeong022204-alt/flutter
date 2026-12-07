@@ -41,7 +41,7 @@
   - The 오프닝 shows “오늘 하루를 말하거나 적어주세요” directly under the iron gate, larger than before (22px). It is plain text: it must not look like or act as a button or link (superseded the earlier tappable invitation). Tapping the gate still opens 대화창.
   - The whole app uses one font, A2Z (에이투지체). Neujot was removed.
   - AI words in 대화창 stay grey but must be clearly readable over the sky; other screens keep their colours.
-  - Chat replies stay on the free local Ollama model. Replies are streamed as they are generated; the model is warmed up when the server starts and when the app opens. Do not switch to paid APIs or download models on the user's behalf.
+- Chat replies use the user's approved Gemini API free tier on Render for online use, and local Ollama for local development. Never attach billing to the Gemini project. If Gemini reports quota exhaustion, stop requests; do not fall back to a paid model. The key lives only in Render's secret environment variables.
   - 다이어리 shows “나의 챕터를 완성해요” above the single diary book.
   - Settings show 다이어리 시작일 and 한 권 완성 기준 in one card.
 - Portfolio presentation uses a garden-themed invitation as the entry to the IL FILO page, not the app's garden gate. The portfolio itself should carry garden, yarn, and cross-stitch motifs.
@@ -49,14 +49,15 @@
 
 ## Cost and privacy limits
 
-- Total backend and AI model cost must be 0 KRW. Do not call paid Claude or OpenAI APIs.
-- This is an unconditional product rule: no paid or cloud AI. 대화창 replies come from Ollama running on this computer (`http://localhost:11434/api/chat`, model `gemma3:4b`; user request, 2026-12-04). The backend accepts only a localhost Ollama address. 오늘의 페이지 text and scenes still use the free local rules (mock). Paid provider classes, API keys, and provider-selection overrides must not be present in the runtime. Never rely on a temporary free tier.
-- If Ollama is off or the model is missing, the 대화창 shows a Korean notice (at start and on send), keeps the typed text, and the app keeps working.
+- User budget is 0 KRW, including model use. The online deployment is explicitly authorized to use Gemini's free tier, but no Google Cloud Billing account may be attached. Do not make paid Claude/OpenAI/Gemini API calls or enable paid fallback.
+- Render online mode uses only the fixed Gemini free-tier model selected in `backend/providers.py`. The API key is a server-only Render secret (`GEMINI_API_KEY`), never an APK compile define. When the provider reports quota exhaustion, block subsequent upstream calls for that process and show a Korean notice. No paid provider fallback exists. Local development defaults to Ollama; pages/scenes use free local rules.
+- Records and photos remain on the user's device; local storage is unencrypted. For online replies, conversation text and up to three selected related memory snippets pass through Render and are sent to Google Gemini. The Settings screen must disclose this and Google's possible use of free-tier inputs for product improvement. Photo files and recorded audio are never sent. Speech is transcribed on-device before the user submits its text.
+- Render free instances can sleep; explain that the first wake-up request may take about one minute. Free hosting limits can change; do not promise uptime or permanent storage.
 - Reference-photo influence on generated scenes and further location-specific backgrounds are phase-two work. Café, school (classroom) and restaurant interiors were built on 2026-12-03 at the user's request, alongside the studio and room interiors; other places (office, etc.) remain phase two. The current prototype's simple local photo tint is experimental, not an MVP promise.
 - There is no sound-effect icon on screen. Sound is turned on or off with the ‘효과음’ switch in 설정, saved in this browser (`app.sound.v1`). When off, no sound effect plays. Sound is ON by default (user decision, 2026-12-03; the switch was added on user request, 2026-12-04).
 - 설정 has one screen. The 오프닝 settings icon (bottom right) and the 다이어리 settings icon both open it (user request, 2026-12-04).
 - Read-aloud (TTS) reads only the AI reply to a message the user sent by voice. Typed messages are not read aloud (user-confirmed, 2026-12-03).
-- Voice must be processed on the device (user request, 2026-12-04). Speech input uses only the browser's on-device recognition mode (Web Speech API `processLocally = true`, `ko-KR`). Never fall back to the default cloud recognition or a cloud API. If the browser has no on-device mode, the microphone is shown off and the 대화창 asks for typed text. If Chrome needs the Korean language pack, the app asks before calling `install()`. Read-aloud uses Supertonic 3 running in the browser (onnxruntime-web, WebGPU or WebAssembly). Its model files are downloaded once with `backend/fetch_voice_assets.py` into `backend/voice_assets/` (not in git) and served by the app server at `/voice/`. The browser's `speechSynthesis` is not used, because it may pick online voices. No hosted Supertonic API.
+- Voice must be processed on-device. Web speech recognition uses only Web Speech API `processLocally = true`; Android uses `SpeechRecognizer.createOnDeviceSpeechRecognizer` (API 31+). Never fall back to cloud recognition. If local recognition is unavailable, turn off the microphone and ask for typed text. Spoken text is sent to Render/Gemini only after the user submits it. Browser read-aloud uses the bundled Supertonic 3 model; native Android read-aloud is not implemented and must be described as unavailable.
 - The backend has no paid-AI path at all. Do not describe paid AI as something that could be switched on.
 - Keep records and photos local for this personal prototype. Photos must not be uploaded to the app backend.
 - The current local storage is not encrypted. Do not describe it as secure or suitable for sensitive records.
@@ -70,4 +71,4 @@
 
 ## Current implementation gaps
 
-The PRD and changelog describe product decisions; inspect code before assuming implementation is complete. Browser voice input/output, the Settings screen, renamable view labels and the 원문/AI 정리글 switch were implemented on 2026-12-03. Since 2026-12-04, speech input is on-device only (`processLocally`) and read-aloud is Supertonic in the browser; see the voice rule above. 대화창 replies use the local Ollama model; pages and scenes use the free mock rules.
+The PRD and changelog describe product decisions; inspect code before assuming implementation is complete. Web speech input and Supertonic read-aloud, Android on-device speech input, Settings disclosure, Render deployment and Gemini free-tier server routing are implemented in this change. Android read-aloud remains unavailable; pages and scenes use free rules.

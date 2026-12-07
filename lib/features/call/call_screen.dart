@@ -40,7 +40,7 @@ class CallScreen extends StatefulWidget {
       '${date.year}년 ${date.month}월 ${date.day}일 기록에 이어서 추가할까요?';
 
   static const unsupportedNotice =
-      '이 브라우저는 기기 안 음성 인식을 지원하지 않아 마이크를 꺼 두었어요. 글로 적어 주세요.';
+      '이 기기에서 기기 안 음성 인식을 쓸 수 없어 마이크를 꺼 두었어요. 글로 적어 주세요.';
   static const downloadQuestion =
       '기기 안에서 한국어를 알아들으려면 브라우저가 한국어 음성 인식 언어팩을 한 번 '
       '내려받아야 해요. 언어팩만 받고, 이 단계에서 말소리는 쓰지 않아요.';
@@ -48,16 +48,19 @@ class CallScreen extends StatefulWidget {
   static const downloadingNotice = '한국어 음성 인식 언어팩을 받는 중이에요. 그동안 글로 적어도 돼요.';
   static const downloadedNotice = '음성 인식이 준비됐어요. 마이크를 눌러 말해 주세요.';
   static const downloadFailedNotice = '언어팩을 받지 못해 음성 입력을 쓸 수 없어요. 글로 적어 주세요.';
-  static const speakOffNotice = '이 컴퓨터에 음성 답변 파일이 없어 답을 소리로 읽지 못했어요. 글로 확인해 주세요.';
+  static const speakOffNotice =
+      '이 컴퓨터에 음성 답변 파일이 없어 답을 소리로 읽지 못했어요. 글로 확인해 주세요.';
   static const speakFailedNotice = '답을 소리로 만들지 못했어요. 글로 확인해 주세요.';
-  static const deniedNotice = '마이크를 쓸 수 없어요. 브라우저에서 마이크를 허용하거나 글로 적어 주세요.';
+  static const deniedNotice =
+      '마이크 권한이 없어 음성 입력을 쓸 수 없어요. 기기 설정에서 허용하거나 글로 적어 주세요.';
   static const noSpeechNotice = '말소리를 듣지 못했어요. 다시 눌러 말하거나 글로 적어 주세요.';
   static const failedNotice = '음성 입력이 멈췄어요. 글로 적어 주세요.';
   static const privacyQuestion =
-      '음성 입력은 브라우저 받아쓰기의 기기 내 모드로만 들어요. 이 모드를 쓸 수 없으면 '
-      '클라우드 받아쓰기로 넘기지 않고 멈춰요. 일필로 서버로는 소리를 보내지 않아요.\n\n'
-      '바뀐 글은 입력창에 들어가고, 확인한 뒤 직접 보내요. 말로 보낸 이야기의 답은 '
-      '이 브라우저 안에서 만든 목소리(Supertonic)로 읽어 줘요.';
+      '음성 입력은 기기 내 모드로만 처리해요. 웹은 브라우저 기기 내 받아쓰기를, Android는 '
+      'Android 기기 내 받아쓰기를 사용해요. 이 기능을 쓸 수 없으면 '
+      '온라인 음성 인식으로 넘기지 않아요. 녹음 소리는 일필로 서버로 보내지 않아요.\n\n'
+      '인식된 글은 입력창에서 확인한 뒤 직접 보내요. 보내면 대화 글과 관련 기록 일부가 '
+      'Render 서버를 거쳐 Google Gemini 무료 등급으로 전송돼 답변에 사용돼요.';
   static const privacyAction = '음성으로 말하기';
 
   /// 이번에 앱을 연 동안 음성 안내에 동의했는지. 새로 열면 다시 묻는다.
