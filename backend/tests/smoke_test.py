@@ -421,7 +421,7 @@ class _FakeGemini(_BaseHandler):
             data = b'{"error":{"status":"RESOURCE_EXHAUSTED"}}'
             self.send_response(429); self.send_header("content-length", str(len(data)))
             self.end_headers(); self.wfile.write(data); return
-        data = b'data: {"candidates":[{"content":{"parts":[{"text":"오늘 이야기를 들려주셔서 고마워요."}]}}]}\n\n'
+        data = 'data: {"candidates":[{"content":{"parts":[{"text":"오늘 이야기를 들려주셔서 고마워요."}]}}]}\n\n'.encode("utf-8")
         self.send_response(200); self.send_header("content-type", "text/event-stream")
         self.send_header("content-length", str(len(data))); self.end_headers(); self.wfile.write(data)
 

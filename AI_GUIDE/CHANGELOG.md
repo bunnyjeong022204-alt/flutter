@@ -852,3 +852,10 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - 색 조합(lib/features/stitch/palette.dart paletteTone, yarn.dart Yarn.tone, scene_composer.dart _yarn): 색 조합을 고르면 실 하나하나(patch·cord·knot)를 색 조합의 가장 가까운 색으로 바꾸고 원래 밝기를 반쯤 남긴다. 털실 그림과 자수 도안(silhouette) 모두에 적용. 피부·눈·기본 머리색과 자유 요청에서 직접 말한 머리·옷 색, 그리고 그 밝고 어두운 변형만 예외. figures.dart 에 hairShades 공개. cross_stitch.dart 는 건드리지 않음.
 - 테스트: 칸별 기본 단추, paletteTone, 안내 문구·blocked 저장(Flutter 182개 통과), 스모크 테스트에 그릴 수 없는 요청·성적 요청·'성적표' 추가(114 PASS). flutter analyze 문제 없음. 430×900 웹 화면에서 단추와 '기본' 단추 확인.
 - 커밋·푸시하지 않음.
+
+## 2026-12-07 16:12 KST — main 과 합치기, 스모크 테스트 한 줄 고침
+
+- 원격 main 의 d23f08e(Gemini 백엔드 배포, Android 음성 입력) 위에 이번 변경을 다시 얹음. 충돌은 CHANGELOG 뿐이라 양쪽 기록을 모두 남김.
+- backend/tests/smoke_test.py: d23f08e 의 가짜 Gemini 응답이 한글이 든 바이트 문자열(b'...')이라 파이썬 문법 오류로 테스트 전체가 돌지 않았음. 같은 내용을 '...'.encode("utf-8")로 바꿈(검사 내용은 그대로).
+- 확인: flutter analyze 문제 없음, flutter test 182개 통과, 스모크 테스트 118 PASS.
+- 사용자 요청으로 main 에 푸시.
