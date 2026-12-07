@@ -859,3 +859,12 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - backend/tests/smoke_test.py: d23f08e 의 가짜 Gemini 응답이 한글이 든 바이트 문자열(b'...')이라 파이썬 문법 오류로 테스트 전체가 돌지 않았음. 같은 내용을 '...'.encode("utf-8")로 바꿈(검사 내용은 그대로).
 - 확인: flutter analyze 문제 없음, flutter test 182개 통과, 스모크 테스트 118 PASS.
 - 사용자 요청으로 main 에 푸시.
+
+## 2026-12-07 16:22 KST — 휴대폰에서 키보드가 입력줄을 가리던 문제
+
+- 사용자 제보: 휴대폰 웹에서 키보드를 열면 입력줄이 키보드 뒤에 숨어 쓰는 글이 보이지 않음.
+- 원인: iOS Safari·Android Chrome 은 키보드가 올라와도 앱 화면 크기를 줄이지 않고 보이는 영역(visualViewport)만 줄여, Flutter 의 viewInsets 가 0 이다. 대화창에는 Scaffold 도 없어 viewInsets 를 따로 반영하지 않았다.
+- lib/services/keyboard_inset.dart(+ _stub, _web, 새 파일): 웹에서 window.visualViewport 의 resize·scroll 을 지켜보고 가려진 높이(innerHeight − height − offsetTop, 60px 이하는 주소창 변화로 보고 무시)를 알린다. 앱·데스크톱에서는 0.
+- lib/features/call/call_screen.dart: 대화 화면 아래에 max(viewInsets.bottom, 브라우저 키보드 높이) 만큼 여백을 두어 입력줄이 키보드 바로 위에 온다. 넓은 화면의 휴대폰 틀 미리보기는 그대로.
+- 테스트: 휴대폰 크기에서 키보드(320)가 올라오면 입력줄이 그 위로 올라오는지(app_flow_test). flutter analyze 문제 없음, flutter test 183개 통과, flutter build web 성공. 실제 휴대폰 키보드는 이 환경에서 띄울 수 없어 직접 확인하지 못함.
+- 커밋·푸시·배포하지 않음(사용자: 나중에 한꺼번에 배포).

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -6,6 +7,7 @@ import '../../app/theme/typography.dart';
 import '../../models/chat_message.dart';
 import '../../models/story.dart';
 import '../../services/ai_service.dart';
+import '../../services/keyboard_inset.dart';
 import '../../services/memory_recall.dart';
 import '../../services/sound_service.dart';
 import '../../services/voice_service.dart';
@@ -471,6 +473,23 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
     final header = _part(0, 0.6);
     final words = _part(0.25, 0.75);
     final composer = _part(0.15, 0.65);
+    // 화면 키보드가 올라오면 입력줄을 그 위로 올려, 쓰는 글이 보이게 한다(2026-12-07 사용자 요청).
+    return ValueListenableBuilder<double>(
+      valueListenable: KeyboardInset.value,
+      builder: (context, browserInset, stage) => Padding(
+        padding: EdgeInsets.only(
+          bottom: math.max(
+            MediaQuery.viewInsetsOf(context).bottom,
+            browserInset,
+          ),
+        ),
+        child: stage,
+      ),
+      child: _stageView(header, words, composer),
+    );
+  }
+
+  Widget _stageView(double header, double words, double composer) {
     return ConversationStage(
       key: _stage,
       figureKey: _figure,

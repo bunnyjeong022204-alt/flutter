@@ -210,6 +210,27 @@ void main() {
     expect(mic.center.dy, closeTo(field.center.dy, 1));
   });
 
+  testWidgets('화면 키보드가 올라오면 입력줄이 키보드 위로 올라와 쓰는 글이 보인다', (tester) async {
+    // 휴대폰 화면(넓은 화면은 휴대폰 틀 안에 그려 키보드가 없다).
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await open(tester);
+    final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+    final before = tester.getRect(find.byType(TextField));
+    expect(before.bottom, lessThanOrEqualTo(screen.height));
+
+    const keyboard = 320.0;
+    tester.view.viewInsets = FakeViewPadding(
+      bottom: keyboard * tester.view.devicePixelRatio,
+    );
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pump();
+    final after = tester.getRect(find.byType(TextField));
+    expect(after.bottom, lessThanOrEqualTo(screen.height - keyboard));
+    expect(after.height, closeTo(before.height, 0.01));
+  });
+
   testWidgets('첫 화면은 닫힌 정원 대문이고 효과음 단추가 없다', (tester) async {
     await launch(tester);
 
