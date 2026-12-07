@@ -775,3 +775,19 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - Choices made without asking (the user may change them): the button label stays ‘그림 다운로드’ but the file is now named 일필로_페이지_…; the export width; 몽환적 is no longer offered when remaking (old dreamy pictures still show); 다이어리 remakes start from the default theme because saved records keep no theme; lying outside a room without a bed uses a mat; only one person lies down.
 - Checks: `flutter analyze` clean, `flutter test` 179 passed, backend smoke test 108 passed, `flutter build web` OK. Sample pictures (bed, park mat, chair in park, squat on street) rendered and checked by eye. Restarted the preview server; `/api/scene` returned squat plus the 물구나무 notice; in a separate tab (430×900) the diary’s 그림 다시 만들기 opened the panel with the theme fields and was closed without applying. No records or look settings were changed; the download itself was not clicked in the browser (covered by widget tests).
 - Not committed or pushed.
+
+## 2026-12-07 11:17 KST — 색감은 색 조합 칩(Figma), 다시 만들기에서 참고 사진·미리보기 제거
+- Agent: Claude Code.
+- User request: replace the 색감 text options with real colour-set previews taken from the Figma frame (il-flio, node 43-27: palette colours, layout, selected state), each set shown as several colour chips, and apply the chosen set to the picture settings and the actual picture; do not invent colours if the frame cannot be read. Also remove ‘참고 사진’ and ‘미리보기’ from 그림 다시 만들기.
+- Figma: read with the Figma connector (get_metadata / get_design_context / get_screenshot). Frames 6–11 give six sets of five colours (880×368 pill, 250 px circles 125 px apart, black 1 px border, no fill, left circle on top). The frame has no separate selected-state design.
+- Changes:
+  - lib/features/decorate/decor_choices.dart: `palettes` = dusk, periwinkle, rose, sage, peach, espresso with `paletteColors` copied from the frames and `paletteOptions()`; old values (파스텔 …) are dropped when read.
+  - lib/features/decorate/decor_catalog.dart: `DecorChoice` options may carry `colors`; new `PaletteChip` draws the frame at 46 px height. Selected = thicker outline in the app's accent colour (choice made because Figma has no selected state).
+  - lib/features/decorate/decor_panel.dart / decorate_sheet.dart: redraw panel has no reference photo or preview; ‘이대로 다시 그리기’ draws and closes with the new picture; failure stays in the panel with a message.
+  - lib/models/story.dart: `SceneSpec.palette`, `paletteColors`, `wash` (photo tint, else the set's average colour). stitch_animation.dart uses `wash`. scene_composer.dart: palette colours for each person's clothes (after 자유 요청 colour and photo tint), lightest colour for interior walls.
+  - backend/decor.py: `PALETTES` uses the new ids and puts the choice into `scene["palette"]`.
+  - Tests: decorate_test (no photo/preview, draws and closes, palette chips and selection, Figma colours, scene round-trip), scene_composer_test (palette ids match the server, every set changes the picture), books_test / app_flow_test (redraw applies at once), smoke test (palette reaches the scene, old names refused).
+  - Docs: PROJECT_RULES, FEATURE_CATALOG.
+- Choices made without asking: screen-reader names for the six sets; the selected outline style; how colours map to clothes/walls/wash.
+- Checks: `flutter analyze` clean, `flutter test` 178 passed, backend smoke test 110 passed, `flutter build web` OK. Rendered a cafe scene with no set / dusk / sage / espresso and checked by eye. Browser (separate tab, 430×900): the diary redraw panel shows the six chips like the Figma frames, a tapped chip gets the outline; cancelled without applying. No records changed.
+- Not committed or pushed.

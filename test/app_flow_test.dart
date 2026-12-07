@@ -854,9 +854,8 @@ void main() {
     await press(tester, DecorPanel.drawLabel);
     ai.scene();
     await settle(tester);
-    // 미리보기만 바뀌고, 적용하기 전에는 그대로다.
-    expect(library.drafts.single.page!.seed, first.seed);
-    await press(tester, DecorPanel.applyLabel);
+    // 미리보기 없이 바로 새 그림으로 바뀐다.
+    expect(find.text(DecorPanel.title), findsNothing);
     expect(library.drafts.single.page!.seed, first.seed + 1);
     expect(library.drafts.single.page!.scene.weather, 'rain');
     expect(library.drafts.single.page!.body, '비가 오는 길이었다.');

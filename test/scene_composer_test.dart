@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:night_call/features/decorate/decor_choices.dart';
 import 'package:night_call/features/stitch/figures.dart';
 import 'package:night_call/features/stitch/objects.dart';
 import 'package:night_call/features/stitch/scene_composer.dart';
@@ -16,6 +17,15 @@ List<String> pythonNames(String variable) {
       .firstMatch(source)!
       .group(1)!;
   return [for (final m in RegExp(r'"(\w+)"').allMatches(body)) m.group(1)!];
+}
+
+/// backend 파이썬 파일의 dict 이름들.
+Set<String> pythonDictKeys(String file, String variable) {
+  final source = File('backend/$file').readAsStringSync();
+  final body = RegExp('$variable = \\{([^}]*)\\}')
+      .firstMatch(source)!
+      .group(1)!;
+  return {for (final m in RegExp(r'"(\w+)":').allMatches(body)) m.group(1)!};
 }
 
 /// 그림을 실제로 그려 보고 크기를 잰다.
@@ -135,6 +145,36 @@ void main() {
       composeScene(posed('school', 'lie', ['person', 'bed']), 2).length,
       isNot(composeScene(posed('school', 'lie'), 2).length),
     );
+  });
+
+  test('색 조합 이름은 서버와 같고, 고른 색 조합에 따라 그림이 달라진다', () async {
+    expect(
+      DecorChoices.paletteColors.keys.toSet(),
+      pythonDictKeys('decor.py', 'PALETTES'),
+    );
+    SceneSpec room(String? palette) => SceneSpec(
+      description: '',
+      background: 'room',
+      weather: 'clear',
+      objects: const ['person', 'person'],
+      palette: palette,
+    );
+    Future<List<int>> pixels(SceneSpec scene) async {
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(recorder)..scale(0.1);
+      for (final stitch in composeScene(scene, 1)) {
+        stitch(canvas);
+      }
+      final image = await recorder.endRecording().toImage(120, 80);
+      final data = await image.toByteData();
+      image.dispose();
+      return data!.buffer.asUint8List().toList();
+    }
+
+    final plain = await pixels(room(null));
+    for (final p in DecorChoices.paletteColors.keys) {
+      expect(await pixels(room(p)), isNot(plain), reason: p);
+    }
   });
 
   test('말한 수만큼 사람과 동물을 그린다', () {

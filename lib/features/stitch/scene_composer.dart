@@ -99,6 +99,18 @@ class _Scene {
   /// 참고 사진의 대표 색. 주인공의 옷과 실내 벽에 입힌다.
   Color? get tint => scene.tint == null ? null : Color(scene.tint!);
 
+  /// 고른 색 조합(2026-12-07 사용자 요청). 옷과 실내 벽에 입힌다.
+  List<Color>? get _palette =>
+      scene.paletteColors?.map((c) => Color(c)).toList();
+
+  /// 색 조합에서 [i] 번째 사람의 옷 색. 사람마다 다른 색이 되도록 건너뛰며 고른다.
+  List<Color>? _paletteCoat(int i) {
+    final colors = _palette;
+    if (colors == null) return null;
+    final c = colors[(i * 2 + 1) % colors.length];
+    return [c, darken(c, 0.14), lighten(c, 0.14)];
+  }
+
   /// 인물 발끝의 높이. 인물이 그림의 주인공으로 크게 서도록 아래쪽에 둔다.
   static const _feet = 748.0;
 
@@ -661,7 +673,7 @@ class _Scene {
           sitting: sitting,
           reach: !sitting,
           turn: turn,
-          coatColors: _outfit,
+          coatColors: _outfit ?? _paletteCoat(i),
           hairColors: _hairColors,
           longHair: _longHair(i),
         ),
@@ -1201,7 +1213,7 @@ class _Scene {
             : [tint!, darken(tint!, 0.14), lighten(tint!, 0.14)]);
 
     if (lying && n > 0) {
-      _lyingDown(coat);
+      _lyingDown(coat ?? _paletteCoat(0));
     }
     // 앉은 사람은 의자에 앉힌다(의자를 먼저 그려 사람 뒤에 둔다). 밖에서도 의자에 앉는다.
     if (pose == 'sit' && !lying) {
@@ -1250,7 +1262,9 @@ class _Scene {
           squat: pose == 'squat',
           dance: dance,
           turn: turn,
-          coatColors: i == 0 || _outfit != null ? coat : null,
+          // 옷 색: 자유 요청 > 참고 사진(주인공) > 색 조합 > 기본.
+          coatColors:
+              _outfit ?? (i == 0 && coat != null ? coat : _paletteCoat(i)),
           hairColors: _hairColors,
           longHair: _longHair(i),
         ),
@@ -1431,7 +1445,11 @@ class _Scene {
   void _interior() {
     final place = scene.background;
     final studio = place == 'studio';
-    final tinted = tint;
+    // 벽: 참고 사진의 색, 없으면 색 조합에서 가장 밝은 색을 연하게.
+    final lightest = _palette?.reduce(
+      (a, b) => a.computeLuminance() >= b.computeLuminance() ? a : b,
+    );
+    final tinted = tint ?? (lightest == null ? null : darken(lightest, 0.35));
     final wall = tinted == null
         ? switch (place) {
             'studio' => _studioWall,

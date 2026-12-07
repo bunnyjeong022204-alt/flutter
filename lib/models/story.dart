@@ -39,6 +39,7 @@ class SceneSpec {
     this.genders = const [],
     this.held = const [],
     this.unmet = const [],
+    this.palette,
   });
 
   factory SceneSpec.fromJson(Map<String, dynamic> json) => SceneSpec(
@@ -63,6 +64,9 @@ class SceneSpec {
     ],
     held: ((json['held'] as List?) ?? const []).whereType<String>().toList(),
     unmet: ((json['unmet'] as List?) ?? const []).whereType<String>().toList(),
+    palette: DecorChoices.paletteColors.containsKey(json['palette'])
+        ? json['palette'] as String
+        : null,
   );
 
   /// 인물의 표정. 사용자가 말한 감정이나 보이는 상황(잠든·춤추는)에 맞춘다. 없으면 calm.
@@ -113,6 +117,23 @@ class SceneSpec {
   /// 자유 요청 가운데 그리지 못한 것의 안내. 오늘의 페이지에 보여 준다.
   final List<String> unmet;
 
+  /// 그림 테마·다시 만들기에서 고른 색 조합([DecorChoices.palettes]). 옷·벽과 그림 전체에 입힌다.
+  final String? palette;
+
+  /// 고른 색 조합의 색(ARGB). 고르지 않았으면 null.
+  List<int>? get paletteColors => DecorChoices.paletteColors[palette];
+
+  /// 그림 전체에 은은하게 입히는 색: 참고 사진의 색, 없으면 색 조합의 평균 색.
+  int? get wash {
+    if (tint != null) return tint;
+    final colors = paletteColors;
+    if (colors == null) return null;
+    int mean(int shift) =>
+        colors.map((c) => (c >> shift) & 0xFF).reduce((a, b) => a + b) ~/
+        colors.length;
+    return 0xFF000000 | mean(16) << 16 | mean(8) << 8 | mean(0);
+  }
+
   SceneSpec copyWith({String? weather, int? tint}) => SceneSpec(
     description: description,
     background: background,
@@ -128,6 +149,7 @@ class SceneSpec {
     genders: genders,
     held: held,
     unmet: unmet,
+    palette: palette,
   );
 
   Map<String, dynamic> toJson() => {
@@ -145,6 +167,7 @@ class SceneSpec {
     if (genders.isNotEmpty) 'genders': genders,
     if (held.isNotEmpty) 'held': held,
     if (unmet.isNotEmpty) 'unmet': unmet,
+    'palette': ?palette,
   };
 }
 

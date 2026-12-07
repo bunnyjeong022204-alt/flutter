@@ -48,11 +48,7 @@ class PhotoMood {
     final saturation = sat / count;
     int channel(double v) => (v / weight * 255).round().clamp(0, 255);
     return PhotoMood(
-      tint:
-          0xFF000000 |
-          channel(r) << 16 |
-          channel(g) << 8 |
-          channel(b),
+      tint: 0xFF000000 | channel(r) << 16 | channel(g) << 8 | channel(b),
       weather: lum < 0.28
           ? 'night'
           : saturation < 0.12 && lum < 0.75

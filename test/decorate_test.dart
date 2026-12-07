@@ -13,27 +13,15 @@ import 'package:night_call/services/ai_service.dart';
 
 import 'support/fakes.dart';
 
-// 1×1 투명 PNG
-final _png = Uint8List.fromList(const [
-  137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, //
-  0, 0, 0, 1, 8, 6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, //
-  120, 156, 99, 0, 1, 0, 0, 5, 0, 1, 13, 10, 45, 180, 0, 0, 0, 0, 73, 69, //
-  78, 68, 174, 66, 96, 130,
-]);
-
 void main() {
   late List<DecorChoices> asked;
   late List<Completer<GeneratedScene>> pending;
-  late int picks;
   DecorResult? result;
   late bool closed;
-  PhotoMood? mood;
 
   setUp(() {
-    mood = null;
     asked = [];
     pending = [];
-    picks = 0;
     result = null;
     closed = false;
   });
@@ -58,14 +46,6 @@ void main() {
                   context,
                   style: PictureStyle.cross,
                   seed: 3,
-                  pickPhoto: () async {
-                    picks++;
-                    return DecorPhoto(
-                      name: 'p$picks.png',
-                      bytes: _png,
-                      mood: mood,
-                    );
-                  },
                   draw: (choices) {
                     asked.add(choices);
                     final c = Completer<GeneratedScene>();
@@ -115,26 +95,23 @@ void main() {
     expect(DecorCatalog.build().functions, isEmpty);
   });
 
-  testWidgets('사진 없이 기본 제안으로 그리고, 미리 본 뒤 적용한다', (tester) async {
+  testWidgets('참고 사진·미리보기 없이, 그리면 바로 새 그림으로 닫힌다', (tester) async {
     await open(tester);
     expect(find.text(DecorPanel.title), findsOneWidget);
-    expect(enabled(tester, DecorPanel.applyLabel), isFalse);
+    expect(find.text('사진 고르기'), findsNothing);
+    expect(find.text('미리보기'), findsNothing);
 
     await tap(tester, DecorPanel.drawLabel);
     expect(asked.single.place, 'city');
     expect(asked.single.event, '');
     expect(asked.single.mood, isNull);
-    // 고르지 않으면 현실적인 장면이다.
     expect(asked.single.dreamy, isFalse);
-    expect(asked.single.toJson()['dreamy'], isFalse);
     expect(enabled(tester, DecorPanel.drawLabel), isFalse);
+    expect(find.text(DecorateSheet.drawingText), findsOneWidget);
+    expect(closed, isFalse);
 
     pending.single.complete(const GeneratedScene(rainScene, isMock: false));
     await settle(tester);
-    expect(find.bySemanticsLabel('새 자수 그림 미리보기'), findsOneWidget);
-    expect(closed, isFalse);
-
-    await tap(tester, DecorPanel.applyLabel);
     expect(closed, isTrue);
     expect(result!.scene.weather, 'rain');
     expect(result!.seed, 4);
@@ -152,8 +129,20 @@ void main() {
     await tester.enterText(find.byType(TextField).first, '침대에 누워 있다');
     await tap(tester, '강의실');
     await tap(tester, '따뜻');
-    await tap(tester, '파스텔');
+    // 색감은 글자 대신 색 조합 칩이다.
+    expect(find.text('파스텔'), findsNothing);
+    expect(
+      find.byType(PaletteChip),
+      findsNWidgets(DecorChoices.palettes.length),
+    );
+    await tester.ensureVisible(find.byType(PaletteChip).at(3));
     await settle(tester);
+    await tester.tap(find.byType(PaletteChip).at(3));
+    await settle(tester);
+    expect(
+      tester.widget<PaletteChip>(find.byType(PaletteChip).at(3)).selected,
+      isTrue,
+    );
 
     await tap(tester, DecorPanel.drawLabel);
     final choices = asked.single;
@@ -161,32 +150,10 @@ void main() {
     expect(choices.event, '');
     expect(choices.place, 'school');
     expect(choices.mood, 'warm');
-    expect(choices.palette, 'pastel');
+    expect(choices.palette, 'sage');
     expect(choices.extras, isEmpty);
     expect(choices.wish, '침대에 누워 있다');
     expect(choices.toJson().containsKey('photo'), isFalse);
-  });
-
-  testWidgets('그리지 못한 자유 요청은 미리보기 아래에 알린다', (tester) async {
-    await open(tester);
-    await tap(tester, DecorPanel.drawLabel);
-    pending.single.complete(
-      const GeneratedScene(
-        SceneSpec(
-          description: '',
-          background: 'park',
-          weather: 'rain',
-          objects: ['person'],
-          unmet: ['물구나무 자세는 그릴 수 없어 서 있는 모습으로 그렸어요'],
-        ),
-        isMock: false,
-      ),
-    );
-    await settle(tester);
-    expect(
-      find.text('자유 요청 안내: 물구나무 자세는 그릴 수 없어 서 있는 모습으로 그렸어요'),
-      findsOneWidget,
-    );
   });
 
   test('다시 만들기 패널은 그림 테마와 같은 칸에서, 대화 중에 고른 테마로 시작한다', () {
@@ -199,15 +166,7 @@ void main() {
           for (final x in c) x as Map,
     ];
     final root = components.firstWhere((c) => c['id'] == 'root');
-    expect(root['children'], [
-      'wish',
-      'place',
-      'mood',
-      'palette',
-      'photo',
-      'preview',
-      'actions',
-    ]);
+    expect(root['children'], ['wish', 'place', 'mood', 'palette', 'actions']);
     final place = components.firstWhere((c) => c['id'] == 'place');
     expect(
       [for (final o in place['options'] as List) (o as Map)['value']],
@@ -222,45 +181,6 @@ void main() {
     expect(data['place'], ['cafe']);
     expect(data['mood'], ['chic']);
     expect(data['wish'], '검은 머리');
-  });
-
-  testWidgets('사진은 한 장만 받고, 빼면 다시 고를 수 있다', (tester) async {
-    await open(tester);
-    await tap(tester, '사진 고르기');
-    expect(picks, 1);
-    expect(find.bySemanticsLabel('고른 사진 p1.png'), findsOneWidget);
-
-    await tap(tester, '사진 고르기');
-    expect(picks, 1);
-    expect(find.text(DecorateSheet.onePhotoNotice), findsOneWidget);
-    expect(find.bySemanticsLabel('고른 사진 p1.png'), findsOneWidget);
-
-    await tap(tester, '사진 빼기');
-    expect(find.text(DecorateSheet.onePhotoNotice), findsNothing);
-    await tap(tester, '사진 고르기');
-    expect(picks, 2);
-    expect(find.bySemanticsLabel('고른 사진 p2.png'), findsOneWidget);
-  });
-
-  testWidgets('고른 참고 사진의 색감과 밝기가 새 그림에 들어간다', (tester) async {
-    mood = const PhotoMood(tint: 0xFF2040A0, weather: 'night');
-    await open(tester);
-    expect(find.text(DecorPanel.photoHint), findsOneWidget);
-    await tap(tester, '사진 고르기');
-    await tap(tester, DecorPanel.drawLabel);
-    // 사진은 그리기 요청에 들어가지 않는다.
-    expect(asked.single.toJson().containsKey('photo'), isFalse);
-    pending.single.complete(const GeneratedScene(cafeScene, isMock: true));
-    await settle(tester);
-    await tap(tester, DecorPanel.applyLabel);
-
-    final scene = result!.scene;
-    expect(scene.tint, 0xFF2040A0);
-    // 일기에 날씨가 없을 때만 사진의 밝기로 하늘을 고른다. 장소와 사람은 그대로다.
-    expect(scene.weather, 'night');
-    expect(scene.background, cafeScene.background);
-    expect(scene.objects, cafeScene.objects);
-    expect(SceneSpec.fromJson(scene.toJson()).tint, 0xFF2040A0);
   });
 
   test('사진 화소에서 대표 색과 밝기를 읽고, 일기의 날씨는 바꾸지 않는다', () {
@@ -285,7 +205,7 @@ void main() {
     await settle(tester);
 
     expect(find.textContaining('그림을 만들지 못했어요. 지금 그림은 그대로예요.'), findsOneWidget);
-    expect(enabled(tester, DecorPanel.applyLabel), isFalse);
+    expect(closed, isFalse);
     expect(enabled(tester, DecorPanel.drawLabel), isTrue);
 
     await tap(tester, DecorPanel.cancelLabel);
@@ -293,15 +213,46 @@ void main() {
     expect(result, isNull);
   });
 
-  testWidgets('새 그림을 보고도 취소하면 아무것도 바꾸지 않는다', (tester) async {
+  testWidgets('그리기 전에 취소하면 아무것도 바꾸지 않는다', (tester) async {
     await open(tester);
-    await tap(tester, DecorPanel.drawLabel);
-    pending.single.complete(const GeneratedScene(rainScene, isMock: false));
-    await settle(tester);
-
     await tap(tester, DecorPanel.cancelLabel);
     expect(closed, isTrue);
     expect(result, isNull);
+    expect(asked, isEmpty);
+  });
+
+  test('색 조합은 Figma 프레임의 색 그대로이고, 고르면 장면에 실려 그림 전체에 은은하게 입혀진다', () {
+    expect(DecorChoices.paletteColors.keys, [
+      for (final p in DecorChoices.palettes) p.value,
+    ]);
+    expect(DecorChoices.paletteColors['dusk'], [
+      0xFF58355E,
+      0xFFE03616,
+      0xFFFFF689,
+      0xFFCFFFB0,
+      0xFF5998C5,
+    ]);
+    expect(DecorChoices.paletteOptions().first['colors'], [
+      '#58355E',
+      '#E03616',
+      '#FFF689',
+      '#CFFFB0',
+      '#5998C5',
+    ]);
+    final scene = SceneSpec.fromJson({
+      ...rainScene.toJson(),
+      'palette': 'sage',
+    });
+    expect(scene.palette, 'sage');
+    expect(SceneSpec.fromJson(scene.toJson()).palette, 'sage');
+    expect(scene.wash, isNotNull);
+    // 참고 사진의 색이 있으면 그 색이 먼저다.
+    expect(scene.copyWith(tint: 0xFF102030).wash, 0xFF102030);
+    expect(
+      SceneSpec.fromJson({...rainScene.toJson(), 'palette': 'pastel'}).palette,
+      isNull,
+    );
+    expect(rainScene.wash, isNull);
   });
 
   test('목록에 없는 값은 버린다', () {
@@ -322,7 +273,7 @@ void main() {
       event: '우산을 같이 쓴 순간',
       place: 'forest',
       mood: 'calm',
-      palette: 'muted',
+      palette: 'espresso',
       extras: ['star'],
       wish: '따뜻하게',
       dreamy: true,

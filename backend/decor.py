@@ -19,7 +19,10 @@ PLACES = {"city": "도시 일상", "flowers": "꽃밭", "rainy_garden": "비 오
 # 고르면 장면의 배경을 그대로 그곳으로 바꾸는 배경.
 DIRECT_PLACES = ("street", "cafe", "restaurant", "school", "office", "studio", "room", "park",
                  "sea", "bus", "subway")
-PALETTES = {"pastel": "파스텔", "warm": "따뜻한 색", "vivid": "선명한 색", "muted": "차분한 색"}
+# 색 조합(2026-12-07 사용자 요청, Figma il-flio 43:27). 앱(decor_choices.dart)과 같은 값이고, 앱이 옷·벽·그림 전체에 입힌다.
+PALETTES = {"dusk": "보라·주황·노랑·연두·파랑", "periwinkle": "연보라·남색·하늘·세이지",
+            "rose": "진청록·로즈·분홍·살구·마젠타", "sage": "세이지·초록·짙은 보라",
+            "peach": "노랑·크림·분홍·청록·코랄", "espresso": "검정·버건디·흰색·갈색"}
 EXTRAS = {"butterfly": "나비", "star": "별", "flower": "꽃", "house": "작은 집"}
 MAX_TEXT = 200
 MAX_OBJECTS = 8
@@ -89,7 +92,7 @@ def hints(decor):
     if decor["mood"]:
         lines.append("- 분위기: " + MOODS[decor["mood"]])
     if decor["palette"]:
-        lines.append("- 색감: " + PALETTES[decor["palette"]])
+        lines.append("- 색감(색 조합): " + PALETTES[decor["palette"]])
     if decor["extras"]:
         lines.append("- 곁들일 요소: " + ", ".join(EXTRAS[e] for e in decor["extras"]))
     if decor["wish"]:
@@ -147,6 +150,8 @@ def apply_decor(scene, decor, text):
     out = {**scene, "background": background, "weather": weather, "objects": objects,
            # 몽환적은 그림의 표현만 바꾼다. 고르지 않으면 현실적인 장면이다.
            "dreamy": bool(decor.get("dreamy"))}
+    if decor.get("palette"):
+        out["palette"] = decor["palette"]
     if decor["wish"]:
         out = wish_rules.apply_wish(out, decor["wish"], place_chosen=place != "city")
     return out

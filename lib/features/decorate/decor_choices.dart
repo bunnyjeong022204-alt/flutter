@@ -74,11 +74,38 @@ class DecorChoices {
       if (!places.any((o) => o.value == p.value)) p,
   ];
 
+  /// 색감: 글자 대신 색 조합 미리보기로 고른다(2026-12-07 사용자 요청, Figma il-flio 43:27 의
+  /// Frame 6~11). 이름은 화면 읽기용이다. 서버(backend/decor.py PALETTES)와 같은 값을 쓴다.
   static const palettes = [
-    (value: 'pastel', label: '파스텔'),
-    (value: 'warm', label: '따뜻한 색'),
-    (value: 'vivid', label: '선명한 색'),
-    (value: 'muted', label: '차분한 색'),
+    (value: 'dusk', label: '보라·주황·노랑·연두·파랑'),
+    (value: 'periwinkle', label: '연보라·남색·하늘·세이지'),
+    (value: 'rose', label: '진청록·로즈·분홍·살구·마젠타'),
+    (value: 'sage', label: '세이지·초록·짙은 보라'),
+    (value: 'peach', label: '노랑·크림·분홍·청록·코랄'),
+    (value: 'espresso', label: '검정·버건디·흰색·갈색'),
+  ];
+
+  /// 색 조합의 색. 칩에 보이는 순서(왼쪽부터)이고, 그림에도 이 색들이 입혀진다.
+  static const paletteColors = <String, List<int>>{
+    'dusk': [0xFF58355E, 0xFFE03616, 0xFFFFF689, 0xFFCFFFB0, 0xFF5998C5],
+    'periwinkle': [0xFFEEEEFF, 0xFF7F7CAF, 0xFF9FB4C7, 0xFF28587B, 0xFF9FB798],
+    'rose': [0xFF002A32, 0xFFC4A29E, 0xFFEBA6A9, 0xFFFFC6AC, 0xFFF40076],
+    'sage': [0xFFA4B494, 0xFFBEC5AD, 0xFF3B5249, 0xFF519872, 0xFF34252F],
+    'peach': [0xFFF6BD60, 0xFFF7EDE2, 0xFFF5CAC3, 0xFF84A59D, 0xFFF28482],
+    'espresso': [0xFF0A0908, 0xFF49111C, 0xFFF2F4F3, 0xFFA9927D, 0xFF5E503F],
+  };
+
+  /// 패널에 넘길 색 조합 선택지(색은 #RRGGBB).
+  static List<Map<String, Object?>> paletteOptions() => [
+    for (final p in palettes)
+      {
+        'value': p.value,
+        'label': p.label,
+        'colors': [
+          for (final c in paletteColors[p.value]!)
+            '#${(c & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}',
+        ],
+      },
   ];
 
   /// 그림의 표현. 고르지 않으면 현실적인 일상 장면이다.

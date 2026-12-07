@@ -92,7 +92,12 @@ abstract final class DecorCatalog {
         'hint': CommonSchemas.dynamicString,
         'options': Schema.list(
           items: Schema.object(
-            properties: {'value': Schema.string(), 'label': Schema.string()},
+            properties: {
+              'value': Schema.string(),
+              'label': Schema.string(),
+              // 색 조합이면 글자 대신 이 색들(#RRGGBB)을 칩으로 보여 준다. label 은 화면 읽기용이다.
+              'colors': Schema.list(items: Schema.string()),
+            },
             required: ['value', 'label'],
           ),
         ),
@@ -142,11 +147,25 @@ abstract final class DecorCatalog {
                 'value': final String value,
                 'label': final String text,
               })
-                _Pill(
-                  text: text,
-                  selected: selected.contains(value),
-                  onTap: write == null ? null : () => toggle(value),
-                ),
+                if (item['colors'] case final List colors
+                    when colors.isNotEmpty)
+                  PaletteChip(
+                    label: text,
+                    colors: [
+                      for (final c in colors.whereType<String>())
+                        Color(
+                          0xFF000000 | int.parse(c.substring(1), radix: 16),
+                        ),
+                    ],
+                    selected: selected.contains(value),
+                    onTap: write == null ? null : () => toggle(value),
+                  )
+                else
+                  _Pill(
+                    text: text,
+                    selected: selected.contains(value),
+                    onTap: write == null ? null : () => toggle(value),
+                  ),
           ],
         ),
       );
@@ -355,6 +374,80 @@ class _Field extends StatelessWidget {
         border: Border.all(color: NCColors.cherryBurgundy, width: 1.4),
       ),
       child: Padding(padding: const EdgeInsets.all(12), child: column),
+    );
+  }
+}
+
+/// 색 조합 하나: 겹친 동그라미 다섯 개를 테두리 둥근 칸에 담는다(Figma il-flio 43:74~43:106 프레임).
+/// 프레임(880×368, 동그라미 250, 간격 125, 검은 1px 테두리, 배경 없음)을 같은 비율로 줄인다.
+/// 왼쪽 색이 위에 겹친다. Figma 에 고른 상태 모양은 따로 없어, 고르면 테두리만 앱의 강조색으로 굵게 한다.
+class PaletteChip extends StatelessWidget {
+  const PaletteChip({
+    super.key,
+    required this.label,
+    required this.colors,
+    required this.selected,
+    this.onTap,
+  });
+
+  /// 칩의 높이. 너비는 프레임 비율(880:368)을 따른다.
+  static const height = 46.0;
+  static const _scale = height / 368;
+
+  final String label;
+  final List<Color> colors;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    const width = 880 * _scale;
+    const dot = 250 * _scale;
+    const step = 125 * _scale;
+    final n = colors.length;
+    final first = width / 2 - step * (n - 1) / 2 - dot / 2;
+    return Semantics(
+      button: true,
+      selected: selected,
+      enabled: onTap != null,
+      label: '색 조합 $label',
+      excludeSemantics: true,
+      child: Material(
+        type: MaterialType.transparency,
+        shape: StadiumBorder(
+          side: BorderSide(
+            color: selected ? NCColors.cherryBurgundy : const Color(0xFF000000),
+            width: selected ? 2.4 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const StadiumBorder(),
+          child: SizedBox(
+            width: width,
+            height: height,
+            child: Stack(
+              children: [
+                // 오른쪽부터 그려 왼쪽 색이 위에 온다.
+                for (var i = n - 1; i >= 0; i--)
+                  Positioned(
+                    left: first + step * i,
+                    top: (height - dot) / 2,
+                    width: dot,
+                    height: dot,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors[i],
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

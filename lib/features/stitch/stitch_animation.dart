@@ -79,7 +79,8 @@ Future<Uint8List?> paintingPng(
       await YarnArtwork.load(scene, seed, style);
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
-  final tint = scene.tint;
+  // 참고 사진의 색이나 고른 색 조합을 화면과 같게 입힌다.
+  final tint = scene.wash;
   if (tint != null) {
     canvas.saveLayer(
       Offset.zero & sceneSize,
@@ -196,7 +197,7 @@ class _YarnPaintingState extends State<YarnPainting>
 
   /// 참고 사진의 대표 색을 실 위에 은은하게 입힌다. 결과 질감은 그대로 남는다.
   Widget _tinted(Widget child) {
-    final tint = widget.scene?.tint;
+    final tint = widget.scene?.wash;
     if (tint == null) return child;
     return ColorFiltered(
       colorFilter: ColorFilter.mode(

@@ -432,8 +432,8 @@ void main() {
     await pressText(tester, DecorPanel.drawLabel);
     ai.scene();
     await settle(tester);
-    expect(library.records.first.page.seed, seed);
-    await pressText(tester, DecorPanel.applyLabel);
+    // 미리보기 없이 바로 새 그림으로 바뀐다.
+    expect(find.text(DecorPanel.title), findsNothing);
 
     expect(ai.sceneRequests.single.body, startsWith('비 오는 길'));
     expect(library.records.first.page.seed, seed + 1);

@@ -220,10 +220,13 @@ try:
     st, j = call(18104, "/api/scene", {"messages": told, "decor": {}})
     check("decor defaults to the city", st == 200 and j["scene"]["background"] == "plain")
     st, j = call(18104, "/api/scene", {"messages": told, "decor": {
-        "place": "rainy_garden", "mood": "calm", "palette": "pastel", "extras": ["butterfly", "house", "star"],
+        "place": "rainy_garden", "mood": "calm", "palette": "sage", "extras": ["butterfly", "house", "star"],
         "event": "케이크를 나눠 먹었다", "wish": "따뜻하게"}})
     sc = j["scene"]
     check("decor place uses existing motifs", st == 200 and sc["background"] == "park" and sc["weather"] == "rain" and len(sc["objects"]) <= 8)
+    check("chosen palette reaches the scene", sc.get("palette") == "sage")
+    st, j = call(18104, "/api/scene", {"messages": told, "decor": {"palette": "pastel"}})
+    check("old palette names are refused", st == 400)
     check("decor event comes before decorations", "cake" in sc["objects"] and sc["objects"].index("cake") < sc["objects"].index("flower"))
     st, j = call(18104, "/api/scene", {"messages": [{"role": "user", "content": "혼자 걸었다"}], "decor": {"extras": ["butterfly", "house", "flower"]}})
     check("decor extras map to existing motifs", st == 200 and {"bird", "house", "flower"} <= set(j["scene"]["objects"]))
