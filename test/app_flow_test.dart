@@ -404,16 +404,14 @@ void main() {
     voice.hear('카페에서 친구를 만났어요');
     await tester.pump();
 
-    // 멈추면 들은 글이 쓰던 글 뒤에 붙어 입력창에 들어간다. 바로 보내지 않는다.
+    // 멈추면 들은 글이 쓰던 글 뒤에 붙어 바로 보내진다.
     await tester.tap(find.text(Composer.stopLabel));
     await settle(tester);
     expect(voice.stops, 1);
-    expect(inputText(tester), '쓰던 글 카페에서 친구를 만났어요');
-    expect(ai.requests, isEmpty);
+    expect(ai.requests.single.last.text, '쓰던 글 카페에서 친구를 만났어요');
+    expect(inputText(tester), isEmpty);
 
     // 말로 보낸 글의 답은 읽어 준다.
-    await tester.tap(find.byType(DialSendButton));
-    await settle(tester);
     ai.reply('반가웠겠어요.');
     await settle(tester);
     expect(voice.spoken, ['반가웠겠어요.']);
@@ -506,8 +504,6 @@ void main() {
     voice.hear('산책했어요');
     voice.finish('산책했어요');
     await settle(tester);
-    await tester.tap(find.byType(DialSendButton));
-    await settle(tester);
     ai.reply('좋았겠어요.');
     await settle(tester);
     expect(voice.spoken, isEmpty);
@@ -524,12 +520,43 @@ void main() {
     voice.hear('산책했어요');
     voice.finish('산책했어요');
     await settle(tester);
-    await tester.tap(find.byType(DialSendButton));
-    await settle(tester);
     ai.reply('좋았겠어요.');
     await settle(tester);
     expect(voice.spoken, ['좋았겠어요.']);
     expect(find.text(CallScreen.speakFailedNotice), findsOneWidget);
+  });
+
+  testWidgets('말이 3초 멈추면 받아쓰기를 끝내고 바로 보낸다', (tester) async {
+    await open(tester);
+    await tester.tap(find.bySemanticsLabel(MicButton.startLabel));
+    await settle(tester);
+    await tester.tap(find.text(CallScreen.privacyAction));
+    await settle(tester);
+    voice.hear('공원에서');
+    await tester.pump(const Duration(seconds: 2));
+    voice.hear('공원에서 산책했어요');
+    await tester.pump(const Duration(seconds: 2));
+    expect(voice.listening, isTrue);
+    expect(ai.requests, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
+    expect(voice.listening, isFalse);
+    expect(ai.requests.single.last.text, '공원에서 산책했어요');
+  });
+
+  testWidgets('세 문장을 말하면 기다리지 않고 바로 보낸다', (tester) async {
+    await open(tester);
+    await tester.tap(find.bySemanticsLabel(MicButton.startLabel));
+    await settle(tester);
+    await tester.tap(find.text(CallScreen.privacyAction));
+    await settle(tester);
+    voice.hear('비가 왔다 우산을 잃어버렸어요');
+    await tester.pump();
+    expect(voice.listening, isTrue);
+    voice.hear('비가 왔다 우산을 잃어버렸어요 그래도 괜찮았죠');
+    await settle(tester);
+    expect(voice.listening, isFalse);
+    expect(ai.requests.single.last.text, '비가 왔다 우산을 잃어버렸어요 그래도 괜찮았죠');
   });
 
   testWidgets('들어가자마자 끊어도 된다', (tester) async {

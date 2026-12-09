@@ -53,7 +53,7 @@ class Composer extends StatelessWidget {
   static const mockNote = '무료 임시 응답 모드예요. 실제 AI가 아니라 정해 둔 말로 답해요.';
   static const listeningTitle = '듣고 있어요…';
   static const listeningNote =
-      '다 말하면 마이크나 ‘멈추기’를 눌러 주세요. 들은 글은 입력창에서 확인한 뒤 보내요. '
+      '말을 멈추고 3초가 지나거나 세 문장을 말하면 들은 글을 바로 보내요. '
       '기기 안 받아쓰기로만 들어요.';
   static const stopLabel = '멈추기';
 

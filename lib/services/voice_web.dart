@@ -11,6 +11,7 @@ VoiceService createPlatformVoice() => WebVoice();
 ///   브라우저가 이 모드를 모르거나, 한국어를 기기 안에서 처리할 수 없다고 하면 듣지 않는다.
 ///   클라우드 인식(기본 모드)으로 넘기는 길은 없다.
 /// - 읽어 주기: `web/voice/local_voice.js` 가 Supertonic 3 을 브라우저 안에서 돌린다.
+///   모델은 앱 서버(/voice/)에 없으면 Hugging Face 에서 받아 브라우저 저장소에 둔다.
 class WebVoice implements VoiceService {
   static const _lang = 'ko-KR';
   static const _modulePath = './voice/local_voice.js';
@@ -104,7 +105,9 @@ class WebVoice implements VoiceService {
     r['processLocally'] = true.toJS;
     // 기기 내 모드가 실제로 켜졌는지 다시 읽어 확인한다. 아니면 시작하지 않는다.
     final local = r['processLocally'];
-    if (local == null || !local.isA<JSBoolean>() || !(local as JSBoolean).toDart) {
+    if (local == null ||
+        !local.isA<JSBoolean>() ||
+        !(local as JSBoolean).toDart) {
       onDone('', VoiceError.unsupported);
       return;
     }

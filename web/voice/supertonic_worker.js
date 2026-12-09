@@ -1,13 +1,53 @@
 // 기기 안 음성 답변: Supertonic 3 를 이 브라우저의 작업 스레드에서 돌린다.
 // 공식 웹 예제(supertone-inc/supertonic web/helper.js, MIT)를 옮겨 Float32Array 로 다듬었다.
-// 모델과 onnxruntime-web 은 앱 서버가 이 컴퓨터에서 /voice/ 로 내려준다. 바깥 주소는 쓰지 않는다.
-import * as ort from '/voice/ort/ort.webgpu.min.mjs';
-
-ort.env.wasm.wasmPaths = '/voice/ort/';
-ort.env.logLevel = 'error';
-
-const BASE = '/voice/supertonic-3';
+// 파일은 받기만 하고, 읽을 글은 이 브라우저 밖으로 보내지 않는다.
+// - local: 앱 서버가 이 컴퓨터에서 /voice/ 로 내려준다(backend/fetch_voice_assets.py).
+// - remote: 배포된 웹. 모델은 Hugging Face, onnxruntime-web 은 jsDelivr 에서 고정 버전을 받는다.
+//   모델(약 400MB)은 처음 한 번 받아 브라우저 저장소(Cache API)에 두고 다시 쓴다.
+const REMOTE = new URL(self.location.href).searchParams.get('src') === 'remote';
+const ORT_BASE = REMOTE
+  ? 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/'
+  : '/voice/ort/';
+const BASE = REMOTE
+  ? 'https://huggingface.co/supertone-oss-archive/supertonic-3/resolve/aafc6e32416a594460b32413efc49d7fe4ce6d46'
+  : '/voice/supertonic-3';
 const VOICE = `${BASE}/voice_styles/F1.json`;
+const CACHE = 'ilfilo-voice-supertonic-3-v1';
+
+let ort = null;
+
+async function runtime() {
+  if (ort) return ort;
+  ort = await import(`${ORT_BASE}ort.webgpu.min.mjs`);
+  ort.env.wasm.wasmPaths = ORT_BASE;
+  ort.env.logLevel = 'error';
+  return ort;
+}
+
+/** 파일을 받는다. 배포된 웹이면 한 번 받은 것을 브라우저 저장소에서 다시 꺼낸다. */
+async function download(path) {
+  let cache = null;
+  if (REMOTE && self.caches) {
+    try {
+      cache = await caches.open(CACHE);
+      const hit = await cache.match(path);
+      if (hit) return hit;
+    } catch (_) {
+      cache = null;
+    }
+  }
+  const r = await fetch(path);
+  if (!r.ok) throw new Error(`${path}: ${r.status}`);
+  if (cache) {
+    try {
+      await cache.put(path, r.clone());
+    } catch (_) {
+      // 저장 공간이 모자라면 저장하지 않고 이번에만 쓴다.
+    }
+  }
+  return r;
+}
+
 const LANG = 'ko';
 const STEPS = 8;
 const SPEED = 1.05;
@@ -18,20 +58,22 @@ let loading = null;
 let current = 0;
 
 async function json(path) {
-  const r = await fetch(path);
-  if (!r.ok) throw new Error(`${path}: ${r.status}`);
-  return r.json();
+  return (await download(path)).json();
 }
 
 async function sessions(providers) {
   const opts = { executionProviders: providers, graphOptimizationLevel: 'all', logSeverityLevel: 3 };
   const names = ['duration_predictor', 'text_encoder', 'vector_estimator', 'vocoder'];
   const out = [];
-  for (const n of names) out.push(await ort.InferenceSession.create(`${BASE}/onnx/${n}.onnx`, opts));
+  for (const n of names) {
+    const bytes = new Uint8Array(await (await download(`${BASE}/onnx/${n}.onnx`)).arrayBuffer());
+    out.push(await ort.InferenceSession.create(bytes, opts));
+  }
   return out;
 }
 
 async function load() {
+  await runtime();
   const [cfgs, indexer, style] = await Promise.all([
     json(`${BASE}/onnx/tts.json`),
     json(`${BASE}/onnx/unicode_indexer.json`),

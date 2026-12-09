@@ -916,3 +916,12 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - docs/USER_FLOW_INTERVIEW.md 다시 씀(가설 H1~H5, 미션 M1~M6·Q0·Q7, 시간 기준과 힌트 제거).
 - diary_and_picture_book_prd.md 1.2에 성장 목표 추가: ‘일기를 쓰고 싶지만 귀찮은 사람에게도 쓸 만한 앱 같다’는 피드백을 10명 이상에게서 받는다.
 - 함께 커밋한 다른 세션의 작업(기록 없던 것): Render의 페이지 글·장면도 Gemini 무료 등급으로 만들고 한도(429)·오류 시 무료 규칙으로 돌아감(backend/app.py, prompts.py, providers.py, tests/smoke_test.py, PRD 5.4·6·8장, FEATURE_CATALOG, story_preview_screen.dart 주석). 확인: backend smoke test 127개 통과. main에 푸시하지 않아 Render에는 아직 반영되지 않음.
+
+
+## 2026-12-09 11:14 KST — Claude Code: 배포된 웹 답장 읽어 주기, 말 끝나면 자동 전송
+
+- 사용자 요청: AI 목소리 답장을 지금 넣고, 세 문장 이상 말하거나 3초 이상 조용하면 받아쓰기를 끝내고 바로 보낸다.
+- web/voice/local_voice.js, supertonic_worker.js: 앱 서버 `/voice/`에 모델이 없으면 Hugging Face(supertone-oss-archive/supertonic-3, 고정 리비전)에서 모델을, jsDelivr에서 onnxruntime-web 1.31.1을 받는다. 모델은 Cache API에 두고 다시 쓴다. 읽을 글은 밖으로 보내지 않는다.
+- lib/features/call/voice_turn.dart 새로 만듦(문장 수 어림, 3문장·3초 기준). call_screen.dart: 말 시작 뒤 3초 새 말이 없거나 세 문장이 되면 받아쓰기를 멈추고 바로 보냄(멈추기를 눌러도 바로 보냄). 안내 문구(privacyQuestion, listeningNote, speakOffNotice) 고침. voice_service.dart, voice_web.dart 주석.
+- 문서: PRD 5.2, FEATURE_CATALOG 음성 표, HANDOFF, QUALITATIVE_RESEARCH_FEEDBACK.
+- 확인: flutter analyze 문제 없음, flutter test 186개 통과(test/voice_turn_test.dart 새로, app_flow_test 음성 테스트 고침·2개 추가). 웹 빌드를 로컬 정적 서버로 열어 데스크톱 브라우저(WebGPU)에서 Hugging Face 모델로 소리 만들기 성공: 첫 답 약 66초(내려받기 포함), 그 뒤 약 1.5초. 휴대폰 브라우저·실제 마이크 받아쓰기는 확인하지 않음. 커밋·푸시·배포 안 함.

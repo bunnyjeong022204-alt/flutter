@@ -19,6 +19,7 @@ import 'call_controller.dart';
 import 'call_header.dart';
 import 'composer.dart';
 import 'rising_words.dart';
+import 'voice_turn.dart';
 
 class CallScreen extends StatefulWidget {
   const CallScreen({
@@ -51,8 +52,7 @@ class CallScreen extends StatefulWidget {
   static const downloadingNotice = '한국어 음성 인식 언어팩을 받는 중이에요. 그동안 글로 적어도 돼요.';
   static const downloadedNotice = '음성 인식이 준비됐어요. 마이크를 눌러 말해 주세요.';
   static const downloadFailedNotice = '언어팩을 받지 못해 음성 입력을 쓸 수 없어요. 글로 적어 주세요.';
-  static const speakOffNotice =
-      '이 컴퓨터에 음성 답변 파일이 없어 답을 소리로 읽지 못했어요. 글로 확인해 주세요.';
+  static const speakOffNotice = '목소리 파일을 받지 못해 답을 소리로 읽지 못했어요. 글로 확인해 주세요.';
   static const speakFailedNotice = '답을 소리로 만들지 못했어요. 글로 확인해 주세요.';
   static const deniedNotice =
       '마이크 권한이 없어 음성 입력을 쓸 수 없어요. 기기 설정에서 허용하거나 글로 적어 주세요.';
@@ -62,7 +62,7 @@ class CallScreen extends StatefulWidget {
       '음성 입력은 기기 내 모드로만 처리해요. 웹은 브라우저 기기 내 받아쓰기를, Android는 '
       'Android 기기 내 받아쓰기를 사용해요. 이 기능을 쓸 수 없으면 '
       '온라인 음성 인식으로 넘기지 않아요. 녹음 소리는 일필로 서버로 보내지 않아요.\n\n'
-      '인식된 글은 입력창에서 확인한 뒤 직접 보내요. 보내면 대화 글과 관련 기록 일부가 '
+      '말을 멈추고 3초가 지나거나 세 문장 넘게 말하면 들은 글을 바로 보내요. 보내면 대화 글과 관련 기록 일부가 '
       'Render 서버를 거쳐 Google Gemini 무료 등급으로 전송돼 답변에 사용돼요.';
   static const privacyAction = '음성으로 말하기';
 
@@ -109,6 +109,9 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
 
   /// 받아쓰는 동안 지금까지 들은 글.
   String _heard = '';
+
+  /// 말이 멈춘 뒤 받아쓰기를 끝내는 시계.
+  Timer? _silence;
 
   /// 입력창의 글이 받아쓰기로 들어왔는지. 그렇게 보낸 말의 답은 읽어 준다.
   bool _spoken = false;
@@ -175,6 +178,7 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
   void dispose() {
     // 듣던 것을 멈추며 들은 글이 넘어와도, 닫히는 화면은 다시 그리지 않는다.
     _closing = true;
+    _silence?.cancel();
     widget.voice.stopListening();
     widget.voice.stopSpeaking();
     _arrive.dispose();
@@ -271,7 +275,8 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
   }
 
   /// 마이크를 누르면 받아쓰기를 시작하고, 다시 누르면 멈춘다.
-  /// 들은 글은 바로 보내지 않고 입력창에 넣어 확인하게 한다.
+  /// 말이 [VoiceTurn.silence] 동안 멈추거나 [VoiceTurn.maxSentences] 문장이 되면 저절로 멈춘다.
+  /// 멈추면 들은 글을 바로 보낸다.
   Future<void> _toggleMic() async {
     if (_listening) {
       widget.voice.stopListening();
@@ -320,7 +325,15 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
     });
     widget.voice.listen(
       onText: (text) {
-        if (mounted) setState(() => _heard = text);
+        if (!mounted || !_listening) return;
+        setState(() => _heard = text);
+        _silence?.cancel();
+        if (text.trim().isEmpty) return;
+        if (VoiceTurn.enough(text)) {
+          widget.voice.stopListening();
+        } else {
+          _silence = Timer(VoiceTurn.silence, widget.voice.stopListening);
+        }
       },
       onDone: _heardAll,
     );
@@ -329,6 +342,7 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
   bool _closing = false;
 
   void _heardAll(String text, VoiceError? error) {
+    _silence?.cancel();
     if (!mounted || _closing) return;
     setState(() {
       _listening = false;
@@ -343,7 +357,10 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
         selection: TextSelection.collapsed(offset: next.length),
       );
       _spoken = true;
-    } else if (error != null) {
+      _submit();
+      return;
+    }
+    if (error != null) {
       if (error == VoiceError.unsupported) _mic = ListenSupport.unsupported;
       setState(
         () => _voiceNotice = switch (error) {
