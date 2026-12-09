@@ -144,7 +144,7 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
       var scene = made.scene;
       var isMock = made.isMock;
       // 대화 중에 고른 그림 테마가 있으면 그 조건으로 장면을 다시 고른다.
-      // 무료 임시 응답(/api/scene)만 쓰고, 실패하면 기본 장면을 그대로 둔다.
+      // 실패하면 기본 장면을 그대로 둔다.
       if (_draft.theme case final theme?) {
         try {
           final themed = await widget.aiService.createScene(

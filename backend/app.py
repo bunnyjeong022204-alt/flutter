@@ -188,9 +188,10 @@ async def run_provider(request, call, key=None, last_must_be_user=False, limit=M
         log.exception("unexpected error")
         return JSONResponse({"error": "서버 내부 오류가 났어요."}, status_code=500)
     out = {key: result} if key else dict(result)
+    result_mode = out.pop("mode", None)
     if isinstance(out.get("scene"), dict):
         log_scene(request.url.path, session_id, out["scene"])
-    return JSONResponse({**out, "mode": mode or provider.mode, "session_id": session_id})
+    return JSONResponse({**out, "mode": mode or result_mode or provider.mode, "session_id": session_id})
 
 
 def clean_omitted(payload):
@@ -286,14 +287,14 @@ async def chat(request):
                              headers={"cache-control": "no-store", "x-accel-buffering": "no"})
 
 
-# 글과 장면은 대화 상대와 달리 아직 무료 규칙(mock)으로 만든다.
+# 글과 장면은 Gemini 무료 등급으로 만들고, 한도(429)·오류 시에는 무료 규칙(mock)으로 돌아간다.
 async def page(request):
-    return await run_provider(request, provider.page, limit=MAX_PAGE_MESSAGES, mode="mock")
+    return await run_provider(request, provider.page, limit=MAX_PAGE_MESSAGES)
 
 
 async def scene(request):
     # decor: 다시 그리기 패널의 선택(선택 사항). 사진은 받지 않는다.
-    return await run_provider(request, provider.scene, mode="mock",
+    return await run_provider(request, provider.scene,
                               options=lambda payload: clean_decor(payload.get("decor")))
 
 

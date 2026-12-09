@@ -409,19 +409,50 @@ finally:
 
 # 5) Render/Gemini 무료 경로: 비밀 키는 서버에서만 쓰고, 429 뒤에는 프로세스 안에서 호출을 멈춘다.
 from http.server import BaseHTTPRequestHandler as _BaseHandler, ThreadingHTTPServer as _HTTPServer
-gemini_state = {"quota": False, "calls": 0, "key": None}
+gemini_state = {"quota": False, "bad_json": False, "calls": 0, "key": None}
 
 class _FakeGemini(_BaseHandler):
     def log_message(self, *a): pass
     def do_POST(self):
         gemini_state["calls"] += 1
         gemini_state["key"] = self.headers.get("x-goog-api-key")
-        self.rfile.read(int(self.headers.get("content-length", "0")))
+        raw_req = self.rfile.read(int(self.headers.get("content-length", "0")))
+        req = json.loads(raw_req.decode("utf-8")) if raw_req else {}
         if gemini_state["quota"]:
             data = b'{"error":{"status":"RESOURCE_EXHAUSTED"}}'
             self.send_response(429); self.send_header("content-length", str(len(data)))
             self.end_headers(); self.wfile.write(data); return
-        data = 'data: {"candidates":[{"content":{"parts":[{"text":"오늘 이야기를 들려주셔서 고마워요."}]}}]}\n\n'.encode("utf-8")
+        sys_text = req.get("systemInstruction", {}).get("parts", [{}])[0].get("text", "")
+        if gemini_state["bad_json"]:
+            reply_text = "not json"
+        elif "일기 한 페이지와 실뜨기 장면으로 정리하는 작가" in sys_text:
+            reply_text = json.dumps({
+                "title": "비가 온 날 친구와 우산을 나눠 쓰고 걸었던 아주 길고 긴 제목이라 마흔 자가 넘어요",
+                "body": "비가 와서 친구랑 우산 하나를 나눠 쓰고 걸었다.",
+                "scene": {
+                    "description": "우산을 쓰고 걷는 두 사람",
+                    "background": "street",
+                    "weather": "rain",
+                    "objects": ["person", "umbrella", "unknown_thing"],
+                    "expression": "smile",
+                    "pose": "stand",
+                },
+            }, ensure_ascii=False)
+        elif "실뜨기 장면을 정하는 작가" in sys_text:
+            reply_text = json.dumps({
+                "scene": {
+                    "description": "카페에서 커피를 마시는 사람",
+                    "background": "street",
+                    "weather": "clear",
+                    "objects": ["person", "cup", "rocket"],
+                    "expression": "calm",
+                    "pose": "stand",
+                },
+            }, ensure_ascii=False)
+        else:
+            reply_text = "오늘 이야기를 들려주셔서 고마워요."
+        payload = json.dumps({"candidates": [{"content": {"parts": [{"text": reply_text}]}}]}, ensure_ascii=False)
+        data = f"data: {payload}\n\n".encode("utf-8")
         self.send_response(200); self.send_header("content-type", "text/event-stream")
         self.send_header("content-length", str(len(data))); self.end_headers(); self.wfile.write(data)
 
@@ -436,12 +467,49 @@ try:
     st, j = call(18114, "/api/chat", {"messages": HIST})
     check("Gemini request streams text with server-only key", st == 200 and j["reply"]
           and gemini_state["key"] == "test-secret")
+    st, j = call(18114, "/api/page", {"session_id": "g-1", "messages": ENDED})
+    check("Gemini page uses AI text, caps title, and filters scene",
+          st == 200 and j["mode"] == "gemini-free" and len(j["title"]) <= 40
+          and j["body"] == "비가 와서 친구랑 우산 하나를 나눠 쓰고 걸었다."
+          and j["scene"]["weather"] == "rain" and "umbrella" in j["scene"]["objects"]
+          and "unknown_thing" not in j["scene"]["objects"]
+          and j["scene"]["objects"].count("person") == 2)
+    st, j = call(18114, "/api/page", {"messages": [{"role": "user", "content": "죽고 싶어요"}, {"role": "assistant", "content": "네"}]})
+    check("Gemini page keeps crisis 109 notice", st == 200 and j["mode"] == "gemini-free" and "109" in j["support"])
+    st, j = call(18114, "/api/scene", {"messages": [{"role": "user", "content": "카페에서 커피 마셨다"}]})
+    check("Gemini scene filters objects and fits diary place",
+          st == 200 and j["mode"] == "gemini-free" and j["scene"]["background"] == "cafe"
+          and "cup" in j["scene"]["objects"] and "rocket" not in j["scene"]["objects"])
+    st, j = call(18114, "/api/scene", {"messages": [{"role": "user", "content": "혼자 밥 먹었다"}], "decor": {
+        "place": "school", "palette": "sage", "wish": "금발 여자 둘이 떡볶이를 들고"}})
+    sc = j["scene"]
+    check("Gemini scene applies decor and wish rules after AI",
+          st == 200 and j["mode"] == "gemini-free" and sc["background"] == "school"
+          and sc.get("palette") == "sage" and sc.get("hair") == "blonde"
+          and sc.get("genders") == ["f", "f"] and sc.get("held") == ["tteokbokki"])
+    before_sexual = gemini_state["calls"]
+    st, j = call(18114, "/api/scene", {"messages": HIST, "decor": {"wish": "야한 그림"}})
+    check("Gemini scene never sends sexual wish to AI",
+          st == 200 and j["mode"] == "mock" and gemini_state["calls"] == before_sexual
+          and j["scene"].get("blocked") is True)
+    gemini_state["bad_json"] = True
+    st, j = call(18114, "/api/page", {"messages": ENDED})
+    check("Gemini bad JSON page falls back to mock rules", st == 200 and j["mode"] == "mock" and j["body"])
+    st, j = call(18114, "/api/scene", {"messages": ENDED})
+    check("Gemini bad JSON scene falls back to mock rules", st == 200 and j["mode"] == "mock" and j["scene"])
+    gemini_state["bad_json"] = False
     gemini_state["quota"] = True
     st, j = call(18114, "/api/chat", {"messages": HIST})
     first_quota_calls = gemini_state["calls"]
     st2, j2 = call(18114, "/api/chat", {"messages": HIST})
     check("Gemini quota exhaustion blocks later upstream requests",
           st == 429 and "한도" in j["error"] and st2 == 429 and gemini_state["calls"] == first_quota_calls)
+    st, j = call(18114, "/api/page", {"messages": ENDED})
+    check("Gemini quota exhaustion falls back page to mock without upstream call",
+          st == 200 and j["mode"] == "mock" and gemini_state["calls"] == first_quota_calls)
+    st, j = call(18114, "/api/scene", {"messages": ENDED})
+    check("Gemini quota exhaustion falls back scene to mock without upstream call",
+          st == 200 and j["mode"] == "mock" and gemini_state["calls"] == first_quota_calls)
     st, j = call(18114, "/api/health")
     check("health discloses quota stop", st == 200 and "한도" in j.get("notice", ""))
 finally:

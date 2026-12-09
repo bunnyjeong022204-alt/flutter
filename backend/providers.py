@@ -1,5 +1,6 @@
 """로컬 Ollama, 승인된 Gemini 무료 등급, 로컬 규칙 제공자."""
 import json
+import logging
 import os
 import re
 import socket
@@ -11,7 +12,11 @@ from urllib.parse import urlsplit
 import decor as decor_rules
 from scene_rules import fit_scene
 import mock_story
-from prompts import CRISIS_FOOTER, CRISIS_NOTE, SYSTEM_PROMPT, is_crisis, memory_note, omitted_note
+from prompts import (BACKGROUNDS, CRISIS_FOOTER, CRISIS_NOTE, EXPRESSIONS, OBJECTS,
+                     PAGE_PROMPT, POSES, SCENE_PROMPT, SYSTEM_PROMPT, WEATHERS,
+                     is_crisis, memory_note, omitted_note)
+
+log = logging.getLogger("nightcall")
 
 MOCK_CLOSINGS = [
     "더 떠오르는 이야기가 있으면 천천히 말씀해 주세요. 오늘은 이 정도면 끊기를 눌러 페이지를 만들어도 좋아요.",
@@ -116,14 +121,18 @@ class Provider:
             page["support"] = CRISIS_FOOTER
         return page
 
+    def _scene_with_mode(self, text, decor=None):
+        return self._scene(text, decor), "mock"
+
     def scene(self, messages, decor=None):
         """글(사용자 메시지)을 읽고 장면만 다시 정한다. decor 는 다시 그리기 패널에서 고른 조건이다."""
         text = "\n".join(m["content"] for m in messages if m["role"] == "user")
-        scene = fit_scene(self._scene(text, decor), text)
+        raw_scene, scene_mode = self._scene_with_mode(text, decor)
+        scene = fit_scene(raw_scene, text)
         if decor:
             # 패널에서 사용자가 직접 고른 장소·요소가 그다음이다.
             scene = decor_rules.apply_decor(scene, decor, text)
-        return {"scene": scene}
+        return {"scene": scene, "mode": scene_mode}
 
 class MockProvider(Provider):
     name = "mock"
@@ -189,7 +198,7 @@ class MockProvider(Provider):
                 "그 순간이 하루 중에서도 크게 남았겠어요. 그 뒤에는 어떻게 됐어요?"]
 
     def _page(self, messages):
-        return mock_story.page([m["content"] for m in messages if m["role"] == "user"])
+        return {**mock_story.page([m["content"] for m in messages if m["role"] == "user"]), "mode": "mock"}
 
     def _scene(self, text, decor=None):
         return mock_story.scene(decor_rules.mock_text(text, decor) if decor else text)
@@ -319,14 +328,64 @@ GEMINI_LIMIT_NOTICE = (
     "Gemini 무료 사용 한도에 닿아 AI 답변 요청을 멈췄어요. 결제는 시도하지 않아요. "
     "무료 한도가 다시 열리면 서버를 재시작한 뒤 이용해 주세요."
 )
+MAX_PAGE_TITLE = 40
+MAX_PAGE_BODY = 1500
+_VALID_BACKGROUNDS = set(BACKGROUNDS)
+_VALID_WEATHERS = set(WEATHERS)
+_VALID_OBJECTS = set(OBJECTS)
+_VALID_EXPRESSIONS = set(EXPRESSIONS)
+_VALID_POSES = set(POSES)
+
+
+def _parse_json(raw_text):
+    """모델 응답에서 JSON 객체 하나를 꺼낸다. 코드 블록 펜스가 있으면 걷어 낸다."""
+    text = raw_text.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.DOTALL).strip()
+    try:
+        data = json.loads(text)
+    except ValueError:
+        start, end = text.find("{"), text.rfind("}")
+        if start == -1 or end <= start:
+            raise ValueError("no json object") from None
+        data = json.loads(text[start:end + 1])
+    if not isinstance(data, dict):
+        raise ValueError("json root is not dict")
+    return data
+
+
+def _normalize_scene(raw):
+    """AI 가 고른 장면에서 허용된 도안·값만 남긴다. 이어서 fit_scene 이 한 번 더 검증한다."""
+    desc = " ".join(str(raw.get("description") or "").split())[:120] or "오늘의 한 장면"
+    bg = raw.get("background")
+    weather = raw.get("weather")
+    expr = raw.get("expression")
+    pose = raw.get("pose")
+    raw_objs = raw.get("objects") if isinstance(raw.get("objects"), list) else []
+    objs = [o for o in raw_objs if isinstance(o, str) and o in _VALID_OBJECTS][:8]
+    return {
+        "description": desc,
+        "background": bg if bg in _VALID_BACKGROUNDS else "plain",
+        "weather": weather if weather in _VALID_WEATHERS else "clear",
+        "objects": objs or ["person"],
+        "expression": expr if expr in _VALID_EXPRESSIONS else "calm",
+        "pose": pose if pose in _VALID_POSES else "stand",
+    }
+
+
+def _conversation_text(messages):
+    return "\n".join(
+        f"[{'사용자' if m['role'] == 'user' else '상대'}] {m['content']}"
+        for m in messages
+    )
 
 
 class GeminiProvider(MockProvider):
-    """Render 용 Gemini 무료 등급 답장. 키는 서버 환경변수에서만 읽는다.
+    """Render 용 Gemini 무료 등급 답장·페이지·장면 생성. 키는 서버 환경변수에서만 읽는다.
 
     Google 의 429/quota 응답을 받으면 이 프로세스가 끝날 때까지 후속 Gemini 호출을 막는다.
     Render 프로젝트는 결제 계정을 연결하지 않는다는 운영 조건과 함께 과금을 차단한다.
-    페이지와 장면은 상위 MockProvider 의 무료 규칙을 계속 사용한다.
+    페이지와 장면은 한도 초과·오류 시 상위 MockProvider 의 무료 규칙으로 돌아간다.
     """
     name = "gemini-free"
     mode = "gemini-free"
@@ -356,6 +415,14 @@ class GeminiProvider(MockProvider):
         return "".join(self._reply_stream(system, messages))
 
     def _reply_stream(self, system, messages):
+        contents = [
+            {"role": "model" if m["role"] == "assistant" else "user",
+             "parts": [{"text": m["content"]}]}
+            for m in messages
+        ]
+        yield from self._open_stream(system, contents, {"temperature": 0.7, "maxOutputTokens": 300})
+
+    def _open_stream(self, system, contents, generation_config):
         with self._quota_lock:
             if self._quota_blocked:
                 raise ProviderError(GEMINI_LIMIT_NOTICE, status=429)
@@ -364,12 +431,8 @@ class GeminiProvider(MockProvider):
 
         body = {
             "systemInstruction": {"parts": [{"text": system}]},
-            "contents": [
-                {"role": "model" if m["role"] == "assistant" else "user",
-                 "parts": [{"text": m["content"]}]}
-                for m in messages
-            ],
-            "generationConfig": {"temperature": 0.7, "maxOutputTokens": 300},
+            "contents": contents,
+            "generationConfig": generation_config,
         }
         request = urllib.request.Request(
             self._url(),
@@ -426,6 +489,52 @@ class GeminiProvider(MockProvider):
             raise ProviderError("Gemini 응답을 읽지 못했어요. 잠시 뒤 다시 시도해 주세요.", status=502) from None
         if not got:
             raise ProviderError("Gemini가 답을 만들지 못했어요. 입력한 글은 남아 있어요.", status=502)
+
+    def _generate_json(self, system, user_text, max_tokens):
+        contents = [{"role": "user", "parts": [{"text": user_text}]}]
+        raw = "".join(self._open_stream(
+            system,
+            contents,
+            {"temperature": 0.3, "maxOutputTokens": max_tokens, "responseMimeType": "application/json"},
+        ))
+        return _parse_json(raw)
+
+    def _page(self, messages):
+        said = [m["content"] for m in messages if m["role"] == "user"]
+        try:
+            data = self._generate_json(PAGE_PROMPT, _conversation_text(messages), max_tokens=2048)
+            raw_body = data.get("body")
+            if not isinstance(raw_body, str) or not raw_body.strip():
+                raise ValueError("empty body")
+            body = raw_body.strip()[:MAX_PAGE_BODY]
+            raw_title = data.get("title")
+            title = " ".join(raw_title.split())[:MAX_PAGE_TITLE] if isinstance(raw_title, str) else ""
+            if not title:
+                title = mock_story.title(said)[:MAX_PAGE_TITLE]
+            raw_scene = data.get("scene")
+            if not isinstance(raw_scene, dict):
+                raise ValueError("missing scene")
+            return {"title": title, "body": body, "scene": _normalize_scene(raw_scene), "mode": self.mode}
+        except (ProviderError, ValueError, KeyError, TypeError) as e:
+            log.warning("gemini page fallback: %s", type(e).__name__)
+            return super()._page(messages)
+
+    def _scene_with_mode(self, text, decor=None):
+        # 성적인 요청은 AI 에 넘기지 않고 바로 규칙(차단·안내)으로 처리한다.
+        if decor and decor.get("refused"):
+            return super()._scene(text, decor), "mock"
+        parts = [f"[일기 내용]\n{text}"]
+        if decor:
+            parts.append(f"[그림 조건]\n{decor_rules.hints(decor)}")
+        try:
+            data = self._generate_json(SCENE_PROMPT, "\n\n".join(parts), max_tokens=512)
+            raw_scene = data.get("scene") if isinstance(data.get("scene"), dict) else data
+            if not isinstance(raw_scene, dict) or ("background" not in raw_scene and "objects" not in raw_scene):
+                raise ValueError("missing scene")
+            return _normalize_scene(raw_scene), self.mode
+        except (ProviderError, ValueError, KeyError, TypeError) as e:
+            log.warning("gemini scene fallback: %s", type(e).__name__)
+            return super()._scene(text, decor), "mock"
 
 
 def make_provider():
