@@ -903,3 +903,16 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 
 - 사용자 결정: 배포된 웹(GitHub Pages)의 답장 읽어 주기는 나중에 넣는다. 앞의 코드 정리(사진 읽기·미리보기 칸·글 보기 저장 코드 삭제)는 되돌리지 않는다.
 - diary_and_picture_book_prd.md 5.2, docs/HANDOFF_FOR_NEXT_AI.md, docs/FEATURE_CATALOG.md 에 이 결정을 적음. 코드는 바꾸지 않음.
+
+## 2026-12-09 10:57 KST — Claude Code: 사용자 흐름 조사(Maze) 계획 문서 추가
+
+- 사용자 요청: A/B 테스트 전에 Maze 비진행형 조사(약 8명, 정성 1차 참가자 포함, 녹화 없음, 3초 직관 기준, 10초 진행 없으면 실패·힌트, 2026-12-09~10)로 흐름의 문제가 실제로 있는지 먼저 확인한다. 대문 첫 행동은 조사 질문에서 뺀다.
+- docs/USER_FLOW_INTERVIEW.md 새로 만듦: 목적, 가설 H1~H6(H4~H6은 제안), 여정 S1~S5, Maze 미션 문구와 유저 path, 지표(미션별 직관 성공률, 가드레일 완주율), 퍼널, 인터뷰 기록 양식, 동료 검토, 결과 판단, 결정 필요 항목. 결과 칸은 비워 둠.
+- diary_and_picture_book_prd.md 9장과 AI_GUIDE/README.md 문서 표에 링크 추가. 코드·Figma는 바꾸지 않음.
+
+## 2026-12-09 11:11 KST — Claude Code: 사용자 흐름 조사 계획을 사용자 결정대로 고침, 성장 목표 추가
+
+- 사용자 결정: Maze 무료 버전으로 혼자 진행(시간 측정·화면별 힌트·녹화 없음), 약 8명, 확인할 것은 첫 화면에서 할 일(정성 1차 피드백 반영 확인)·대화창이 일기 쓰기로 느껴지는지·다이어리 시작일의 뜻·페이지 만들기 찾기·저장하기를 눌러야 담긴다는 것. 8명 중 4명을 넘으면 고칠 오해로 본다. 나중의 비교는 한 사람에게 두 안을 모두 보여 주고 어느 쪽이 나은지 묻는다. Figma는 아직 옮기지 않는다.
+- docs/USER_FLOW_INTERVIEW.md 다시 씀(가설 H1~H5, 미션 M1~M6·Q0·Q7, 시간 기준과 힌트 제거).
+- diary_and_picture_book_prd.md 1.2에 성장 목표 추가: ‘일기를 쓰고 싶지만 귀찮은 사람에게도 쓸 만한 앱 같다’는 피드백을 10명 이상에게서 받는다.
+- 함께 커밋한 다른 세션의 작업(기록 없던 것): Render의 페이지 글·장면도 Gemini 무료 등급으로 만들고 한도(429)·오류 시 무료 규칙으로 돌아감(backend/app.py, prompts.py, providers.py, tests/smoke_test.py, PRD 5.4·6·8장, FEATURE_CATALOG, story_preview_screen.dart 주석). 확인: backend smoke test 127개 통과. main에 푸시하지 않아 Render에는 아직 반영되지 않음.

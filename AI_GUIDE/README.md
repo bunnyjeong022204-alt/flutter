@@ -22,6 +22,7 @@ Write each fact in one place only and link to it from elsewhere.
 | How to run, build and deploy | [`README.md`](../README.md) (app, deploy) and [`backend/README.md`](../backend/README.md) (server, env vars) |
 | Current state and work in progress for the next AI | [`docs/HANDOFF_FOR_NEXT_AI.md`](../docs/HANDOFF_FOR_NEXT_AI.md) |
 | Research feedback and whether it was applied | [`docs/QUALITATIVE_RESEARCH_FEEDBACK.md`](../docs/QUALITATIVE_RESEARCH_FEEDBACK.md) |
+| User-flow study (Maze) plan and records | [`docs/USER_FLOW_INTERVIEW.md`](../docs/USER_FLOW_INTERVIEW.md) |
 | History of changes | `CHANGELOG.md` and git history |
 
 When sources disagree: the current user request first, then the PRD for requirements, PRODUCT_TERMS for names, and the code for what is actually built.
