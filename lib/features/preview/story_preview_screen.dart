@@ -174,6 +174,7 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
       );
       if (mounted || stillKept) await widget.library.saveDraft(draft);
       if (!mounted) return;
+      Analytics.pageGenerated(mock: isMock);
       setState(() {
         _draft = draft;
         _fill(page);
@@ -183,6 +184,7 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
         showNotice(context, wishUnmetText(scene.unmet));
       }
     } on AiException catch (e) {
+      Analytics.pageGenerateFailed();
       if (mounted) setState(() => _error = e.message);
     }
   }
@@ -262,6 +264,7 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
           ),
         );
       });
+      Analytics.pictureRedrawn();
       await widget.library.saveDraft(_draft);
     } finally {
       if (mounted) setState(() => _drawing = false);
@@ -404,6 +407,7 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
       danger: true,
     );
     if (!ok) return;
+    Analytics.pageDiscarded();
     await widget.library.removeDraft(_draft.sessionId);
     if (mounted) widget.onLeave();
   }

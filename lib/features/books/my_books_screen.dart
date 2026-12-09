@@ -10,6 +10,7 @@ import '../preview/story_preview_screen.dart';
 import 'book_cover.dart';
 import 'diary_book_screen.dart';
 import 'diary_settings_screen.dart';
+import '../../services/analytics.dart';
 
 /// 다이어리 홈: 한 권의 다이어리 표지와 만들다 만 페이지.
 class MyBooksScreen extends StatelessWidget {
@@ -64,6 +65,7 @@ class MyBooksScreen extends StatelessWidget {
 
   /// 책을 펼친다. 책을 닫고 돌아올 때 끝난다.
   Future<void> _open(BuildContext context, BookKind kind) {
+    Analytics.bookOpened();
     return Navigator.push<void>(
       context,
       BookOpeningRoute(
@@ -75,6 +77,7 @@ class MyBooksScreen extends StatelessWidget {
   }
 
   void _resume(BuildContext context, CallDraft draft) {
+    Analytics.draftResumed();
     Navigator.push<void>(
       context,
       MaterialPageRoute(

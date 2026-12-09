@@ -19,6 +19,8 @@ import 'package:night_call/features/garden/gate_screen.dart';
 import 'package:night_call/features/preview/picture_choice_sheet.dart';
 import 'package:night_call/features/preview/story_preview_screen.dart';
 import 'package:night_call/models/story.dart';
+import 'package:night_call/services/analytics.dart';
+import 'package:night_call/services/analytics_stub.dart';
 import 'package:night_call/services/file_download.dart';
 import 'package:night_call/services/library.dart';
 import 'package:night_call/services/voice_service.dart';
@@ -527,6 +529,11 @@ void main() {
   });
 
   testWidgets('말이 3초 멈추면 받아쓰기를 끝내고 바로 보낸다', (tester) async {
+    final events = <String>[];
+    Analytics.push = (event, params) => events.add(
+      params.isEmpty ? event : '$event ${params.values.join(',')}',
+    );
+    addTearDown(() => Analytics.push = pushWithPlatform);
     await open(tester);
     await tester.tap(find.bySemanticsLabel(MicButton.startLabel));
     await settle(tester);
@@ -542,6 +549,10 @@ void main() {
     await settle(tester);
     expect(voice.listening, isFalse);
     expect(ai.requests.single.last.text, '공원에서 산책했어요');
+    expect(events, containsAllInOrder(['voice_start', 'voice_sent silence']));
+    ai.reply('좋았겠어요.');
+    await settle(tester);
+    expect(events, contains('voice_reply played'));
   });
 
   testWidgets('세 문장을 말하면 기다리지 않고 바로 보낸다', (tester) async {

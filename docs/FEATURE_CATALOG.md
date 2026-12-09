@@ -231,7 +231,7 @@ PRD 요구와 현재 구현이 다르면 각각 **PRD:** / **현재:** 로 따�
 | 로컬 저장 | **[구현됨]** | 키: `records.v1`(기록), `drafts.v1`(초안), `diary.settings.v1`(설정), `app.sound.v1`(효과음), `app.look.v1`(모양), `journal.photo.v1.<기록ID>`(사진), `garden.volume.v1`(다이어리 권). 모양 사진은 IndexedDB `nightcall`/`look`. 예전 ‘글 보기’ 값 `pictureBook.textHidden.v1`은 더 읽지 않고 모든 기록 삭제 때 비운다 |
 | 암호화 | **[일부·제한]** | 하지 않는다. 같은 브라우저를 쓰는 사람은 볼 수 있다. 민감한 기록에는 맞지 않는다 |
 | 서버 전송 | **[구현됨]** | 대화 글, 관련 기록(최대 3개), 그림 조건(자유 요청 등)이 서버로 간다. 서버는 원문을 저장하지 않고 장면 정보만 로그에 남긴다. 사진·녹음은 보내지 않는다 |
-| 방문 통계 | **[구현됨, 안내 없음]** | 웹은 GTM `GTM-TXT3J8P6`(`web/index.html`)의 dataLayer로 `screen_view`(gate·call·today_page·diary·settings), `gate_open`, `message_sent`, `page_created`, `theme_applied`를 보낸다(`services/analytics*.dart`). 글 내용은 담지 않는다. 설정 화면 안내는 아직 없다(PRD 7장) |
+| 방문 통계 | **[구현됨, 안내 없음]** | 웹은 GTM `GTM-TXT3J8P6`(`web/index.html`)의 dataLayer로 `screen_view`(gate·call·today_page·diary·settings), `gate_open`, `message_sent`, `page_created`, `theme_applied`, `date_changed`(append), `call_end`(messages = 사용자 말 수), `voice_start`, `voice_sent`(reason = silence·sentences·manual), `voice_error`(type), `voice_reply`(result = played·failed·unavailable), `page_generated`(mock), `page_generate_failed`, `picture_redrawn`, `page_discarded`, `book_opened`, `draft_resumed`, `page_edited`(part = text·decor), `page_deleted`, `all_deleted`를 보낸다(`services/analytics*.dart`). 글 내용·날짜·이름은 담지 않는다. GA4로 넘기는 GTM 트리거는 이벤트 이름을 하나씩 적은 정규식이라, 새 이벤트는 GTM에서 트리거를 고쳐 게시해야 GA4에 보인다. 설정 화면 안내는 아직 없다(PRD 7장) |
 | 손상된 데이터 | **[구현됨]** | 읽지 못한 기록·초안은 `<키>.unreadable`로 따로 보관한다 |
 | 삭제 주의 | **[구현됨]** | 페이지 삭제와 모든 기록 삭제는 되돌릴 수 없다. 브라우저 사이트 데이터를 지워도 모두 사라진다. 기록 백업·내보내기는 없다(쪽 한 장을 PNG로 내려받는 기능만 있다, §4.3) |
 | 계정·동기화·백업 | **[미정]** | 범위와 시기가 정해지지 않았다(PRD 열린 질문) |

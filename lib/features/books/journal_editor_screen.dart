@@ -12,6 +12,7 @@ import '../../models/story.dart';
 import '../../services/library.dart';
 import '../../widgets/paper_page.dart';
 import 'diary_page.dart';
+import '../../services/analytics.dart';
 
 /// 사진 한 장을 고른다. 고르지 않으면 null.
 typedef JournalPhotoPicker = Future<Uint8List?> Function();
@@ -331,6 +332,7 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
     }
     if (!mounted) return;
     if (ok) {
+      Analytics.pageEdited('decor');
       Navigator.pop(context, true);
     } else {
       setState(() => _saving = false);

@@ -12,6 +12,7 @@ import '../../services/sound_service.dart';
 import '../../widgets/paper_page.dart';
 import '../call/rising_words.dart' show StandingFigure;
 import '../garden/gate_screen.dart' show pickFirstVolumeStart;
+import '../../services/analytics.dart';
 
 /// 겉모습 사진 한 장을 고른다. 고르지 않으면 null.
 typedef LookPhotoPicker = Future<Uint8List?> Function(LookSlot slot);
@@ -171,6 +172,7 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
     );
     if (!ok) return;
     final deleted = await widget.library.deleteEverything();
+    if (deleted) Analytics.allDeleted();
     if (mounted) showNotice(context, deleted ? '모두 지웠어요.' : '지우지 못했어요.');
   }
 

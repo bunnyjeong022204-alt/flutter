@@ -113,6 +113,9 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
   /// 말이 멈춘 뒤 받아쓰기를 끝내는 시계.
   Timer? _silence;
 
+  /// 받아쓰기가 끝난 까닭(통계용): silence·sentences, 없으면 manual.
+  String? _endReason;
+
   /// 입력창의 글이 받아쓰기로 들어왔는지. 그렇게 보낸 말의 답은 읽어 준다.
   bool _spoken = false;
 
@@ -240,10 +243,12 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
   /// 말로 보낸 이야기의 답을 기기 안 목소리로 읽는다. 안 되면 글로 보라고 알린다.
   Future<void> _readAloud(String text) async {
     if (!_canSpeak) {
+      Analytics.voiceReply('unavailable');
       setState(() => _voiceNotice = CallScreen.speakOffNotice);
       return;
     }
     final ok = await widget.voice.speak(text);
+    Analytics.voiceReply(ok ? 'played' : 'failed');
     if (!ok && mounted) {
       setState(() => _voiceNotice = CallScreen.speakFailedNotice);
     }
@@ -323,6 +328,8 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
       _heard = '';
       _voiceNotice = null;
     });
+    _endReason = null;
+    Analytics.voiceStart();
     widget.voice.listen(
       onText: (text) {
         if (!mounted || !_listening) return;
@@ -330,9 +337,13 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
         _silence?.cancel();
         if (text.trim().isEmpty) return;
         if (VoiceTurn.enough(text)) {
+          _endReason = 'sentences';
           widget.voice.stopListening();
         } else {
-          _silence = Timer(VoiceTurn.silence, widget.voice.stopListening);
+          _silence = Timer(VoiceTurn.silence, () {
+            _endReason = 'silence';
+            widget.voice.stopListening();
+          });
         }
       },
       onDone: _heardAll,
@@ -357,10 +368,12 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
         selection: TextSelection.collapsed(offset: next.length),
       );
       _spoken = true;
+      Analytics.voiceSent(_endReason ?? 'manual');
       _submit();
       return;
     }
     if (error != null) {
+      Analytics.voiceError(error.name);
       if (error == VoiceError.unsupported) _mic = ListenSupport.unsupported;
       setState(
         () => _voiceNotice = switch (error) {
@@ -399,6 +412,7 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
     }
     // 여기서 '추가하기'를 골랐으면 저장할 때 다시 묻지 않는다.
     _call.chooseDate(selected, appendConfirmed: hasRecord);
+    Analytics.dateChanged(append: hasRecord);
     _keepChoices();
   }
 
@@ -465,7 +479,11 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
     widget.voice.stopListening();
     widget.voice.stopSpeaking();
     widget.sound.playConnection();
-    widget.onHangUp(_call.snapshot());
+    final draft = _call.snapshot();
+    Analytics.callEnded(
+      draft.messages.where((m) => m.role == ChatRole.user).length,
+    );
+    widget.onHangUp(draft);
   }
 
   @override

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/story.dart';
 import '../../services/library.dart';
 import '../../widgets/paper_page.dart';
+import '../../services/analytics.dart';
 
 /// 저장한 페이지의 제목과 본문 고치기. 다이어리에 보이는 글 전체를 한 입력 칸에서 바로
 /// 고친다(2026-12-04 사용자 요청: 따로 덧붙이는 칸을 두지 않는다). 다이어리가 내 원문을 보여 주는
@@ -78,6 +79,7 @@ class _EditPageScreenState extends State<EditPageScreen> {
     );
     if (!mounted) return;
     if (saved) {
+      Analytics.pageEdited('text');
       Navigator.pop(context, true);
     } else {
       setState(() => _saving = false);

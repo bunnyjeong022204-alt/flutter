@@ -925,3 +925,18 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - lib/features/call/voice_turn.dart 새로 만듦(문장 수 어림, 3문장·3초 기준). call_screen.dart: 말 시작 뒤 3초 새 말이 없거나 세 문장이 되면 받아쓰기를 멈추고 바로 보냄(멈추기를 눌러도 바로 보냄). 안내 문구(privacyQuestion, listeningNote, speakOffNotice) 고침. voice_service.dart, voice_web.dart 주석.
 - 문서: PRD 5.2, FEATURE_CATALOG 음성 표, HANDOFF, QUALITATIVE_RESEARCH_FEEDBACK.
 - 확인: flutter analyze 문제 없음, flutter test 186개 통과(test/voice_turn_test.dart 새로, app_flow_test 음성 테스트 고침·2개 추가). 웹 빌드를 로컬 정적 서버로 열어 데스크톱 브라우저(WebGPU)에서 Hugging Face 모델로 소리 만들기 성공: 첫 답 약 66초(내려받기 포함), 그 뒤 약 1.5초. 휴대폰 브라우저·실제 마이크 받아쓰기는 확인하지 않음. 커밋·푸시·배포 안 함.
+
+
+## 2026-12-09 16:20 KST — Claude Code: 방문 통계 이벤트 15개 추가
+
+- 사용자 요청: GA4 이벤트를 더 많이.
+- lib/services/analytics.dart에 이벤트 추가: date_changed, call_end, voice_start, voice_sent, voice_error, voice_reply, page_generated, page_generate_failed, picture_redrawn, page_discarded, book_opened, draft_resumed, page_edited, page_deleted, all_deleted. 값은 정해진 낱말·숫자만 보내고 글·날짜·이름은 보내지 않는다.
+- 부른 곳: call_screen.dart, story_preview_screen.dart, my_books_screen.dart, diary_book_screen.dart, diary_settings_screen.dart, edit_page_screen.dart, journal_editor_screen.dart.
+- docs/FEATURE_CATALOG.md 방문 통계 줄. 게시된 GTM 컨테이너의 GA4 트리거가 기존 5개 이름만 받는 정규식이라 GTM에서 고쳐야 GA4에 보인다(사용자 작업).
+- 확인: flutter analyze 문제 없음, flutter test 186개 통과(app_flow_test 음성 테스트에 이벤트 확인 추가). 커밋·푸시·배포 안 함.
+
+
+## 2026-12-09 16:45 KST — Claude Code: GTM 컨테이너 버전 4 게시(저장소 밖 작업 기록)
+
+- 사용자 요청으로 GTM `GTM-TXT3J8P6`을 고쳐 게시함. 트리거 `App events`를 앱 이벤트 20개 이름만 받는 정규식으로 바꿈(gtm.* 이벤트는 넘기지 않음). 데이터 영역 변수 7개(append, messages, mock, part, reason, result, type)를 만들고 태그 `GA4 - App events`의 이벤트 매개변수에 추가함. 게시된 gtm.js에 새 설정이 들어간 것을 확인함.
+- GA4 맞춤 측정기준 등록은 하지 않음.

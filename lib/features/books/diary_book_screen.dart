@@ -11,6 +11,7 @@ import 'book_viewer.dart';
 import 'diary_page.dart';
 import 'journal_editor_screen.dart';
 import 'page_actions.dart';
+import '../../services/analytics.dart';
 
 /// 다이어리: 날짜마다 한 쪽. 날짜, 그 날의 털실·자수 그림(위에 크게), 줄 노트의 글(아래)이
 /// 한 장의 종이에 이어진다(2026-12-04 사용자 요청). 그림을 누르면 크게 볼 수 있다.
@@ -39,6 +40,7 @@ class DiaryBookScreen extends StatelessWidget {
     );
     if (!ok) return;
     final deleted = await library.delete(record.id);
+    if (deleted) Analytics.pageDeleted();
     if (context.mounted) {
       showNotice(context, deleted ? '페이지를 지웠어요.' : '지우지 못했어요.');
     }
