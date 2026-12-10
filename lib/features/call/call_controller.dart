@@ -22,7 +22,9 @@ class CallController extends ChangeNotifier {
     String? sessionId,
     this.recall,
     CallDraft? resume,
+    String? diaryId,
   }) : _clock = clock ?? DateTime.now {
+    _diaryId = resume?.diaryId ?? diaryId;
     // 오늘의 페이지에서 돌아왔으면 그 대화를 그대로 이어 간다(2026-12-10 사용자 요청).
     if (resume != null) {
       _startedAt = resume.startedAt;
@@ -66,7 +68,12 @@ class CallController extends ChangeNotifier {
   final DateTime Function() _clock;
 
   /// 이 기기에 저장된 기록에서 지금 대화와 관련 있는 것을 고른다. 없으면 기록을 건네지 않는다.
-  final List<MemorySnippet> Function(List<ChatMessage> conversation)? recall;
+  /// 관련 있는 지난 기록을 찾는다. [diaryId] 는 이 대화를 저장할 다이어리(없으면 기본 다이어리).
+  final List<MemorySnippet> Function(
+    List<ChatMessage> conversation,
+    String? diaryId,
+  )?
+  recall;
 
   late final String sessionId;
   final List<ChatMessage> _messages = [];
@@ -101,6 +108,19 @@ class CallController extends ChangeNotifier {
   DateTime? _diaryDate;
   DateTime? _appendConfirmedOn;
   DecorChoices? _theme;
+  String? _diaryId;
+
+  /// 이 대화를 저장할 다이어리(2026-12-10 사용자 결정). 예전 초안이라 없으면 null(기본 다이어리).
+  String? get diaryId => _diaryId;
+
+  /// 저장할 다이어리를 바꾼다. 아직 저장하지 않은 이 대화의 저장 대상만 바뀌고, 이미 저장된 기록은
+  /// 옮기거나 고치지 않는다. 다른 다이어리의 같은 날짜에 이어 쓸지는 다시 묻도록 확인을 지운다.
+  void chooseDiary(String id) {
+    if (id == _diaryId) return;
+    _diaryId = id;
+    _appendConfirmedOn = null;
+    notifyListeners();
+  }
 
   /// 머리줄에서 고른 기록 날짜. 고르지 않았으면 대화를 시작한 날이다.
   DateTime get diaryDate {
@@ -130,6 +150,7 @@ class CallController extends ChangeNotifier {
     theme: _theme,
     appendConfirmedOn: _appendConfirmedOn,
     typing: typing,
+    diaryId: _diaryId,
   );
 
   Future<void> checkServer() async {
@@ -167,7 +188,7 @@ class CallController extends ChangeNotifier {
       final reply = await _ai.sendMessage(
         sessionId,
         conversation,
-        memories: recall?.call(conversation) ?? const [],
+        memories: recall?.call(conversation, _diaryId) ?? const [],
         today: diaryDate,
         onPartial: _showPartial,
       );

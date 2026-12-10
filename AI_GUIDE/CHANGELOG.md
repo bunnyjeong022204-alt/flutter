@@ -972,3 +972,35 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - 사용자 결정: 오늘의 페이지에서 대화로 돌아가 이야기를 더 하면, 다음 ‘일기 끝’에서 이어서 한 이야기까지 담아 페이지(글·그림)를 새로 만든다. 더 이야기하지 않았으면 고친 페이지를 그대로 둔다.
 - lib/features/call/call_controller.dart(페이지를 만든 말 수와 다르면 초안에서 페이지를 뺌), lib/app/call_flow.dart·lib/features/preview/story_preview_screen.dart(늦게 끝난 옛 페이지를 더 긴 대화에 붙이지 않음), docs/FEATURE_CATALOG.md.
 - 테스트: test/app_flow_test.dart ‘대화로 돌아가 더 이야기하면 …’ 추가. flutter analyze 문제 없음, flutter test 193개 통과.
+
+## 2026-12-10 15:02 KST — Claude Code: 여러 다이어리 지원 1단계(저장 구조·기존 기록 이전, 화면 변경 없음)
+- 사용자 요청: 여러 다이어리와 다이어리별 기록을 저장할 기반, 기존 기록을 기본 다이어리로 안전하게 이전. 만들기·고르기·삭제 화면, 챕터 화면, 설정·오프닝은 손대지 않음.
+- lib/models/diary.dart(새): `Diary`(id, name, chapter). 기본 다이어리 고정 ID `diary_default`. 이름은 보여 주는 값일 뿐 식별자로 쓰지 않는다.
+- lib/models/story.dart: `DailyRecord.diaryId`(예전 기록엔 없음 → null), `inDiary()`, copyWith·toJson 이 그대로 옮긴다. 다른 기록 필드는 새로 만들지 않음.
+- lib/services/library.dart: 새 키 `diaries.v1`(version 1). 처음 열 때 기본 다이어리 하나를 만들고 예전 다이어리 이름(`diary.settings.v1`의 diary)과 챕터 정보(`garden.volume.v1`)를 옮김(원래 키는 지우지 않음). 기록 원본 JSON 에 diaryId 만 더해 다시 씀(멱등: 이미 diaryId 가 있으면 건드리지 않고, 다이어리는 고정 ID 하나). 읽지 못한 기록 항목이 있으면 다시 쓰지 않고, 그사이 사용자가 저장했으면 덮지 않음. 실패하면 다음에 열 때 다시 하고, 그동안 ID 없는 기록은 기본 다이어리로 읽음. 깨진 `diaries.v1` 은 `diaries.v1.unreadable` 로 남김.
+- 다이어리 범위: `recordsIn(diaryId)`, `recordOn(date, diaryId:)`(기본: 기본 다이어리), `save` 의 같은 날짜 확인은 같은 다이어리 안에서만, 없는 다이어리에는 저장 안 함. `records`·장식 세기·챕터·다이어리 이름 저장은 기본 다이어리. `createDiary`(화면 없음, 빈 다이어리). 기록 ID·사진 키는 대화마다 새로 만든 ID 라 다이어리와 상관없이 하나뿐이어서 그대로 둠.
+- 문서: docs/FEATURE_CATALOG.md 로컬 저장 줄. PRD·README 손대지 않음.
+- 테스트: test/diary_storage_test.dart(새: 이전 후 내용 그대로·이름/챕터 보존·재실행 멱등·반쯤 이전된 상태·저장 실패·깨진 기록/목록·다이어리별 같은 날짜 저장/수정/삭제·없는 다이어리·장식은 기본 다이어리만), test/library_test.dart(다시 읽은 기록에 diaryId).
+- 확인: 바꾼 파일만 dart format, dart analyze lib test 문제 없음, flutter test 204개 통과. 화면 변경이 없어 브라우저 확인은 하지 않음. 커밋·푸시 안 함.
+
+## 2026-12-10 17:21 KST — Claude Code: 여러 다이어리 지원 2단계(다이어리 만들기·고르기 화면)
+- 사용자 요청: 다이어리 목록과 맨 아래 플러스, 대화창 연필 패널(캐릭터·배경·저장할 다이어리), 설정의 다이어리별 이름·챕터, 오프닝 정원 다이어리 선택, 다이어리 삭제.
+- lib/services/library.dart: `DiaryChapter`(다이어리별 챕터, 계산 규칙은 그대로), `chapterOf(id)`. 기존 챕터 getter 는 오프닝 다이어리 기준. `chatDiaryId`/`setChatDiary`(`app.chatDiary.v1`), `gateDiaryId`/`setGateDiary`/`gateDiaryMissing`(`app.gateDiary.v1`, 지워졌으면 저장값은 두고 기본 다이어리로 보여 주며 알림). `createDiary` 는 챕터 꺼짐, `renameDiary`, `deleteDiary`(그 다이어리의 기록·기록 사진·그 다이어리를 가리키는 만들다 만 페이지를 지움, 마지막 하나는 못 지움). 모든 기록 삭제는 다이어리 목록·다이어리별 설정을 남기고 모든 다이어리의 ‘보여 준 장식’만 비움. `saveSettings(diaryId:)`.
+- lib/models/story.dart: `CallDraft.diaryId`, `withDiary()`(다른 다이어리로 바꾸면 이어 쓰기 확인을 지움). 예전 초안은 기본 다이어리.
+- 대화(lib/features/call/call_controller.dart, call_screen.dart, call_header.dart, lib/app/call_flow.dart): 새 대화는 마지막으로 고른 다이어리로 시작, 오늘의 페이지에서 돌아오거나 새로 고침 후엔 초안의 다이어리. 같은 날짜 확인·관련 기록 찾기는 그 다이어리만. 머리줄 아이콘은 연필(`Icons.edit_outlined`), 화면 읽기 이름 ‘캐릭터, 대화창 배경, 저장할 다이어리 고르기’.
+- lib/features/books/look_editor.dart: `showLookSheet(diaryId:, onDiary:)` 패널 ‘대화창 설정’(다이어리 칩, 지금 선택 체크 표시) + 기존 캐릭터·배경. 그림 테마 없음.
+- lib/features/preview/story_preview_screen.dart: 초안의 다이어리(없거나 지워졌으면 기본)에 저장, 같은 날짜 기록도 그 다이어리 안에서만 찾음.
+- 다이어리 목록(lib/features/books/my_books_screen.dart, book_viewer.dart, diary_book_screen.dart): 저장 순서대로 여러 권, 쪽수는 그 다이어리 기록만, 맨 아래 플러스 → 만들기 확인창(이름 기본값 ‘다이어리’). 펼치면 그 다이어리 기록만. 만들다 만 페이지에 저장할 다이어리 표시.
+- 설정(lib/features/books/diary_settings_screen.dart): ‘설정할 다이어리’ 칩 + 이름 + ‘이 다이어리 삭제’(확인창에 이름·기록 수·함께 지워짐·되돌릴 수 없음), 챕터 카드는 고른 다이어리 것. ‘오프닝 정원 장식’ 카드. 모든 기록 삭제 문구에 다이어리 목록·설정은 남는다고 적음. 표지와 ‘내 원문만/AI 정리글’은 그대로 모든 다이어리 공통.
+- lib/features/garden/gate_screen.dart: 장식은 오프닝 다이어리 한 권의 기록만.
+- 확인: 바꾼 파일만 dart format, flutter analyze 문제 없음. 테스트는 사용자 요청대로 추가·실행하지 않음. 로컬 mock 웹 빌드에서 목록 순서·플러스 위치·만들기(챕터 꺼짐·고정 ID)·다이어리별 펼침, 연필 패널 표시를 확인. 브라우저 창이 가려져 화면이 그려지지 않아 다이어리 바꾸기·초안 연결·오프닝 선택·삭제 확인창은 끝까지 확인하지 못함. 커밋·푸시 안 함.
+
+## 2026-12-10 17:33 KST — Claude Code: 새 다이어리 이름 기본값
+- 사용자 결정: 다이어리를 지우면 그 다이어리에 저장하려던 만들다 만 페이지도 함께 지움, 하나만 남으면 삭제 버튼 꺼짐(2단계 구현 그대로 확정). 이미 ‘다이어리’라는 이름의 다이어리가 있으면 새 다이어리 이름 기본값을 ‘새 다이어리’로 한다.
+- lib/features/books/my_books_screen.dart: 만들기 확인창 이름 칸 기본값, 비워 두고 만들어도 그 기본값.
+- 확인: dart format(바꾼 파일만), flutter analyze 문제 없음. 테스트는 추가·실행하지 않음. 커밋·푸시 안 함.
+
+## 2026-12-10 17:39 KST — Claude Code: 여러 다이어리 2단계 웹 확인(코드 변경 없음)
+- 로컬 테스트 주소(무료 mock 백엔드, 웹 빌드)에서 확인: 이미 ‘다이어리’가 있을 때 만들기 이름 기본값 ‘새 다이어리’, 새 다이어리가 목록 맨 아래·플러스 바로 위에 붙음. 연필 패널이 열린 채 유지되고 고른 다이어리에 체크 표시, `app.chatDiary.v1` 저장. 대화 초안에 diaryId 연결, 대화 중 다이어리를 바꾸면 그 초안만 바뀌고 다른 초안은 그대로. 오늘의 페이지에서 대화로 돌아와도, 새로 고침 뒤에도 같은 다이어리. 다른 다이어리에 같은 날짜 기록이 있어도 이어 쓰기를 묻지 않고 고른 다이어리에 저장. 설정에서 오프닝 다이어리 고르기, 삭제 확인창(이름·기록 수·되돌릴 수 없음), 취소하면 저장값 그대로, 삭제하면 그 다이어리 기록만 지워지고 오프닝·대화창이 기본 다이어리로 넘어간다는 안내와 오프닝 카드 안내. 하나만 남으면 삭제 버튼 꺼짐.
+- 지난 확인에서 패널이 저절로 닫혀 보인 것은 브라우저 창이 가려져 화면이 그려지지 않았기 때문이었고 앱 문제가 아니었음.
+- 실제 사이트 기록은 건드리지 않음. 커밋·푸시 안 함.

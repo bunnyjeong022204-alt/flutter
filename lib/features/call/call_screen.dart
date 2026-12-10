@@ -38,7 +38,7 @@ class CallScreen extends StatefulWidget {
     this.library,
   });
 
-  static bool _noRecords(DateTime _) => false;
+  static bool _noRecords(DateTime _, String? _) => false;
 
   static const appendLabel = '추가하기';
 
@@ -76,7 +76,11 @@ class CallScreen extends StatefulWidget {
   final SoundController sound;
 
   /// 저장된 기록에서 지금 대화와 관련 있는 것을 고른다. 답장을 받을 때 문맥으로 건넨다.
-  final List<MemorySnippet> Function(List<ChatMessage> conversation)? recall;
+  final List<MemorySnippet> Function(
+    List<ChatMessage> conversation,
+    String? diaryId,
+  )?
+  recall;
 
   /// 받아쓰기와 읽어 주기. 음성으로 보낸 말에 온 답만 소리 내어 읽는다.
   final VoiceService voice;
@@ -88,7 +92,8 @@ class CallScreen extends StatefulWidget {
   final ValueChanged<CallDraft> onHangUp;
 
   /// 이 날짜에 저장한 기록이 있는지. 날짜를 고를 때 이어 쓸지 묻는 데 쓴다.
-  final bool Function(DateTime date) hasRecordOn;
+  /// 이 다이어리([diaryId], 없으면 기본 다이어리)에 이 날짜의 기록이 있는지.
+  final bool Function(DateTime date, String? diaryId) hasRecordOn;
   final DateTime Function() clock;
 
   /// 언덕 위의 사람을 누르면 사람 쪽으로 크게 다가간 뒤 부른다. 다이어리를 연다.
@@ -110,6 +115,8 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
     widget.aiService,
     recall: widget.recall,
     resume: widget.resume,
+    // 새 대화는 대화창에서 마지막으로 고른 다이어리로 시작한다(2026-12-10 사용자 결정).
+    diaryId: widget.library?.chatDiaryId,
   );
 
   /// 돌아왔으면 적다 만 글도 입력줄에 되살린다.
@@ -414,7 +421,7 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
     );
     if (selected == null || !mounted) return;
     if (DateUtils.isSameDay(selected, _call.diaryDate)) return;
-    final hasRecord = widget.hasRecordOn(selected);
+    final hasRecord = widget.hasRecordOn(selected, _call.diaryId);
     if (hasRecord) {
       final append = await confirmAction(
         context,
@@ -429,13 +436,26 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
     _keepChoices();
   }
 
-  /// 캐릭터와 대화창 배경을 고른다(2026-12-10 사용자 요청). 설정의 ‘모양 바꾸기’와 같은 것을 쓰고,
-  /// 고르면 바로 이 브라우저에 저장된다.
+  /// 연필 아이콘 패널: 캐릭터, 대화창 배경, 이번 기록을 저장할 다이어리(2026-12-10 사용자 요청).
+  /// 캐릭터·배경은 설정의 ‘모양 바꾸기’와 같은 것이라 고르면 바로 저장된다.
   Future<void> _openLook() async {
     final library = widget.library;
     if (library == null) return;
     _inputFocus.unfocus();
-    await showLookSheet(context, library);
+    await showLookSheet(
+      context,
+      library,
+      diaryId: _call.diaryId ?? library.defaultDiaryId,
+      onDiary: _chooseDiary,
+    );
+  }
+
+  /// 저장할 다이어리를 바꾼다. 아직 저장하지 않은 이 대화의 초안만 새 다이어리를 가리키고,
+  /// 다음 대화도 이 다이어리로 시작하도록 기억한다. 이미 저장된 기록은 그대로다.
+  void _chooseDiary(String id) {
+    _call.chooseDiary(id);
+    widget.library?.setChatDiary(id);
+    _keepChoices();
   }
 
   /// 날짜를 바꾼 것도 보관한다. 남긴 말이 없으면 보관할 것이 없다.

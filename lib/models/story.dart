@@ -285,6 +285,7 @@ class DailyRecord {
     this.pictureDecor = const JournalLayout(),
     this.pageDecor,
     this.originalEdit,
+    this.diaryId,
   });
 
   factory DailyRecord.fromJson(Map<String, dynamic> json) {
@@ -314,6 +315,10 @@ class DailyRecord {
           : null,
       originalEdit: json['originalEdit'] is String
           ? json['originalEdit'] as String
+          : null,
+      diaryId:
+          json['diaryId'] is String && (json['diaryId'] as String).isNotEmpty
+          ? json['diaryId'] as String
           : null,
     );
   }
@@ -347,6 +352,27 @@ class DailyRecord {
   /// 글 수정에서 사용자가 고친 원문. 있으면 대화 속 원래 말 대신 이 글을 원문으로 보여 준다.
   /// 대화 기록 자체는 지우지 않는다. 그 뒤에 이어 쓴 글은 [additions] 에 붙는다.
   final String? originalEdit;
+
+  /// 이 기록이 든 다이어리의 내부 ID(2026-12-10, 여러 다이어리 지원 1단계).
+  /// 예전에 저장한 기록에는 없고(null), [Library] 가 기존 기록을 담은 기본 다이어리로 읽는다.
+  /// 같은 다이어리 안에서만 날짜당 기록 하나다.
+  final String? diaryId;
+
+  /// 다이어리만 바꾼 같은 기록. 다른 내용은 그대로다.
+  DailyRecord inDiary(String diaryId) => DailyRecord(
+    id: id,
+    date: date,
+    page: page,
+    conversation: conversation,
+    updatedAt: updatedAt,
+    createdAt: createdAt,
+    additions: additions,
+    journal: journal,
+    pictureDecor: pictureDecor,
+    pageDecor: pageDecor,
+    originalEdit: originalEdit,
+    diaryId: diaryId,
+  );
 
   DateTime get firstSavedAt => createdAt ?? updatedAt;
 
@@ -398,6 +424,7 @@ class DailyRecord {
     pictureDecor: pictureDecor ?? this.pictureDecor,
     pageDecor: pageDecor ?? this.pageDecor,
     originalEdit: originalEdit ?? this.originalEdit,
+    diaryId: diaryId,
   );
 
   Map<String, dynamic> toJson() => {
@@ -412,6 +439,7 @@ class DailyRecord {
     if (!pictureDecor.isEmpty) 'pictureDecor': pictureDecor.toJson(),
     if (pageDecor case final decor?) 'pageDecor': decor.toJson(),
     'originalEdit': ?originalEdit,
+    'diaryId': ?diaryId,
   };
 }
 
@@ -552,6 +580,7 @@ class CallDraft {
     this.theme,
     this.appendConfirmedOn,
     this.typing = '',
+    this.diaryId,
   });
 
   factory CallDraft.fromJson(Map<String, dynamic> json) {
@@ -574,6 +603,10 @@ class CallDraft {
           ? DateTime.parse(json['appendConfirmedOn'] as String)
           : null,
       typing: json['typing'] as String? ?? '',
+      diaryId:
+          json['diaryId'] is String && (json['diaryId'] as String).isNotEmpty
+          ? json['diaryId'] as String
+          : null,
     );
   }
 
@@ -600,6 +633,24 @@ class CallDraft {
   /// 대화창 입력줄에 적다 만 글(보내지 않은 글). 오늘의 페이지에서 대화로 돌아오면 되살린다.
   final String typing;
 
+  /// 이 대화를 저장할 다이어리의 내부 ID(2026-12-10 사용자 결정). 예전 초안에는 없고(null),
+  /// 그때는 기존 기록을 담은 기본 다이어리에 저장한다.
+  final String? diaryId;
+
+  /// 저장할 다이어리만 바꾼다. 다른 다이어리의 같은 날짜에 이어 쓰기 확인은 다시 받아야 하므로 지운다.
+  CallDraft withDiary(String id) => CallDraft(
+    sessionId: sessionId,
+    startedAt: startedAt,
+    messages: messages,
+    page: page,
+    supportNotice: supportNotice,
+    diaryDate: diaryDate,
+    theme: theme,
+    appendConfirmedOn: id == diaryId ? appendConfirmedOn : null,
+    typing: typing,
+    diaryId: id,
+  );
+
   /// 이 날짜의 기존 기록에 이어 쓰기를 이미 확인했는지.
   bool appendConfirmedFor(DateTime date) =>
       appendConfirmedOn != null &&
@@ -620,6 +671,7 @@ class CallDraft {
     theme: theme,
     appendConfirmedOn: appendConfirmedOn,
     typing: typing,
+    diaryId: diaryId,
   );
 
   CallDraft withDiaryDate(DateTime date) => CallDraft(
@@ -632,6 +684,7 @@ class CallDraft {
     theme: theme,
     appendConfirmedOn: appendConfirmedOn,
     typing: typing,
+    diaryId: diaryId,
   );
 
   Map<String, dynamic> toJson() => {
@@ -644,6 +697,7 @@ class CallDraft {
     'theme': ?theme?.toJson(),
     if (appendConfirmedOn case final on?) 'appendConfirmedOn': dateKey(on),
     if (typing.isNotEmpty) 'typing': typing,
+    'diaryId': ?diaryId,
   };
 }
 

@@ -108,7 +108,8 @@ class _GateScreenState extends State<GateScreen> with TickerProviderStateMixin {
     final dates = widget.library.decoratedDates(volume);
     final grown = <int>{};
     final fresh = <int>{};
-    for (final record in widget.library.records) {
+    // 설정에서 고른 한 다이어리의 기록만 장식에 쓴다(여러 다이어리를 합치지 않는다).
+    for (final record in widget.library.recordsIn(widget.library.gateDiaryId)) {
       final key = dateKey(record.date);
       if (!dates.contains(key)) continue;
       final day = volume.dayIndex(record.date);

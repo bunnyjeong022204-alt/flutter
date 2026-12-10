@@ -20,6 +20,7 @@ class BookViewer extends StatefulWidget {
     required this.kind,
     required this.pageBuilder,
     this.action,
+    this.diaryId,
   });
 
   static const previousLabel = '이전 페이지';
@@ -34,6 +35,9 @@ class BookViewer extends StatefulWidget {
   final Widget Function(BuildContext, DailyRecord, int number, int total)
   pageBuilder;
   final Widget? action;
+
+  /// 펼칠 다이어리. 없으면 기본 다이어리다. 이 다이어리의 기록만 넘긴다.
+  final String? diaryId;
 
   @override
   State<BookViewer> createState() => _BookViewerState();
@@ -228,7 +232,13 @@ class _BookViewerState extends State<BookViewer>
     return ListenableBuilder(
       listenable: widget.library,
       builder: (context, _) {
-        final records = widget.library.records;
+        final library = widget.library;
+        final diary = library.diaryById(
+          widget.diaryId ?? library.defaultDiaryId,
+        );
+        final records = diary == null
+            ? const <DailyRecord>[]
+            : library.recordsIn(diary.id);
         final count = records.length;
         if (_current > count - 1) {
           _current = math.max(0, count - 1);
@@ -237,7 +247,9 @@ class _BookViewerState extends State<BookViewer>
         // 넘기는 중이면 도착할 쪽을 기준으로 단추와 쪽수를 보여준다.
         final shown = math.max(0, math.min(_current + _direction, count - 1));
         return BookScaffold(
-          title: viewLabel(widget.library, widget.kind),
+          title: diary == null
+              ? viewLabel(library, widget.kind)
+              : Library.labelOf(diary),
           backLabel: '다이어리로',
           onBack: () => Navigator.pop(context),
           action: widget.action,

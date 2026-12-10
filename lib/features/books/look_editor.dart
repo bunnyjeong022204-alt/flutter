@@ -277,9 +277,16 @@ class _LookEditorState extends State<LookEditor> {
   }
 }
 
-/// 대화창 아이콘이 여는 모양 메뉴: 캐릭터와 대화창 배경(2026-12-10 사용자 요청).
-/// 설정의 ‘모양 바꾸기’와 같은 [LookEditor] 를 쓴다. 고르면 바로 저장되고 뒤의 대화창도 바로 바뀐다.
-Future<void> showLookSheet(BuildContext context, Library library) {
+/// 대화창 연필 아이콘이 여는 작은 패널(2026-12-10 사용자 요청): 캐릭터, 대화창 배경, 이번 기록을 저장할 다이어리.
+/// 캐릭터·배경은 설정의 ‘모양 바꾸기’와 같은 [LookEditor] 라 고르면 바로 저장된다.
+/// 다이어리는 [diaryId] 가 지금 선택이고, 고르면 [onDiary] 로 알린다(저장은 부르는 쪽이 한다).
+Future<void> showLookSheet(
+  BuildContext context,
+  Library library, {
+  String? diaryId,
+  ValueChanged<String>? onDiary,
+}) {
+  var selected = diaryId;
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -290,7 +297,7 @@ Future<void> showLookSheet(BuildContext context, Library library) {
     ),
     builder: (sheet) => DraggableScrollableSheet(
       expand: false,
-      initialChildSize: 0.6,
+      initialChildSize: 0.7,
       minChildSize: 0.4,
       maxChildSize: 0.92,
       builder: (context, scroll) => SingleChildScrollView(
@@ -311,6 +318,18 @@ Future<void> showLookSheet(BuildContext context, Library library) {
                 ),
               ],
             ),
+            if (onDiary != null)
+              StatefulBuilder(
+                builder: (context, setSheet) => _DiaryChoice(
+                  library: library,
+                  selected: selected ?? library.defaultDiaryId,
+                  onChanged: (id) {
+                    setSheet(() => selected = id);
+                    onDiary(id);
+                  },
+                ),
+              ),
+            const SizedBox(height: 14),
             const Text(LookSheet.note, style: NCBookText.small),
             LookEditor(
               key: const ValueKey('look-sheet'),
@@ -324,9 +343,53 @@ Future<void> showLookSheet(BuildContext context, Library library) {
   );
 }
 
+/// 이번 기록을 저장할 다이어리 고르기. 지금 선택은 체크 표시와 굵은 테두리로 보인다.
+class _DiaryChoice extends StatelessWidget {
+  const _DiaryChoice({
+    required this.library,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final Library library;
+  final String selected;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 6),
+        const Text(LookSheet.diaryLabel, style: NCBookText.body),
+        const SizedBox(height: 2),
+        const Text(LookSheet.diaryNote, style: NCBookText.small),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final diary in library.diaries)
+              ChoiceChip(
+                key: ValueKey('chat-diary-${diary.id}'),
+                label: Text(Library.labelOf(diary)),
+                selected: diary.id == selected,
+                onSelected: (_) => onChanged(diary.id),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 /// 대화창 모양 메뉴의 문구.
 abstract final class LookSheet {
-  static const title = '모양 바꾸기';
-  static const note = '고르면 바로 바뀌고 이 브라우저에 저장돼요. 설정의 ‘모양 바꾸기’와 같은 설정이에요.';
+  static const title = '대화창 설정';
+  static const note =
+      '캐릭터와 대화창 배경은 고르면 바로 바뀌고 이 브라우저에 저장돼요. 설정의 ‘모양 바꾸기’와 같은 설정이에요.';
+  static const diaryLabel = '이번 기록을 저장할 다이어리';
+  static const diaryNote =
+      '아직 저장하지 않은 이 대화만 이 다이어리에 저장돼요. 이미 저장한 기록은 옮기지 않아요. 다음 대화도 이 다이어리로 시작해요.';
   static const closeLabel = '닫기';
 }

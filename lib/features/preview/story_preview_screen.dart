@@ -132,7 +132,18 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
   DateTime? _chosenOn;
 
   /// 고른 날짜에 이미 저장한 기록. 있으면 그림을 둘 중 하나로 고른다.
-  DailyRecord? get _sameDay => widget.library.recordOn(_draft.targetDate);
+  /// 이 대화를 저장할 다이어리(2026-12-10 사용자 결정). 초안에 다이어리가 없거나(예전 초안)
+  /// 그 다이어리가 지워졌으면 기존 기록을 담은 기본 다이어리다.
+  String get _diaryId {
+    final id = _draft.diaryId;
+    return id != null && widget.library.diaryById(id) != null
+        ? id
+        : widget.library.defaultDiaryId;
+  }
+
+  /// 같은 다이어리에서 이 날짜의 기록. 다른 다이어리의 같은 날짜 기록과는 상관없다.
+  DailyRecord? get _sameDay =>
+      widget.library.recordOn(_draft.targetDate, diaryId: _diaryId);
 
   /// 이 날짜에 남길 그림. 고르지 않았으면 기존 그림을 그대로 둔다(덮어쓰지 않는다).
   PictureChoice get _pictureChoice =>
@@ -356,6 +367,7 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
       conversation: _draft.messages,
       updatedAt: now,
       createdAt: now,
+      diaryId: _diaryId,
     );
     final existing = _sameDay;
     if (existing == null) return base;
@@ -369,6 +381,7 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
       journal: existing.journal,
       pictureDecor: existing.pictureDecor,
       pageDecor: existing.pageDecor,
+      diaryId: existing.diaryId,
     );
   }
 
@@ -383,7 +396,7 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
       showNotice(context, StoryPreviewScreen.emptyBodyNotice);
       return;
     }
-    final existing = widget.library.recordOn(_draft.targetDate);
+    final existing = _sameDay;
     if (existing != null) {
       await _appendTo(existing, body);
       return;
@@ -398,6 +411,7 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
         conversation: _draft.messages,
         updatedAt: now,
         createdAt: now,
+        diaryId: _diaryId,
       ),
     );
     await _finish(saved, StoryPreviewScreen.savedNotice);

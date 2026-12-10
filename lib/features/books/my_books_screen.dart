@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/colors.dart';
+import '../../models/diary.dart';
 import '../../models/story.dart';
 import '../../services/ai_service.dart';
 import '../../services/library.dart';
@@ -63,16 +64,104 @@ class MyBooksScreen extends StatelessWidget {
     );
   }
 
-  /// 책을 펼친다. 책을 닫고 돌아올 때 끝난다.
-  Future<void> _open(BuildContext context, BookKind kind) {
+  /// 다이어리 한 권을 펼친다. 책을 닫고 돌아올 때 끝난다.
+  Future<void> _open(BuildContext context, Diary diary) {
     Analytics.bookOpened();
+    final kind = library.diaryCover;
     return Navigator.push<void>(
       context,
       BookOpeningRoute(
         kind: kind,
-        label: viewLabel(library, kind),
-        builder: (_) => DiaryBookScreen(library: library, aiService: aiService),
+        label: Library.labelOf(diary),
+        builder: (_) => DiaryBookScreen(
+          library: library,
+          aiService: aiService,
+          diaryId: diary.id,
+        ),
       ),
+    );
+  }
+
+  static const addLabel = '새 다이어리 만들기';
+  static const addNote =
+      '빈 다이어리로 시작하고 챕터는 꺼져 있어요. 시작일과 완성 기준은 설정에서 나중에 정할 수 있어요. 지금까지의 기록은 원래 다이어리에 그대로 있어요.';
+  static const createLabel = '만들기';
+  static const nameLabel = '다이어리 이름';
+  static const newDiaryLabel = '새 다이어리';
+
+  /// 플러스를 누르면 새 다이어리를 만들지 묻고 이름을 정한다(기본값 ‘다이어리’, 2026-12-10 사용자 결정).
+  /// 새 다이어리는 목록 맨 아래(플러스 바로 위)에 붙는다.
+  Future<void> _create(BuildContext context) async {
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => _CreateDiaryDialog(
+        // 이미 ‘다이어리’라는 이름이 있으면 ‘새 다이어리’로 제안한다(2026-12-10 사용자 결정).
+        defaultName:
+            library.diaries.any(
+              (d) => Library.labelOf(d) == Library.defaultDiaryLabel,
+            )
+            ? newDiaryLabel
+            : Library.defaultDiaryLabel,
+      ),
+    );
+    if (name == null || !context.mounted) return;
+    final made = await library.createDiary(name: name);
+    if (!context.mounted) return;
+    showNotice(
+      context,
+      made == null
+          ? '다이어리를 만들지 못했어요.'
+          : '「${Library.labelOf(made)}」 다이어리를 만들었어요.',
+    );
+  }
+
+  /// 다이어리 목록. 저장된 순서대로 놓고, 플러스는 언제나 맨 아래에 둔다.
+  Widget _diaryList(BuildContext context) {
+    final diaries = library.diaries;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, diary) in diaries.indexed)
+          Padding(
+            key: ValueKey('diary-${diary.id}'),
+            padding: const EdgeInsets.only(top: 14),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 300),
+                child: FloatingBook(
+                  kind: library.diaryCover,
+                  label: Library.labelOf(diary),
+                  // 이 다이어리의 기록만 센다.
+                  records: library.recordsIn(diary.id),
+                  phase: i * 0.37,
+                  // 여러 권이 쌓이면 조금 작게 둔다.
+                  coverHeight: diaries.length > 1
+                      ? 150
+                      : FloatingBook.photoHeight,
+                  onOpen: () => _open(context, diary),
+                ),
+              ),
+            ),
+          ),
+        const SizedBox(height: 14),
+        Center(
+          child: Semantics(
+            button: true,
+            label: addLabel,
+            excludeSemantics: true,
+            child: IconButton.outlined(
+              key: const ValueKey('add-diary'),
+              tooltip: addLabel,
+              iconSize: 28,
+              constraints: const BoxConstraints(minWidth: 56, minHeight: 56),
+              color: NCColors.cocoaBrown,
+              onPressed: () => _create(context),
+              icon: const Icon(Icons.add_rounded),
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
+      ],
     );
   }
 
@@ -119,7 +208,6 @@ class MyBooksScreen extends StatelessWidget {
       child: ListenableBuilder(
         listenable: library,
         builder: (context, _) {
-          final records = library.records;
           final drafts = [
             for (final draft in library.drafts)
               if (draft.hasStory) draft,
@@ -151,23 +239,8 @@ class MyBooksScreen extends StatelessWidget {
                     ),
                   ),
                 ],
-                // 다이어리 한 권이 떠 있다. 누르면 펼쳐진다.
-                // 좁은 화면에서도 가로로 넘치지 않게 폭을 줄이고, 표지는 비율대로 작아진다.
-                Padding(
-                  padding: const EdgeInsets.only(top: 18, bottom: 22),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 300),
-                      child: FloatingBook(
-                        // 설정에서 고른 커버 사진.
-                        kind: library.diaryCover,
-                        label: viewLabel(library, library.diaryCover),
-                        records: records,
-                        onOpen: () => _open(context, library.diaryCover),
-                      ),
-                    ),
-                  ),
-                ),
+                // 다이어리들이 떠 있다. 누르면 펼쳐진다. 플러스는 목록 맨 아래(2026-12-10 사용자 요청).
+                _diaryList(context),
                 // 만들다 만 페이지는 책 아래에 둔다. 많아져도 책이 밀려나지 않는다.
                 if (drafts.isNotEmpty) ...[
                   for (final draft in drafts) _buildDraft(context, draft),
@@ -199,6 +272,11 @@ class MyBooksScreen extends StatelessWidget {
           children: [
             const Text('만들다 만 페이지', style: NCBookText.small),
             Text(koreanDate(draft.startedAt), style: NCBookText.small),
+            // 이 대화를 저장할 다이어리.
+            Text(
+              '저장할 다이어리: ${Library.labelOf(library.diaryById(draft.diaryId ?? '') ?? library.diaryById(library.defaultDiaryId)!)}',
+              style: NCBookText.small,
+            ),
             const SizedBox(height: 6),
             Text(
               draft.page?.title ?? said,
@@ -229,6 +307,64 @@ class MyBooksScreen extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 새 다이어리 만들기: 만들지 확인하며 이름을 정한다. 만들면 이름, 취소하면 null.
+class _CreateDiaryDialog extends StatefulWidget {
+  const _CreateDiaryDialog({required this.defaultName});
+
+  /// 이름 칸에 처음 넣어 두는 이름. 비워 두고 만들어도 이 이름이 된다.
+  final String defaultName;
+
+  @override
+  State<_CreateDiaryDialog> createState() => _CreateDiaryDialogState();
+}
+
+class _CreateDiaryDialogState extends State<_CreateDiaryDialog> {
+  late final _name = TextEditingController(text: widget.defaultName);
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text(MyBooksScreen.addLabel),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            key: const ValueKey('new-diary-name'),
+            controller: _name,
+            autofocus: true,
+            maxLength: DiarySettingsScreen.maxLabelLength,
+            decoration: const InputDecoration(
+              labelText: MyBooksScreen.nameLabel,
+              hintText: '비워 두면 기본 이름이에요',
+            ),
+          ),
+          const Text(MyBooksScreen.addNote, style: NCBookText.small),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('취소'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(
+            context,
+            _name.text.trim().isEmpty ? widget.defaultName : _name.text,
+          ),
+          child: const Text(MyBooksScreen.createLabel),
+        ),
+      ],
     );
   }
 }

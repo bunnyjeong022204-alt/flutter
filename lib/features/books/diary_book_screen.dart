@@ -20,6 +20,7 @@ class DiaryBookScreen extends StatelessWidget {
     super.key,
     required this.library,
     required this.aiService,
+    this.diaryId,
   });
 
   static const editLabel = '글 수정';
@@ -31,6 +32,9 @@ class DiaryBookScreen extends StatelessWidget {
 
   final Library library;
   final AiService aiService;
+
+  /// 펼친 다이어리. 없으면 기본 다이어리다.
+  final String? diaryId;
 
   Future<void> _delete(BuildContext context, DailyRecord record) async {
     final ok = await confirmAction(
@@ -55,6 +59,7 @@ class DiaryBookScreen extends StatelessWidget {
       child: BookViewer(
         library: library,
         kind: library.diaryCover,
+        diaryId: diaryId,
         pageBuilder: (pageContext, record, number, total) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

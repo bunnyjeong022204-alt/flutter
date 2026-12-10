@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:night_call/models/chat_message.dart';
+import 'package:night_call/models/diary.dart';
 import 'package:night_call/models/story.dart';
 import 'package:night_call/services/library.dart';
 
@@ -22,7 +23,8 @@ void main() {
 
     final loaded = Library(store).records.single;
 
-    expect(loaded.toJson(), saved.toJson());
+    // 다이어리를 정하지 않고 저장한 기록은 기본 다이어리에 든다.
+    expect(loaded.toJson(), saved.inDiary(Diary.defaultId).toJson());
     expect(loaded.page.scene.objects, saved.page.scene.objects);
     expect(loaded.page.seed, saved.page.seed);
   });

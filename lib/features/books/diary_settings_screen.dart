@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/theme/colors.dart';
 import '../../models/volume.dart';
 import '../../services/library.dart';
 import '../../services/sound_service.dart';
@@ -10,10 +11,15 @@ import 'look_editor.dart';
 export 'look_editor.dart' show LookPhotoPicker, lookPhotoPicker, pickLookPhoto;
 
 /// 첫 권의 시작일을 사용자에게 묻는다(오늘 이후는 고를 수 없다). 설정의 챕터 카드가 쓴다.
-/// 고르지 않으면 아무것도 정하지 않는다.
-Future<void> pickFirstVolumeStart(BuildContext context, Library library) async {
+/// 고르지 않으면 아무것도 정하지 않는다. [diaryId] 를 주지 않으면 오프닝 다이어리의 챕터다.
+Future<void> pickFirstVolumeStart(
+  BuildContext context,
+  Library library, {
+  String? diaryId,
+}) async {
+  final chapter = library.chapterOf(diaryId ?? library.gateDiaryId);
   final today = dateOnly(library.now());
-  final records = library.records;
+  final records = library.recordsIn(chapter.diaryId);
   final earliest = records.isEmpty ? today : dateOnly(records.first.date);
   final picked = await showDatePicker(
     context: context,
@@ -23,7 +29,7 @@ Future<void> pickFirstVolumeStart(BuildContext context, Library library) async {
     helpText: DiarySettingsScreen.startDateHelp,
   );
   if (picked == null) return;
-  await library.startFirstVolume(picked);
+  await chapter.startFirst(picked);
 }
 
 /// 다이어리 안의 설정: 다이어리의 이름과, 다이어리에 보여 줄 글.
@@ -34,6 +40,7 @@ class DiarySettingsScreen extends StatefulWidget {
     required this.library,
     this.sound,
     this.backLabel = '다이어리로',
+    this.diaryId,
   });
 
   static const title = '설정';
@@ -90,10 +97,25 @@ class DiarySettingsScreen extends StatefulWidget {
   static String nextVolumeHint(DiaryVolume volume, VolumePeriod next) =>
       '${volume.number + 1}권을 ${day(volume.end)}에 시작하면 '
       '${day(next.endFrom(volume.end))}에 완성돼요.';
+  // ── 여러 다이어리(2026-12-10 사용자 요청) ──
+  static const diaryPickLabel = '설정할 다이어리';
+  static const diaryPickNote =
+      '이름, 시작일과 완성 기준은 다이어리마다 따로예요. 표지와 보여 줄 글은 모든 다이어리에 같이 적용돼요.';
+  static const deleteDiaryLabel = '이 다이어리 삭제';
+  static const lastDiaryNote = '다이어리가 하나뿐이라 삭제할 수 없어요.';
+  static const gateTitle = '오프닝 정원 장식';
+  static const gateNote =
+      '고른 다이어리 한 권의 챕터 장식만 오프닝 문에 보여요. 대화창에서 고른 다이어리와는 따로예요.';
+  static String gateMissingNote(String name) =>
+      '오프닝에 보여 주던 다이어리가 삭제되어 지금은 「$name」의 장식을 보여 줘요. 다른 다이어리를 고를 수 있어요.';
+  static String deleteDiaryQuestion(String name, int count) =>
+      '「$name」 다이어리를 삭제할까요? 이 다이어리의 기록 $count개(글·그림·대화·사진·꾸밈)와 '
+      '이 다이어리에 저장하려던 만들다 만 페이지도 함께 지워지고, 삭제한 뒤에는 되돌릴 수 없어요.';
+
   static const deleteAllLabel = '모든 기록 삭제';
   static const deleteAllAction = '모두 삭제';
   static const deleteAllQuestion =
-      '저장한 기록(글·그림·대화·사진)과 만들다 만 페이지를 모두 지울까요? 되돌릴 수 없어요.';
+      '모든 다이어리에 저장한 기록(글·그림·대화·사진)과 만들다 만 페이지를 모두 지울까요? 다이어리 목록과 다이어리별 설정은 남아요. 되돌릴 수 없어요.';
 
   static const deleteTitle = '삭제';
   static const photoNote =
@@ -114,6 +136,9 @@ class DiarySettingsScreen extends StatefulWidget {
       '기기 안 음성 답변을 사용할 수 없는 기기에서는 답을 글로 확인해 주세요.';
 
   final Library library;
+
+  /// 처음 보여 줄 다이어리. 없으면 대화창에서 마지막으로 고른 다이어리다.
+  final String? diaryId;
 
   /// 효과음 스위치가 바꿀 소리. 없으면 스위치를 보이지 않는다.
   final SoundController? sound;
@@ -136,7 +161,72 @@ class DiarySettingsScreen extends StatefulWidget {
 }
 
 class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
-  late final _name = TextEditingController(text: widget.library.diaryLabel);
+  /// 이름·챕터를 바꾸는 다이어리.
+  late String _diaryId = widget.diaryId ?? widget.library.chatDiaryId;
+
+  String get _savedName => widget.library.diaryById(_diaryId)?.name ?? '';
+
+  late final _name = TextEditingController(
+    text: Library.labelOf(widget.library.diaryById(_diaryId)!),
+  );
+
+  /// 설정할 다이어리를 바꾼다. 고치던 이름은 잃지 않도록 먼저 그 다이어리에 저장한다.
+  Future<void> _pickDiary(String id) async {
+    if (id == _diaryId) return;
+    final typed = _name.text.trim();
+    final old = Library.labelOf(widget.library.diaryById(_diaryId)!);
+    if (typed != old && typed != _savedName) {
+      final ok = await widget.library.renameDiary(_diaryId, typed);
+      if (!ok && mounted) showNotice(context, '이름을 저장하지 못했어요.');
+    }
+    if (!mounted) return;
+    setState(() {
+      _diaryId = id;
+      _name.text = Library.labelOf(widget.library.diaryById(id)!);
+    });
+  }
+
+  /// 다이어리와 그 안의 기록을 지운다. 확인창에서 취소하면 아무것도 바꾸지 않는다.
+  Future<void> _deleteDiary() async {
+    final library = widget.library;
+    final diary = library.diaryById(_diaryId);
+    if (diary == null || library.diaries.length <= 1) return;
+    final name = Library.labelOf(diary);
+    final ok = await confirmAction(
+      context,
+      message: DiarySettingsScreen.deleteDiaryQuestion(
+        name,
+        library.recordsIn(diary.id).length,
+      ),
+      action: DiarySettingsScreen.deleteDiaryLabel,
+      danger: true,
+    );
+    if (!ok || !mounted) return;
+    final wasGate = library.gateDiaryId == diary.id;
+    final wasChat = library.chatDiaryId == diary.id;
+    final deleted = await library.deleteDiary(diary.id);
+    if (!mounted) return;
+    if (!deleted) {
+      showNotice(context, '다이어리를 삭제하지 못했어요.');
+      return;
+    }
+    final fallback = Library.labelOf(
+      library.diaryById(library.defaultDiaryId)!,
+    );
+    setState(() {
+      _diaryId = library.chatDiaryId;
+      _name.text = Library.labelOf(library.diaryById(_diaryId)!);
+    });
+    showNotice(
+      context,
+      [
+        '「$name」 다이어리를 삭제했어요.',
+        if (wasGate) '오프닝 정원은 이제 「$fallback」의 장식을 보여 줘요.',
+        if (wasChat) '대화창은 이제 「$fallback」에 저장해요.',
+      ].join(' '),
+    );
+  }
+
   late bool _original = widget.library.journalShowsOriginal;
   bool _saving = false;
 
@@ -157,6 +247,7 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
     final ok = await widget.library.saveSettings(
       diaryLabel: _name.text,
       journalShowsOriginal: _original,
+      diaryId: _diaryId,
     );
     if (!mounted) return;
     setState(() => _saving = false);
@@ -185,8 +276,9 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
   /// 지금 권의 시작일을 다시 고른다. 오늘 뒤나 보관한 앞 권이 끝나기 전 날짜는 고를 수 없다.
   Future<void> _changeStart(DiaryVolume volume) async {
     final library = widget.library;
+    final chapter = library.chapterOf(_diaryId);
     final today = dateOnly(library.now());
-    final earliest = library.earliestVolumeStart ?? DateTime(1900);
+    final earliest = chapter.earliestStart ?? DateTime(1900);
     final initial = volume.start.isAfter(today) ? today : volume.start;
     final picked = await showDatePicker(
       context: context,
@@ -196,17 +288,18 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
       helpText: DiarySettingsScreen.changeStartLabel,
     );
     if (picked == null || !mounted) return;
-    final ok = await library.setVolumeStart(picked);
+    final ok = await chapter.setStart(picked);
     if (!mounted) return;
     showNotice(context, ok ? '시작일을 바꿨어요.' : '시작일을 저장하지 못했어요.');
   }
 
   Widget _volumeCard() {
     final library = widget.library;
-    final on = library.chaptersOn;
-    final volume = library.volume;
-    final finished = library.finishedVolumes;
-    final next = library.nextPeriod;
+    final chapter = library.chapterOf(_diaryId);
+    final on = chapter.on;
+    final volume = chapter.volume;
+    final finished = chapter.finishedVolumes;
+    final next = chapter.nextPeriod;
     Widget row(String label, String value) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
@@ -221,8 +314,9 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            DiarySettingsScreen.volumeCardTitle,
+          Text(
+            '${DiarySettingsScreen.volumeCardTitle} · '
+            '${Library.labelOf(library.diaryById(_diaryId)!)}',
             style: NCBookText.title,
           ),
           const SizedBox(height: 4),
@@ -246,7 +340,7 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
               ),
               value: on,
               onChanged: (value) async {
-                final ok = await library.setChaptersOn(value);
+                final ok = await chapter.setOn(value);
                 if (!ok && mounted) {
                   showNotice(context, '챕터 설정을 저장하지 못했어요.');
                 }
@@ -278,7 +372,8 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: OutlinedButton.icon(
-                  onPressed: () => pickFirstVolumeStart(context, library),
+                  onPressed: () =>
+                      pickFirstVolumeStart(context, library, diaryId: _diaryId),
                   icon: const Icon(Icons.event_outlined, size: 18),
                   label: const Text(DiarySettingsScreen.pickStartLabel),
                 ),
@@ -328,11 +423,123 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
                 Text(
                   '${done.number}권 · ${DiarySettingsScreen.day(done.start)} ~ '
                   '${DiarySettingsScreen.day(DiarySettingsScreen.lastDay(done))}'
-                  ' · 기록한 날 ${library.decoratedDates(done).length}일',
+                  ' · 기록한 날 ${chapter.decoratedDates(done).length}일',
                   style: NCBookText.small,
                 ),
             ],
           ],
+        ],
+      ),
+    );
+  }
+
+  /// 설정할 다이어리 고르기, 그 다이어리의 이름, 다이어리 삭제(2026-12-10 사용자 요청).
+  Widget _diaryCard() {
+    final library = widget.library;
+    final diaries = library.diaries;
+    return PaperPage(
+      key: const ValueKey('diary-card'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            DiarySettingsScreen.diaryPickLabel,
+            style: NCBookText.title,
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            DiarySettingsScreen.diaryPickNote,
+            style: NCBookText.small,
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final diary in diaries)
+                ChoiceChip(
+                  key: ValueKey('settings-diary-${diary.id}'),
+                  label: Text(Library.labelOf(diary)),
+                  selected: diary.id == _diaryId,
+                  onSelected: (_) => _pickDiary(diary.id),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          const Text(DiarySettingsScreen.nameTitle, style: NCBookText.body),
+          const SizedBox(height: 4),
+          const Text(
+            '이름만 바뀌고, 이 다이어리의 기록은 그대로예요. ‘설정 저장’을 눌러야 저장돼요.',
+            style: NCBookText.small,
+          ),
+          const SizedBox(height: 8),
+          _nameField(_name, DiarySettingsScreen.nameTitle),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: _restore,
+              child: const Text(DiarySettingsScreen.restoreLabel),
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const ValueKey('delete-diary'),
+              onPressed: diaries.length > 1 ? _deleteDiary : null,
+              icon: const Icon(Icons.delete_outline_rounded, size: 18),
+              label: const Text(DiarySettingsScreen.deleteDiaryLabel),
+            ),
+          ),
+          if (diaries.length <= 1)
+            const Text(
+              DiarySettingsScreen.lastDiaryNote,
+              style: NCBookText.small,
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// 오프닝 정원 장식이 따를 다이어리(대화창 선택과 별개). 고른 다이어리가 지워졌으면 알린다.
+  Widget _gateCard() {
+    final library = widget.library;
+    final gate = library.gateDiaryId;
+    return PaperPage(
+      key: const ValueKey('gate-card'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(DiarySettingsScreen.gateTitle, style: NCBookText.title),
+          const SizedBox(height: 4),
+          const Text(DiarySettingsScreen.gateNote, style: NCBookText.small),
+          if (library.gateDiaryMissing) ...[
+            const SizedBox(height: 6),
+            Text(
+              DiarySettingsScreen.gateMissingNote(
+                Library.labelOf(library.diaryById(gate)!),
+              ),
+              style: NCBookText.small.copyWith(color: NCColors.cherryBurgundy),
+            ),
+          ],
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final diary in library.diaries)
+                ChoiceChip(
+                  key: ValueKey('gate-diary-${diary.id}'),
+                  label: Text(Library.labelOf(diary)),
+                  selected: diary.id == gate,
+                  onSelected: (_) async {
+                    final ok = await library.setGateDiary(diary.id);
+                    if (!ok && mounted) {
+                      showNotice(context, '오프닝 다이어리를 저장하지 못했어요.');
+                    }
+                  },
+                ),
+            ],
+          ),
         ],
       ),
     );
@@ -349,7 +556,9 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
           label: Text(period.label),
           selected: selected == period,
           onSelected: (_) async {
-            final ok = await widget.library.setNextPeriod(period);
+            final ok = await widget.library
+                .chapterOf(_diaryId)
+                .setNextPeriod(period);
             if (!ok && mounted) showNotice(context, '기준을 저장하지 못했어요.');
           },
         ),
@@ -461,30 +670,14 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
               ),
             ),
             const SizedBox(height: 14),
-            PaperPage(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    DiarySettingsScreen.nameTitle,
-                    style: NCBookText.title,
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    '날짜마다 글과 그림이 한 쪽에 담기는 다이어리의 이름을 바꿀 수 있어요.',
-                    style: NCBookText.small,
-                  ),
-                  const SizedBox(height: 8),
-                  _nameField(_name, DiarySettingsScreen.nameTitle),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: _restore,
-                      child: const Text(DiarySettingsScreen.restoreLabel),
-                    ),
-                  ),
-                ],
-              ),
+            ListenableBuilder(
+              listenable: widget.library,
+              builder: (context, _) => _diaryCard(),
+            ),
+            const SizedBox(height: 14),
+            ListenableBuilder(
+              listenable: widget.library,
+              builder: (context, _) => _gateCard(),
             ),
             const SizedBox(height: 14),
             PaperPage(

@@ -17,7 +17,7 @@ class CallHeader extends StatelessWidget {
 
   /// 모양 아이콘의 스크린리더 설명과 툴팁. 화면에는 글자 없이 아이콘만 보인다.
   /// 누르면 캐릭터와 대화창 배경을 고른다(2026-12-10 사용자 요청: 그림 테마 대신).
-  static const lookLabel = '캐릭터와 대화창 배경 바꾸기';
+  static const lookLabel = '캐릭터, 대화창 배경, 저장할 다이어리 고르기';
 
   /// 오늘의 페이지로 가는 단추(2026-12-10 '페이지 만들기'에서 바꿈). 저장은 하지 않는다.
   static const makePageLabel = '일기 끝';
@@ -108,7 +108,7 @@ class CallHeader extends StatelessWidget {
                             minWidth: 48,
                             minHeight: 48,
                           ),
-                          icon: const Icon(Icons.palette_outlined, size: 22),
+                          icon: const Icon(Icons.edit_outlined, size: 22),
                         ),
                       ),
                       const SizedBox(width: 6),
