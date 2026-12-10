@@ -956,3 +956,19 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - 문서: AI_GUIDE/PRODUCT_TERMS.md(페이지 만들기 → 일기 끝, 그림 테마 아이콘), docs/FEATURE_CATALOG.md 해당 줄.
 - 테스트: test/app_flow_test.dart(머리줄 글자·툴팁·스크린리더 설명, 오프닝 단추 56 크기·겹침·화면 안), test/volume_test.dart(안내 문구, 카드 문구).
 - 확인: flutter analyze 문제 없음, flutter test 186개 통과. 웹 빌드를 로컬 정적 서버로 열어 375×812에서 오프닝·대화창 머리줄, 팔레트 아이콘 → 그림 테마 패널, ‘일기 끝’ → 오늘의 페이지(저장 없음), 320×640에서 오프닝 단추 간격과 설정 카드 문구를 봄. 320 폭에서는 가운데 ‘다이어리 시작일 정하기’ 글자가 예전처럼 두 줄로 접힘. 웹 화면에서 스크린리더로 직접 읽어 보지는 않음(테스트로만 확인). 커밋·푸시·배포 안 함.
+
+## 2026-12-10 14:23 KST — 대화·설정·오늘의 페이지 흐름 수정 (커밋·푸시 안 함)
+- 오프닝: ‘다이어리 시작일 정하기’ 단추 삭제(lib/features/garden/gate_screen.dart). 시작일 없이도 대화·저장이 된다. 장식은 `activeVolume` 기준.
+- 설정 챕터 카드(lib/features/books/diary_settings_screen.dart, lib/services/library.dart): ‘챕터 쓰기’ 스위치(`garden.volume.v1`의 `enabled`, 고른 적 없으면 시작일 있을 때 켬). 끄면 시작일·오프닝 장식을 적용하지 않고 지우지 않으며, 다시 켜면 전 시작일로 이어진다. 켜면 완성 기준 6가지와 시작일. 기준 변경은 다음 권부터만(`setVolumePeriod`·‘지금 권 완성 기준’ 삭제). 첫 권은 고른 기준(기본 30일).
+- 오늘의 페이지 → 대화로 돌아가기(lib/app/call_flow.dart, lib/features/call/call_controller.dart, call_screen.dart, lib/features/preview/story_preview_screen.dart, lib/models/story.dart): 메시지·날짜·그림 테마·적다 만 글(`CallDraft.typing`)과 고친 페이지를 이어 간다. 다시 ‘일기 끝’이면 다시 만들지 않는다. 대화로 돌아간 사이 끝난 페이지도 붙인다.
+- 임시 보관 표시: `saveDraft` 결과로 보관 중/보관됨/실패/아직 표시. ‘저장하기’ → ‘다이어리에 저장’(아이콘 버튼), 안내에서 탭 종료 후 복구 약속 없음.
+- 오늘의 페이지 그림 설정(`app.todayPicture.v1`, 기본 켬): 끄면 그림 없이(`StoryPage.noPicture`) 만들고 장면 요청 없음. 다이어리에 ‘그림 만들기’·‘그림 버리기’(lib/features/books/diary_book_screen.dart, page_actions.dart, diary_page.dart, lib/features/preview/picture_choice_sheet.dart, lib/widgets/picture_download_button.dart). 기존 그림은 그대로.
+- 대화창 팔레트 아이콘 → 캐릭터·대화창 배경 메뉴(lib/features/call/call_header.dart, 새 lib/features/books/look_editor.dart: 설정 ‘모양 바꾸기’를 옮겨 함께 씀). 대화창 그림 테마 패널 삭제(lib/features/decorate/decorate_sheet.dart의 `showThemeSheet`/`ThemeSheet`).
+- 문서: AI_GUIDE/PRODUCT_TERMS.md, docs/FEATURE_CATALOG.md. PRD·README는 손대지 않음.
+- 테스트: test/app_flow_test.dart(모양 메뉴·저장 유지, 대화로 돌아가기·적다 만 글·고친 제목, 보관 실패 문구, 그림 끄기), test/volume_test.dart(챕터 끄기/켜기·새로 읽기, 다음 권만 기준 변경, 오프닝 단추 없음).
+- 확인: dart format(바꾼 파일만), flutter analyze 문제 없음, flutter test 192개 통과. 웹 빌드를 로컬에서 375×812로 확인: 오프닝 단추 없음, 챕터 스위치·기준 6가지·새로 고침 후 유지, 모양 메뉴(배경 바꾸면 바로 반영·저장). 로컬 무료 mock 백엔드(AI_PROVIDER=mock)로 대화 → 일기 끝 → 임시 보관됨 표시 → 제목 고침 → 대화로 돌아가기(메시지·적다 만 글 복원) → 다시 일기 끝(고친 제목 유지) → 새로 고침 후 초안 유지. 그림 끄기 → 그림 없는 페이지 → 저장 → 다이어리 ‘그림 만들기’ → ‘그림 버리기’. 모두 로컬 테스트 주소의 데이터이고 실제 사이트 기록은 건드리지 않음.
+
+## 2026-12-10 14:34 KST — 대화로 돌아가 더 이야기하면 페이지를 새로 만듦
+- 사용자 결정: 오늘의 페이지에서 대화로 돌아가 이야기를 더 하면, 다음 ‘일기 끝’에서 이어서 한 이야기까지 담아 페이지(글·그림)를 새로 만든다. 더 이야기하지 않았으면 고친 페이지를 그대로 둔다.
+- lib/features/call/call_controller.dart(페이지를 만든 말 수와 다르면 초안에서 페이지를 뺌), lib/app/call_flow.dart·lib/features/preview/story_preview_screen.dart(늦게 끝난 옛 페이지를 더 긴 대화에 붙이지 않음), docs/FEATURE_CATALOG.md.
+- 테스트: test/app_flow_test.dart ‘대화로 돌아가 더 이야기하면 …’ 추가. flutter analyze 문제 없음, flutter test 193개 통과.

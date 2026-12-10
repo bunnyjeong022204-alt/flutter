@@ -118,7 +118,9 @@ Future<Uint8List?> pagePng(
   if (overlay == null) return null;
   // 그림과 사진을 먼저 준비해 두면 쪽이 처음 그려질 때 이미 다 들어 있다.
   final page = record.page;
-  await YarnArtwork.load(page.scene, page.seed, page.style);
+  if (!page.noPicture) {
+    await YarnArtwork.load(page.scene, page.seed, page.style);
+  }
   if (photo != null && context.mounted) {
     await precacheImage(MemoryImage(photo), context);
   }

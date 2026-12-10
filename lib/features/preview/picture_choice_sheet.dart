@@ -88,7 +88,7 @@ class PictureChoiceSheet extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 PictureSpread(
-                  scene: page.scene,
+                  scene: page.shownScene,
                   seed: page.seed,
                   style: page.style,
                   label: '$label 미리보기',

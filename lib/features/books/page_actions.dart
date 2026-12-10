@@ -9,6 +9,7 @@ import 'edit_page_screen.dart';
 
 const editedNotice = '수정했어요. 다이어리에 반영돼요.';
 const redrawnNotice = '그림을 새로 수놓았어요.';
+const pictureDroppedNotice = '그림을 버렸어요. 글은 그대로예요.';
 
 /// 글을 고친다. 많이 바뀌었으면 그림을 다시 만들지 묻는다. 그림은 스스로 바뀌지 않는다.
 Future<void> editRecord(
@@ -30,6 +31,8 @@ Future<void> editRecord(
 
   final after = library.recordById(recordId);
   if (after == null || !changedALot(before.page.body, after.page.body)) return;
+  // 그림 없이 둔 페이지는 그림을 다시 만들지 묻지 않는다.
+  if (after.page.noPicture) return;
   final redraw = await confirmAction(
     context,
     message: '글이 많이 바뀌었어요. 그림도 새 글에 맞춰 다시 만들까요?',
@@ -100,6 +103,7 @@ Future<void> redrawRecord(
         scene: picked.scene,
         seed: picked.seed,
         isMock: current.page.isMock || picked.isMock,
+        noPicture: false,
       ),
       DateTime.now(),
     ),
@@ -114,6 +118,30 @@ Future<void> redrawRecord(
           ? redrawnNotice
           : '$redrawnNotice ${wishUnmetText(unmet)}',
     );
+  }
+}
+
+/// 이 날짜의 그림을 버린다(2026-12-10 사용자 요청). 글·꾸밈·사진은 그대로이고,
+/// ‘그림 만들기’로 다시 만들 수 있다.
+Future<void> dropPicture(
+  BuildContext context, {
+  required Library library,
+  required String recordId,
+}) async {
+  final ok = await confirmAction(
+    context,
+    message: '이 날짜의 그림을 버릴까요? 글과 꾸밈은 그대로예요. ‘그림 만들기’로 새 그림을 만들 수 있어요.',
+    action: '그림 버리기',
+    danger: true,
+  );
+  if (!ok || !context.mounted) return;
+  final current = library.recordById(recordId);
+  if (current == null) return;
+  final saved = await library.save(
+    current.withPage(current.page.copyWith(noPicture: true), DateTime.now()),
+  );
+  if (context.mounted) {
+    showNotice(context, saved ? pictureDroppedNotice : '그림을 버리지 못했어요.');
   }
 }
 

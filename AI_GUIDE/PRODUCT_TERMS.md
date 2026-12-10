@@ -8,7 +8,12 @@ Use these names in product discussion, UI copy, requirements, prompts, and code 
 | 대화창 | One place for both spoken and typed conversation | Treating 통화 화면 and 채팅 화면 as separate places |
 | 일기 끝 | 대화창 header button that ends the conversation and opens 오늘의 페이지. It does not save | 끊기, 페이지 만들기 (old labels; renamed 2026-12-10) |
 | 오늘의 페이지 | Screen after 일기 끝 where the text and picture are reviewed, edited, and saved | 결과 화면, 스토리 미리보기 |
-| 그림 테마 | Picture conditions (자유 요청, 배경, 분위기, 색감) chosen in 대화창 before the page is made. In the 대화창 header it is a palette icon only; ‘그림 테마’ stays as its screen-reader label | 스타일 프리셋 |
+| 그림 테마 | Picture conditions (자유 요청, 배경, 분위기, 색감). Since 2026-12-10 they are chosen only in 오늘의 페이지 / 다이어리 ‘그림 다시 만들기’, not in 대화창. A theme kept in an older draft still applies | 스타일 프리셋 |
+| 모양 아이콘 | 대화창 header palette icon (no text; screen-reader label ‘캐릭터와 대화창 배경 바꾸기’). Opens the same 모양 바꾸기 editor for 캐릭터 and 대화창 배경 only | 그림 테마 아이콘 |
+| 임시 보관 | 오늘의 페이지 draft kept in this browser before saving. Shown as ‘임시 보관됨 · 아직 다이어리에 저장하지 않았어요’ only after the write succeeded. It is not a diary save | 저장, 자동 저장 |
+| 다이어리에 저장 | 오늘의 페이지 button that puts the page in the diary | 저장하기 (old label) |
+| 챕터 쓰기 | 설정 toggle on the ‘다이어리 시작일과 완성 기준’ card. Off: no start date or opening flower/leaf decoration applied; nothing is deleted | 권 기능 |
+| 오늘의 페이지 그림 | 설정 toggle. Off: 오늘의 페이지 makes no new picture; the diary can still 그림 만들기 / 그림 버리기 | |
 | 그림 다시 만들기 | Button on 오늘의 페이지 and 다이어리 that opens the same condition panel and redraws at once. The panel is called 그림 꾸미기 | 다시 그리기 미리보기 |
 | 자유 요청 | Free text at the top of the condition panel. Its scene conditions come before the defaults | 프롬프트 |
 | 기록 | One saved memory. One per date | Using 날짜 as the name of the saved item |

@@ -208,6 +208,7 @@ class StoryPage {
     required this.seed,
     required this.isMock,
     this.style = PictureStyle.yarn,
+    this.noPicture = false,
   });
 
   factory StoryPage.fromJson(Map<String, dynamic> json) => StoryPage(
@@ -217,6 +218,7 @@ class StoryPage {
     seed: json['seed'] as int,
     isMock: json['isMock'] as bool? ?? false,
     style: PictureStyle.fromName(json['style']),
+    noPicture: json['noPicture'] == true,
   );
 
   final String title;
@@ -233,6 +235,13 @@ class StoryPage {
   /// 이 페이지의 그림 화풍.
   final PictureStyle style;
 
+  /// 그림 없이 둔 페이지(2026-12-10). 설정에서 오늘의 페이지 그림 만들기를 껐거나 다이어리에서
+  /// 그림을 버렸을 때다. 장면 정보는 그대로 두되 그림으로 그리지 않는다.
+  final bool noPicture;
+
+  /// 그려 보여 줄 장면. 그림 없이 둔 페이지면 null.
+  SceneSpec? get shownScene => noPicture ? null : scene;
+
   StoryPage copyWith({
     String? title,
     String? body,
@@ -240,6 +249,7 @@ class StoryPage {
     int? seed,
     bool? isMock,
     PictureStyle? style,
+    bool? noPicture,
   }) => StoryPage(
     title: title ?? this.title,
     body: body ?? this.body,
@@ -247,6 +257,7 @@ class StoryPage {
     seed: seed ?? this.seed,
     isMock: isMock ?? this.isMock,
     style: style ?? this.style,
+    noPicture: noPicture ?? this.noPicture,
   );
 
   Map<String, dynamic> toJson() => {
@@ -256,6 +267,7 @@ class StoryPage {
     'seed': seed,
     'isMock': isMock,
     'style': style.name,
+    if (noPicture) 'noPicture': true,
   };
 }
 
@@ -539,6 +551,7 @@ class CallDraft {
     this.diaryDate,
     this.theme,
     this.appendConfirmedOn,
+    this.typing = '',
   });
 
   factory CallDraft.fromJson(Map<String, dynamic> json) {
@@ -560,6 +573,7 @@ class CallDraft {
       appendConfirmedOn: json['appendConfirmedOn'] is String
           ? DateTime.parse(json['appendConfirmedOn'] as String)
           : null,
+      typing: json['typing'] as String? ?? '',
     );
   }
 
@@ -583,6 +597,9 @@ class CallDraft {
   /// 저장하는 날짜가 이 날이면 다시 묻지 않는다.
   final DateTime? appendConfirmedOn;
 
+  /// 대화창 입력줄에 적다 만 글(보내지 않은 글). 오늘의 페이지에서 대화로 돌아오면 되살린다.
+  final String typing;
+
   /// 이 날짜의 기존 기록에 이어 쓰기를 이미 확인했는지.
   bool appendConfirmedFor(DateTime date) =>
       appendConfirmedOn != null &&
@@ -602,6 +619,7 @@ class CallDraft {
     diaryDate: diaryDate,
     theme: theme,
     appendConfirmedOn: appendConfirmedOn,
+    typing: typing,
   );
 
   CallDraft withDiaryDate(DateTime date) => CallDraft(
@@ -613,6 +631,7 @@ class CallDraft {
     diaryDate: _dateOnly(date),
     theme: theme,
     appendConfirmedOn: appendConfirmedOn,
+    typing: typing,
   );
 
   Map<String, dynamic> toJson() => {
@@ -624,6 +643,7 @@ class CallDraft {
     'diaryDate': dateKey(targetDate),
     'theme': ?theme?.toJson(),
     if (appendConfirmedOn case final on?) 'appendConfirmedOn': dateKey(on),
+    if (typing.isNotEmpty) 'typing': typing,
   };
 }
 

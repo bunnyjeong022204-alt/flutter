@@ -45,6 +45,12 @@ class _CallFlowState extends State<CallFlow> {
 
   /// 방금 끝난 통화. 값이 있으면 오늘의 페이지를 보여준다.
   CallDraft? _finished;
+
+  /// 오늘의 페이지에서 뒤로 왔을 때 이어 갈 대화(2026-12-10 사용자 요청). 새 대화면 null.
+  CallDraft? _resume;
+
+  /// 대화창을 새로 만들 때마다 바꿔, 이어 가는 대화가 앞 화면의 상태를 물려받지 않게 한다.
+  int _callNumber = 0;
   bool _noticeVisible = false;
   Timer? _noticeTimer;
 
@@ -74,6 +80,20 @@ class _CallFlowState extends State<CallFlow> {
         () => setState(() => _noticeVisible = false),
       );
     }
+  }
+
+  /// 대화창을 떠난 사이(오늘의 페이지가 늦게 끝난 경우 등) 보관된 페이지가 있으면 이어 붙인다.
+  /// 돌아와서 이야기를 더 했으면 붙이지 않고, 오늘의 페이지가 이어서 한 이야기까지 담아 새로 만든다.
+  CallDraft _withKeptPage(CallDraft draft) {
+    if (draft.page != null) return draft;
+    for (final kept in widget.library.drafts) {
+      if (kept.sessionId == draft.sessionId &&
+          kept.page != null &&
+          kept.messages.length == draft.messages.length) {
+        return draft.withPage(kept.page!, supportNotice: kept.supportNotice);
+      }
+    }
+    return draft;
   }
 
   /// 사용자의 말이 있으면 보관하고, 모두 거둬졌으면 지운다.
@@ -155,6 +175,8 @@ class _CallFlowState extends State<CallFlow> {
     Analytics.screenView(Analytics.call);
     setState(() {
       _finished = null;
+      _resume = null;
+      _callNumber++;
       _inCall = true;
     });
   }
@@ -172,6 +194,18 @@ class _CallFlowState extends State<CallFlow> {
             Analytics.screenView(Analytics.gate);
             setState(() => _finished = null);
           },
+          // 뒤로 가면 오프닝이 아니라 방금의 대화창으로 돌아간다. 메시지·날짜·그림 테마·적다 만 글과
+          // 이 화면에서 만들고 고친 페이지를 그대로 이어 간다.
+          onBackToCall: (current) {
+            _keep(current);
+            Analytics.screenView(Analytics.call);
+            setState(() {
+              _finished = null;
+              _resume = current;
+              _callNumber++;
+              _inCall = true;
+            });
+          },
           onSaved: (notice) {
             setState(() => _finished = null);
             _openBooks();
@@ -183,18 +217,21 @@ class _CallFlowState extends State<CallFlow> {
     if (_inCall) {
       // 대문 애니메이션이 이미 정원을 보여 주며 끝나므로 다시 흰 바탕에서 떠오르게 하지 않는다.
       return KeyedSubtree(
-        key: const ValueKey('call'),
+        key: ValueKey('call-$_callNumber'),
         child: CallScreen(
           aiService: widget.aiService,
           sound: widget.sound,
           voice: widget.voice,
-          onProgress: _keep,
+          library: widget.library,
+          resume: _resume,
+          onProgress: (draft) => _keep(_withKeptPage(draft)),
           hasRecordOn: (date) => widget.library.recordOn(date) != null,
           // 답장을 받을 때 이 브라우저의 기록 가운데 관련 있는 것만 이 컴퓨터의 로컬 AI 에 건넨다.
           recall: (talk) => MemoryRecall.find(widget.library.records, talk),
           // 사람을 누르면 다가간 끝에서 다이어리가 떠오른다.
           onOpenDiary: _openBooksFromCall,
-          onHangUp: (draft) {
+          onHangUp: (ended) {
+            final draft = _withKeptPage(ended);
             _keep(draft);
             Analytics.screenView(Analytics.todayPage);
             setState(() {
@@ -211,7 +248,11 @@ class _CallFlowState extends State<CallFlow> {
       onEntered: () {
         Analytics.gateOpen();
         Analytics.screenView(Analytics.call);
-        setState(() => _inCall = true);
+        setState(() {
+          _resume = null;
+          _callNumber++;
+          _inCall = true;
+        });
       },
       onOpenBooks: _openBooks,
       onOpenSettings: _openSettings,

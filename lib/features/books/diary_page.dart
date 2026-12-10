@@ -225,10 +225,12 @@ class DiaryPage extends StatelessWidget {
         Widget picture = SizedBox(
           height: g.pictureBoxPx,
           child: PictureSpread(
-            scene: record.page.scene,
+            scene: record.page.shownScene,
             seed: record.page.seed,
             style: record.page.style,
-            label: '${record.page.title} ${record.page.style.label} 그림',
+            label: record.page.noPicture
+                ? '${record.page.title} 그림 없음'
+                : '${record.page.title} ${record.page.style.label} 그림',
           ),
         );
         if (onOpenPicture case final open?) {
@@ -287,8 +289,7 @@ class DiaryPage extends StatelessWidget {
                       top: PageGeometry.sheetTop,
                       minHeight: PageGeometry.sheetMinHeight,
                     ),
-                    if (extra > 0)
-                      SizedBox(height: extra),
+                    if (extra > 0) SizedBox(height: extra),
                   ],
                 ),
                 Positioned.fill(
@@ -425,7 +426,7 @@ class PictureZoomScreen extends StatelessWidget {
                         final g = PageGeometry(pageWidth);
                         final decor = g.decorFor(record);
                         return PictureSpread(
-                          scene: record.page.scene,
+                          scene: record.page.shownScene,
                           seed: record.page.seed,
                           style: record.page.style,
                           label:

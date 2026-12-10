@@ -3,11 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:night_call/features/decorate/decor_choices.dart';
 import 'package:night_call/features/decorate/decor_panel.dart';
-import 'package:night_call/features/decorate/decorate_sheet.dart'
-    show ThemeSheet;
 import 'package:night_call/app/app.dart';
 import 'package:night_call/app/theme/typography.dart';
 import 'package:night_call/features/books/diary_settings_screen.dart';
+import 'package:night_call/features/books/look_editor.dart'
+    show LookEditor, LookSheet;
 import 'package:night_call/features/books/my_books_screen.dart';
 import 'package:night_call/features/call/call_controller.dart';
 import 'package:night_call/features/call/call_header.dart';
@@ -123,8 +123,9 @@ void main() {
     await settle(tester);
   }
 
-  Future<void> leavePreview(WidgetTester tester) async {
-    await tester.tap(find.byTooltip(StoryPreviewScreen.leaveLabel));
+  /// 오늘의 페이지에서 뒤로 가면 방금의 대화창으로 돌아간다(2026-12-10 사용자 요청).
+  Future<void> backToCall(WidgetTester tester) async {
+    await tester.tap(find.byTooltip(StoryPreviewScreen.backToCallLabel));
     await settle(tester);
   }
 
@@ -628,13 +629,14 @@ void main() {
     for (final line in CallController.openingLines) {
       expect(find.text(line), findsOneWidget);
     }
-    // 머리줄: [날짜] [그림 테마 아이콘] [일기 끝].
+    // 머리줄: [날짜] [모양 아이콘] [일기 끝].
     final today = DateUtils.dateOnly(DateTime.now());
     expect(find.text(CallHeader.shortDate(today)), findsOneWidget);
-    // 그림 테마는 글자 없이 아이콘만 보이고, 설명은 툴팁·스크린리더에 남는다.
-    expect(find.text(CallHeader.themeLabel), findsNothing);
-    expect(find.byTooltip(CallHeader.themeLabel), findsOneWidget);
-    expect(find.bySemanticsLabel(CallHeader.themeLabel), findsOneWidget);
+    // 모양 아이콘은 글자 없이 아이콘만 보이고, 설명은 툴팁·스크린리더에 남는다.
+    expect(find.text(CallHeader.lookLabel), findsNothing);
+    expect(find.byTooltip(CallHeader.lookLabel), findsOneWidget);
+    expect(find.bySemanticsLabel(CallHeader.lookLabel), findsOneWidget);
+    expect(find.bySemanticsLabel('그림 테마'), findsNothing);
     expect(find.text('일기 끝'), findsOneWidget);
     expect(find.text('페이지 만들기'), findsNothing);
     expect(find.text('끊기'), findsNothing);
@@ -1013,42 +1015,112 @@ void main() {
     expect(find.text(StoryPreviewScreen.appendedNotice), findsOneWidget);
   });
 
-  testWidgets('그림 테마는 A2UI 패널에서 고르고, 페이지를 만들 때 무료 장면 요청에 담긴다', (tester) async {
+  testWidgets('대화창 아이콘은 캐릭터·배경 메뉴를 열고, 고른 값은 새로 읽어도 남는다', (tester) async {
+    await open(tester);
+    await tester.tap(find.byTooltip(CallHeader.lookLabel));
+    await settle(tester);
+
+    final sheet = find.byKey(const ValueKey('look-sheet'));
+    expect(sheet, findsOneWidget);
+    // 그림 테마는 대화창에서 빠졌다. 캐릭터와 배경만 고른다.
+    expect(find.text(DecorPanel.themeTitle), findsNothing);
+    expect(
+      find.descendant(of: sheet, matching: find.text(LookEditor.coverLabel)),
+      findsNothing,
+    );
+    await press(tester, '털실 고양이');
+    expect(library.companion.key, 'cat');
+    expect(Library(store).companion.key, 'cat');
+    expect(ai.sceneRequests, isEmpty);
+
+    await tester.tap(find.byTooltip(LookSheet.closeLabel));
+    await settle(tester);
+    expect(sheet, findsNothing);
+    expect(find.byType(CallScreen), findsOneWidget);
+  });
+
+  testWidgets('오늘의 페이지에서 뒤로 가면 같은 대화와 적다 만 글, 고친 페이지가 그대로다', (tester) async {
     await open(tester);
     await send(tester, '카페에 갔어요');
     ai.reply('그러셨군요.');
     await settle(tester);
-
-    await tester.tap(find.byTooltip(CallHeader.themeLabel));
-    await settle(tester);
-    final themeTitle = find.descendant(
-      of: find.byType(ThemeSheet),
-      matching: find.text(DecorPanel.themeTitle),
-    );
-    expect(themeTitle, findsOneWidget);
-    // 테마 패널은 그림을 그리지 않는다.
-    expect(find.text(DecorPanel.drawLabel), findsNothing);
-    await press(tester, '숲속');
-    await press(tester, DecorPanel.themeSaveLabel);
-    expect(find.byType(ThemeSheet), findsNothing);
-    expect(ai.sceneRequests, isEmpty);
-    expect(library.drafts.single.theme!.place, 'forest');
-
-    // 다시 열면 고른 값에서 시작한다.
-    await tester.tap(find.byTooltip(CallHeader.themeLabel));
-    await settle(tester);
-    await press(tester, DecorPanel.cancelLabel);
-    expect(library.drafts.single.theme!.place, 'forest');
-
+    await type(tester, '적다 만 말');
     await hangUp(tester);
     ai.page();
     await settle(tester);
-    expect(ai.decorRequests.single!.place, 'forest');
-    expect(ai.sceneRequests.single.title, '쏟아진 라떼');
-    ai.scene();
+    // 보관에 성공한 뒤에만 임시 보관됨을 보여 준다.
+    expect(find.text(StoryPreviewScreen.keptStatus), findsOneWidget);
+    expect(find.text(StoryPreviewScreen.saveLabel), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).first, '고친 제목');
     await settle(tester);
-    expect(library.drafts.single.page!.scene.weather, 'rain');
-    expect(library.records, isEmpty);
+    await tester.tap(find.byTooltip(StoryPreviewScreen.backToCallLabel));
+    await settle(tester);
+
+    expect(find.byType(CallScreen), findsOneWidget);
+    expect(said('카페에 갔어요'), findsOneWidget);
+    expect(said('그러셨군요.'), findsOneWidget);
+    expect(inputText(tester), '적다 만 말');
+    expect(library.drafts.single.page!.title, '고친 제목');
+
+    // 다시 일기 끝을 누르면 다시 만들지 않고 고친 페이지를 그대로 보여 준다.
+    final asked = ai.pageRequests.length;
+    await hangUp(tester);
+    expect(ai.pageRequests.length, asked);
+    expect(find.text('고친 제목'), findsOneWidget);
+  });
+
+  testWidgets('대화로 돌아가 더 이야기하면 그 내용까지 담아 페이지를 새로 만든다', (tester) async {
+    await talkAndHangUp(tester, '카페에 갔어요');
+    ai.page();
+    await settle(tester);
+    await backToCall(tester);
+
+    await send(tester, '저녁엔 산책도 했어요');
+    ai.reply('좋았겠네요.');
+    await settle(tester);
+    expect(library.drafts.single.page, isNull);
+
+    final asked = ai.pageRequests.length;
+    await hangUp(tester);
+    expect(ai.pageRequests.length, asked + 1);
+    expect(
+      ai.pageRequests.last.map((m) => m.text),
+      containsAll(['카페에 갔어요', '저녁엔 산책도 했어요']),
+    );
+    ai.page(title: '카페와 산책', body: '카페에 갔다. 저녁엔 산책도 했다.');
+    await settle(tester);
+    expect(find.text('카페와 산책'), findsOneWidget);
+    expect(library.drafts.single.page!.title, '카페와 산책');
+  });
+
+  testWidgets('임시 보관에 실패하면 보관됐다고 쓰지 않는다', (tester) async {
+    await talkAndHangUp(tester, '안녕');
+    store.failWrites = true;
+    ai.page();
+    await settle(tester);
+    expect(find.text(StoryPreviewScreen.keptStatus), findsNothing);
+    expect(find.text(StoryPreviewScreen.keepFailedStatus), findsOneWidget);
+  });
+
+  testWidgets('오늘의 페이지 그림을 끄면 그림 없이 만들고, 다이어리에서 만들거나 버린다', (tester) async {
+    await library.setTodayPictureOn(false);
+    await talkAndHangUp(tester, '카페에 갔어요');
+    ai.page();
+    await settle(tester);
+
+    expect(library.drafts.single.page!.noPicture, isTrue);
+    expect(ai.sceneRequests, isEmpty);
+    expect(find.text(StoryPreviewScreen.redrawLabel), findsNothing);
+    expect(find.text(StoryPreviewScreen.noPictureNote), findsOneWidget);
+    expect(
+      tester.widget<PictureSpread>(find.byType(PictureSpread)).scene,
+      isNull,
+    );
+    await press(tester, StoryPreviewScreen.saveLabel);
+    expect(library.records.single.page.noPicture, isTrue);
+    // 설정은 새로 읽어도 꺼진 채다.
+    expect(Library(store).todayPictureOn, isFalse);
   });
 
   testWidgets('같은 날짜에 저장하면 먼저 묻고, 취소하면 아무것도 바꾸지 않는다', (tester) async {
@@ -1323,15 +1395,20 @@ void main() {
     expect(find.bySemanticsLabel(GateScreen.gateLabel), findsOneWidget);
   });
 
-  testWidgets('만드는 중에 나가도 문제가 없고 결과는 보관한다', (tester) async {
+  testWidgets('만드는 중에 대화로 돌아가도 문제가 없고, 결과는 보관해 다시 만들지 않는다', (tester) async {
     await talkAndHangUp(tester, '안녕');
-    await leavePreview(tester);
+    await backToCall(tester);
     ai.page();
     await settle(tester);
 
-    expect(find.bySemanticsLabel(GateScreen.gateLabel), findsOneWidget);
+    expect(find.byType(CallScreen), findsOneWidget);
     expect(library.drafts.single.page, isNotNull);
     expect(tester.takeException(), isNull);
+
+    final asked = ai.pageRequests.length;
+    await hangUp(tester);
+    expect(ai.pageRequests.length, asked);
+    expect(find.text('쏟아진 라떼'), findsOneWidget);
   });
 
   testWidgets('임시 페이지 표시와 도움 안내를 보여준다', (tester) async {
@@ -1352,7 +1429,12 @@ void main() {
     // 답을 기다리던 말도 페이지 재료에 담긴다.
     expect(ai.pageRequests.single.last.text, '지난 통화의 말');
 
-    await leavePreview(tester);
+    ai.page();
+    await settle(tester);
+    // 페이지를 버려 대화를 마친 뒤 새로 대문을 열면 새 대화다.
+    await press(tester, StoryPreviewScreen.discardLabel);
+    await tester.tap(find.text('버리기'));
+    await settle(tester);
     await answer(tester);
     expect(said('지난 통화의 말'), findsNothing);
 

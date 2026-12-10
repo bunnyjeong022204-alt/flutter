@@ -81,6 +81,7 @@ class Library extends ChangeNotifier {
   static const _photoPrefix = 'journal.photo.v1.';
   static const _gardenKey = 'garden.volume.v1';
   static const _lookKey = 'app.look.v1';
+  static const _todayPictureKey = 'app.todayPicture.v1';
 
   /// 다이어리 책의 기본 이름(2026-12-04 사용자 요청: 일지·그림을 한 권의 다이어리로 합쳤다).
   static const defaultDiaryLabel = '다이어리';
@@ -198,6 +199,17 @@ class Library extends ChangeNotifier {
   Future<bool> setSoundEnabled(bool on) =>
       _store.write(_soundKey, on ? 'on' : 'off');
 
+  /// 오늘의 페이지에서 새 그림을 만들지(2026-12-10 사용자 요청). 고른 적이 없으면 지금까지처럼 만든다.
+  /// 끄더라도 저장된 그림은 그대로 보이고, 다이어리에서 그림을 만들거나 버릴 수 있다.
+  bool get todayPictureOn => _store.read(_todayPictureKey) != 'off';
+
+  /// 이 브라우저에 바로 저장한다. 새로고침해도 유지된다.
+  Future<bool> setTodayPictureOn(bool on) async {
+    final ok = await _store.write(_todayPictureKey, on ? 'on' : 'off');
+    if (ok) notifyListeners();
+    return ok;
+  }
+
   /// 다이어리 설정을 저장한다. 이름을 비우면 기본 이름으로 돌아간다.
   Future<bool> saveSettings({
     required String diaryLabel,
@@ -227,8 +239,23 @@ class Library extends ChangeNotifier {
     }
   }
 
-  /// 지금 쓰는 다이어리 권. 시작일을 고르기 전에는 없다(임의로 정하지 않는다).
+  /// 저장해 둔 지금 권. 시작일을 고르기 전에는 없다(임의로 정하지 않는다).
+  /// 챕터를 꺼 두어도 지우지 않고 남겨 두므로, 장식·완성에는 [activeVolume] 을 쓴다.
   DiaryVolume? get volume => DiaryVolume.fromJson(_garden['current']);
+
+  /// 설정에서 챕터(시작일·완성 기준·정원문 장식)를 켜 두었는지(2026-12-10 사용자 요청).
+  /// 고른 적이 없으면 시작일을 정해 둔 사람은 켜짐, 아니면 꺼짐이다(사용자 결정).
+  bool get chaptersOn => switch (_garden['enabled']) {
+    final bool on => on,
+    _ => volume != null,
+  };
+
+  /// 장식과 완성을 셀 권. 챕터를 껐으면 없다. 껐다 켜면 전에 정한 시작일로 이어진다(사용자 결정).
+  DiaryVolume? get activeVolume => chaptersOn ? volume : null;
+
+  /// 챕터를 켜거나 끈다. 시작일·권 번호·보관한 권은 지우지 않는다.
+  Future<bool> setChaptersOn(bool on) =>
+      _writeGarden({..._garden, 'enabled': on});
 
   /// 다음 권부터 쓸 '한 권 완성 기준'. 지금 권에는 적용하지 않는다.
   VolumePeriod get nextPeriod =>
@@ -240,10 +267,10 @@ class Library extends ChangeNotifier {
       ?DiaryVolume.fromJson(item),
   ];
 
-  /// [volume] 기간 안에 기록이 있는 날짜들. 같은 날짜는 한 번만 센다.
+  /// [activeVolume] 기간 안에 기록이 있는 날짜들. 같은 날짜는 한 번만 센다.
   /// 기록에서 바로 세므로 기록을 지우면 그 날짜의 장식도 함께 사라진다.
   Set<String> decoratedDates([DiaryVolume? of]) {
-    final target = of ?? volume;
+    final target = of ?? activeVolume;
     if (target == null) return {};
     return {
       for (final record in _records)
@@ -251,8 +278,8 @@ class Library extends ChangeNotifier {
     };
   }
 
-  /// 지금 권이 기기 날짜로 완성됐는지.
-  bool get volumeComplete => volume?.isCompleteOn(now()) ?? false;
+  /// 지금 권이 기기 날짜로 완성됐는지. 챕터를 껐으면 완성도 세지 않는다.
+  bool get volumeComplete => activeVolume?.isCompleteOn(now()) ?? false;
 
   /// 정원문에서 이미 자라는 모습을 보여 준 날짜들. 새로 생긴 장식만 자라는 모습으로 보인다.
   Set<String> get gateShown => {
@@ -262,15 +289,11 @@ class Library extends ChangeNotifier {
   Future<bool> setGateShown(Set<String> dates) =>
       _writeGarden({..._garden, 'shown': dates.toList()..sort()});
 
-  /// 첫 권을 사용자가 고른 날짜로 시작한다. 첫 권의 기준은 30일이다(사용자 결정, 2026-12-04).
-  /// 이미 권이 있으면 바꾸지 않는다.
+  /// 첫 권을 사용자가 고른 날짜로 시작한다. 첫 권의 기준은 설정에서 고른 기준이고,
+  /// 고른 적이 없으면 30일이다(사용자 결정, 2026-12-04). 이미 권이 있으면 바꾸지 않는다.
   Future<bool> startFirstVolume(DateTime start) async {
     if (volume != null) return false;
-    final first = DiaryVolume(
-      number: 1,
-      start: start,
-      period: VolumePeriod.first,
-    );
+    final first = DiaryVolume(number: 1, start: start, period: nextPeriod);
     return _writeGarden({
       ..._garden,
       'current': first.toJson(),
@@ -302,20 +325,8 @@ class Library extends ChangeNotifier {
     return finished.isEmpty ? null : finished.last.end;
   }
 
-  /// 지금 권의 완성 기준을 바꾼다(2026-12-04 사용자 요청). 완성일이 다시 계산된다.
-  Future<bool> setVolumePeriod(VolumePeriod period) async {
-    final current = volume;
-    if (current == null) return false;
-    if (current.period == period) return true;
-    final next = DiaryVolume(
-      number: current.number,
-      start: current.start,
-      period: period,
-    );
-    return _writeGarden({..._garden, 'current': next.toJson()});
-  }
-
-  /// 설정에서 고른 기준을 저장한다. 다음 권부터 적용된다.
+  /// 설정에서 고른 기준을 저장한다. 다음 권부터 적용되고 지금 권의 기간은 바꾸지 않는다
+  /// (2026-12-10 사용자 결정: 지금 권 기준 바꾸기는 없앴다).
   Future<bool> setNextPeriod(VolumePeriod period) =>
       _writeGarden({..._garden, 'next': period.key});
 

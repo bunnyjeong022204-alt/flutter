@@ -21,13 +21,38 @@ class CallController extends ChangeNotifier {
     DateTime Function()? clock,
     String? sessionId,
     this.recall,
+    CallDraft? resume,
   }) : _clock = clock ?? DateTime.now {
+    // 오늘의 페이지에서 돌아왔으면 그 대화를 그대로 이어 간다(2026-12-10 사용자 요청).
+    if (resume != null) {
+      _startedAt = resume.startedAt;
+      this.sessionId = resume.sessionId;
+      _messages.addAll(resume.messages);
+      _diaryDate = resume.diaryDate;
+      _appendConfirmedOn = resume.appendConfirmedOn;
+      _theme = resume.theme;
+      _page = resume.page;
+      _supportNotice = resume.supportNotice;
+      _pageFrom = resume.messages.length;
+      return;
+    }
     _startedAt = _clock();
     this.sessionId = sessionId ?? newSessionId(_startedAt);
     _messages.addAll([
       for (final line in openingLines) ChatMessage(ChatRole.assistant, line),
     ]);
   }
+
+  /// 오늘의 페이지에서 만들고 고친 페이지. 돌아와서 더 이야기하지 않았을 때만 그대로 넘긴다.
+  StoryPage? _page;
+  String? _supportNotice;
+
+  /// [_page] 를 만든 대화의 말 수. 이보다 말이 늘면 이어서 한 이야기까지 담아 페이지를
+  /// 새로 만든다(2026-12-10 사용자 요청).
+  int _pageFrom = 0;
+
+  /// 돌아와서 이야기를 더 했는지.
+  bool get _talkedMore => _conversation.length != _pageFrom;
 
   /// 통화를 받으면 상대가 먼저 건네는 말.
   static const openingLines = ['여보세요? 오늘 하루는 어떠셨어요?', '오늘 있었던 일을 적어봐요.'];
@@ -83,7 +108,7 @@ class CallController extends ChangeNotifier {
     return DateTime(at.year, at.month, at.day);
   }
 
-  /// 머리줄에서 고른 그림 테마. 고르지 않았으면 null.
+  /// 예전에 대화창에서 고른 그림 테마. 대화창에서는 더 고르지 않지만(2026-12-10) 보관한 값은 이어 간다.
   DecorChoices? get theme => _theme;
 
   /// 기록 날짜를 바꾼다. [appendConfirmed] 면 그 날짜의 기존 기록에 이어 쓰기로
@@ -94,19 +119,17 @@ class CallController extends ChangeNotifier {
     notifyListeners();
   }
 
-  set theme(DecorChoices? theme) {
-    _theme = theme;
-    notifyListeners();
-  }
-
-  /// 지금까지의 통화 내용.
-  CallDraft snapshot() => CallDraft(
+  /// 지금까지의 통화 내용. [typing] 은 입력줄에 적다 만 글이다.
+  CallDraft snapshot({String typing = ''}) => CallDraft(
     sessionId: sessionId,
     startedAt: _startedAt,
     messages: _conversation,
+    page: _talkedMore ? null : _page,
+    supportNotice: _talkedMore ? null : _supportNotice,
     diaryDate: _diaryDate == null ? null : diaryDate,
     theme: _theme,
     appendConfirmedOn: _appendConfirmedOn,
+    typing: typing,
   );
 
   Future<void> checkServer() async {

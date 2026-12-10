@@ -66,17 +66,19 @@ void main() {
       library = Library(store, clock: () => today);
     });
 
-    test('시작일을 고르기 전에는 권이 없고, 첫 권은 30일이다', () async {
+    test('시작일을 고르기 전에는 권이 없고, 첫 권은 고른 기준(기본 30일)이다', () async {
       expect(library.volume, isNull);
       expect(library.decoratedDates(), isEmpty);
+      expect(library.nextPeriod, VolumePeriod.days30);
 
+      // 2026-12-10 사용자 요청: 챕터를 켜면 완성 기준과 시작일을 함께 정한다.
       await library.setNextPeriod(VolumePeriod.months6);
       await library.startFirstVolume(DateTime(2026, 12, 1));
 
       final volume = Library(store, clock: () => today).volume!;
       expect(volume.number, 1);
       expect(volume.start, DateTime(2026, 12, 1));
-      expect(volume.period, VolumePeriod.days30);
+      expect(volume.period, VolumePeriod.months6);
       expect(library.nextPeriod, VolumePeriod.months6);
       // 이미 시작한 권은 다시 시작하지 않는다.
       expect(await library.startFirstVolume(DateTime(2026, 11, 1)), isFalse);
@@ -149,10 +151,42 @@ void main() {
       // 오늘 뒤 날짜는 받지 않는다.
       expect(await library.setVolumeStart(DateTime(2026, 12, 5)), isFalse);
 
-      expect(await library.setVolumePeriod(VolumePeriod.months2), isTrue);
-      expect(library.volume!.period, VolumePeriod.months2);
-      expect(library.volume!.end, DateTime(2027, 1, 15));
-      expect(library.nextPeriod, VolumePeriod.first);
+      // 기준을 바꾸면 다음 권부터 적용되고 지금 권의 기간은 그대로다(2026-12-10 사용자 결정).
+      expect(await library.setNextPeriod(VolumePeriod.months2), isTrue);
+      expect(library.volume!.period, VolumePeriod.days30);
+      expect(library.volume!.end, DateTime(2026, 12, 15));
+      expect(library.nextPeriod, VolumePeriod.months2);
+    });
+
+    test('챕터를 끄면 장식과 완성을 세지 않고, 다시 켜면 전에 정한 시작일로 이어진다', () async {
+      // 시작일이 없으면 고른 적이 없을 때 꺼져 있다.
+      expect(library.chaptersOn, isFalse);
+      await library.startFirstVolume(DateTime(2026, 11, 1));
+      // 시작일이 있으면 고른 적이 없을 때 켜져 있다.
+      expect(library.chaptersOn, isTrue);
+      await library.save(record(date: DateTime(2026, 11, 20)));
+      today = DateTime(2026, 12, 2, 9);
+      expect(library.decoratedDates(), {'2026-11-20'});
+      expect(library.volumeComplete, isTrue);
+
+      expect(await library.setChaptersOn(false), isTrue);
+      expect(library.activeVolume, isNull);
+      expect(library.decoratedDates(), isEmpty);
+      expect(library.volumeComplete, isFalse);
+      // 끄더라도 시작일은 지우지 않는다. 새로 읽어도 꺼진 채로 남는다.
+      final reread = Library(store, clock: () => today);
+      expect(reread.chaptersOn, isFalse);
+      expect(reread.volume!.start, DateTime(2026, 11, 1));
+
+      expect(await library.setChaptersOn(true), isTrue);
+      expect(library.activeVolume!.start, DateTime(2026, 11, 1));
+      expect(library.decoratedDates(), {'2026-11-20'});
+    });
+
+    test('첫 권은 설정에서 고른 기준으로 시작한다', () async {
+      await library.setNextPeriod(VolumePeriod.days15);
+      await library.startFirstVolume(DateTime(2026, 11, 1));
+      expect(library.volume!.period, VolumePeriod.days15);
     });
 
     test('바꾸는 시작일은 보관한 앞 권이 끝나기 전일 수 없다', () async {
@@ -196,19 +230,25 @@ void main() {
     GardenGate gate(WidgetTester tester) =>
         tester.widget<GardenGate>(find.byType(GardenGate));
 
-    testWidgets('시작일이 없으면 장식 없는 철문과 시작일 단추를 보여 준다', (tester) async {
+    testWidgets('시작일이 없으면 장식 없는 철문이고, 오프닝에 시작일 단추가 없다', (tester) async {
       await showGate(tester);
 
       expect(gate(tester).blooms, isNull);
-      await tester.tap(find.text(GateScreen.startDateLabel));
-      await tester.pumpAndSettle();
-      expect(find.text(GateScreen.startDateHelp), findsOneWidget);
-      await tester.tap(find.text('OK'));
-      await tester.pumpAndSettle();
+      // 시작일은 설정의 챕터 카드에서 정한다(2026-12-10 사용자 요청).
+      expect(find.text('다이어리 시작일 정하기'), findsNothing);
+      expect(find.text(GateScreen.nextVolumeLabel), findsNothing);
+    });
 
-      expect(library.volume!.start, DateTime(2026, 12, 4));
-      expect(find.text(GateScreen.startDateLabel), findsNothing);
-      expect(gate(tester).blooms!.grown, isEmpty);
+    testWidgets('챕터를 끄면 오프닝 문에 장식이 없다', (tester) async {
+      await library.startFirstVolume(DateTime(2026, 12, 1));
+      await library.save(record(date: DateTime(2026, 12, 3)));
+      await library.setChaptersOn(false);
+      await showGate(tester);
+      expect(gate(tester).blooms, isNull);
+
+      await library.setChaptersOn(true);
+      await tester.pump();
+      expect(gate(tester).blooms!.grown, {2});
     });
 
     testWidgets('새로 기록한 날의 장식이 자란다', (tester) async {
@@ -249,14 +289,20 @@ void main() {
       expect(find.text(GateScreen.nextVolumeLabel), findsNothing);
     });
 
-    testWidgets('설정에서 다음 권 기준과 지금 권 기준을 따로 고른다', (tester) async {
+    testWidgets('설정의 챕터 카드: 다음 권 기준만 고르고 지금 권 기간은 바뀌지 않는다', (tester) async {
       await library.startFirstVolume(DateTime(2026, 12, 1));
       await tester.pumpWidget(
         MaterialApp(home: DiarySettingsScreen(library: library)),
       );
 
       expect(find.text(DiarySettingsScreen.periodLabel), findsOneWidget);
-      expect(find.text(DiarySettingsScreen.currentPeriodLabel), findsOneWidget);
+      // 지금 권 기준 바꾸기는 없앴다(2026-12-10 사용자 결정).
+      expect(find.text('지금 권 완성 기준'), findsNothing);
+      expect(find.byKey(const ValueKey('current-15d')), findsNothing);
+      // 완성 기준 선택지는 확정값 여섯 가지다.
+      for (final key in ['15d', '30d', '2m', '6m', '1y', '2y']) {
+        expect(find.byKey(ValueKey('next-$key')), findsOneWidget);
+      }
       final nextYear = find.byKey(const ValueKey('next-1y'));
       await tester.ensureVisible(nextYear);
       await tester.tap(nextYear);
@@ -265,30 +311,16 @@ void main() {
       expect(library.nextPeriod, VolumePeriod.year1);
       expect(library.volume!.period, VolumePeriod.days30);
       expect(tester.widget<ChoiceChip>(nextYear).selected, isTrue);
-      expect(
-        tester
-            .widget<ChoiceChip>(find.byKey(const ValueKey('current-30d')))
-            .selected,
-        isTrue,
-      );
       // 시작일·지금 기준·예상 완성일과, 바꾼 기준으로 다음 권이 언제 완성될지 함께 보인다.
       expect(find.text(DiarySettingsScreen.volumeCardTitle), findsOneWidget);
       expect(find.text('다이어리를 채워 문을 꾸며보세요'), findsOneWidget);
+      expect(find.text(DiarySettingsScreen.chaptersOffNote), findsOneWidget);
       expect(find.text('2026년 12월 1일 (1권)'), findsOneWidget);
       expect(find.text('2026년 12월 31일 (2026년 12월 30일까지 기록)'), findsOneWidget);
       expect(
         find.text('2권을 2026년 12월 31일에 시작하면 2027년 12월 31일에 완성돼요.'),
         findsOneWidget,
       );
-
-      // 지금 권 기준을 바꾸면 완성일이 바로 다시 계산된다.
-      final current = find.byKey(const ValueKey('current-15d'));
-      await tester.ensureVisible(current);
-      await tester.tap(current);
-      await tester.pump();
-      expect(library.volume!.period, VolumePeriod.days15);
-      expect(find.text('2026년 12월 16일 (2026년 12월 15일까지 기록)'), findsOneWidget);
-      expect(library.nextPeriod, VolumePeriod.year1);
 
       // 시작일 바꾸기 단추가 날짜 고르기를 연다.
       await tester.ensureVisible(
@@ -302,10 +334,18 @@ void main() {
       expect(library.volume!.start, DateTime(2026, 12, 1));
     });
 
-    testWidgets('시작일이 없으면 설정 카드에서도 시작일을 고를 수 있다', (tester) async {
+    testWidgets('챕터를 끄면 카드에 시작일이 없고, 켜면 기준과 시작일을 고른다', (tester) async {
       await tester.pumpWidget(
         MaterialApp(home: DiarySettingsScreen(library: library)),
       );
+      // 시작일이 없으면 처음에는 꺼져 있다.
+      expect(find.text(DiarySettingsScreen.noVolumeNote), findsNothing);
+      expect(find.text('다이어리를 채워 문을 꾸며보세요'), findsOneWidget);
+      final toggle = find.byKey(const ValueKey('chapters-switch'));
+      await tester.ensureVisible(toggle);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(library.chaptersOn, isTrue);
       expect(find.text(DiarySettingsScreen.noVolumeNote), findsOneWidget);
 
       await tester.ensureVisible(find.text(DiarySettingsScreen.pickStartLabel));

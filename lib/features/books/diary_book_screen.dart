@@ -25,6 +25,8 @@ class DiaryBookScreen extends StatelessWidget {
   static const editLabel = '글 수정';
   static const decorateLabel = JournalEditorScreen.title;
   static const redrawLabel = '그림 다시 만들기';
+  static const makePictureLabel = '그림 만들기';
+  static const dropPictureLabel = '그림 버리기';
   static const deleteLabel = '페이지 삭제';
 
   final Library library;
@@ -69,17 +71,18 @@ class DiaryBookScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            Center(
-              child: StyleSwitch(
-                value: record.page.style,
-                onChanged: (style) => setPageStyle(
-                  context,
-                  library: library,
-                  recordId: record.id,
-                  style: style,
+            if (!record.page.noPicture)
+              Center(
+                child: StyleSwitch(
+                  value: record.page.style,
+                  onChanged: (style) => setPageStyle(
+                    context,
+                    library: library,
+                    recordId: record.id,
+                    style: style,
+                  ),
                 ),
               ),
-            ),
             const SizedBox(height: 6),
             // 조작 단추는 책과 같은 가운데선에 둔다. 위 줄은 그림, 아래 줄은 페이지를 다룬다.
             ActionPillRow(
@@ -99,8 +102,20 @@ class DiaryBookScreen extends StatelessWidget {
                     recordId: record.id,
                   ),
                   icon: const Icon(Icons.refresh_rounded),
-                  label: const Text(redrawLabel),
+                  label: Text(
+                    record.page.noPicture ? makePictureLabel : redrawLabel,
+                  ),
                 ),
+                if (!record.page.noPicture)
+                  ActionPill(
+                    onPressed: () => dropPicture(
+                      context,
+                      library: library,
+                      recordId: record.id,
+                    ),
+                    icon: const Icon(Icons.hide_image_outlined),
+                    label: const Text(dropPictureLabel),
+                  ),
               ],
             ),
             ActionPillRow(

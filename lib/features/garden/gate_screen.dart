@@ -13,23 +13,6 @@ import '../call/call_screen.dart';
 import 'gate_blooms.dart';
 import 'garden_gate.dart';
 
-/// 첫 권의 시작일을 사용자에게 묻는다(오늘 이후는 고를 수 없다). 정원문과 설정이 함께 쓴다.
-/// 고르지 않으면 아무것도 정하지 않는다.
-Future<void> pickFirstVolumeStart(BuildContext context, Library library) async {
-  final today = dateOnly(library.now());
-  final records = library.records;
-  final earliest = records.isEmpty ? today : dateOnly(records.first.date);
-  final picked = await showDatePicker(
-    context: context,
-    initialDate: earliest.isAfter(today) ? today : earliest,
-    firstDate: DateTime(1900),
-    lastDate: today,
-    helpText: GateScreen.startDateHelp,
-  );
-  if (picked == null) return;
-  await library.startFirstVolume(picked);
-}
-
 /// 첫 화면: 안개 속의 닫힌 정원 대문. 누르면 두 문짝이 열리며 정원 안으로 들어간다.
 class GateScreen extends StatefulWidget {
   const GateScreen({
@@ -47,10 +30,6 @@ class GateScreen extends StatefulWidget {
 
   /// 철문 바로 아래의 안내 문구. 글자일 뿐 누르는 곳이 아니다(대문을 누르면 열린다).
   static const inviteLabel = '터치로 열어주세요';
-
-  /// 첫 권의 시작일을 아직 고르지 않았을 때. 임의로 정하지 않고 사용자에게 묻는다.
-  static const startDateLabel = '다이어리 시작일 정하기';
-  static const startDateHelp = '첫 다이어리를 시작한 날';
 
   /// 지금 권이 완성되었을 때.
   static const nextVolumeLabel = '새 다이어리 시작';
@@ -105,7 +84,7 @@ class _GateScreenState extends State<GateScreen> with TickerProviderStateMixin {
   void _sync() {
     if (!mounted) return;
     final library = widget.library;
-    if (library.volume == null) return;
+    if (library.activeVolume == null) return;
     final dates = library.decoratedDates();
     final shown = library.gateShown;
     final fresh = dates.difference(shown);
@@ -124,7 +103,7 @@ class _GateScreenState extends State<GateScreen> with TickerProviderStateMixin {
   }
 
   GateBlooms? _blooms() {
-    final volume = widget.library.volume;
+    final volume = widget.library.activeVolume;
     if (volume == null) return null;
     final dates = widget.library.decoratedDates(volume);
     final grown = <int>{};
@@ -144,10 +123,8 @@ class _GateScreenState extends State<GateScreen> with TickerProviderStateMixin {
     );
   }
 
-  Future<void> _pickStart() => pickFirstVolumeStart(context, widget.library);
-
   Future<void> _startNext() async {
-    final done = widget.library.volume;
+    final done = widget.library.activeVolume;
     if (done == null) return;
     final ok = await confirmAction(
       context,
@@ -344,9 +321,9 @@ class _GateScreenState extends State<GateScreen> with TickerProviderStateMixin {
         ),
       ),
     ),
-    if (widget.library.volume == null)
-      _volumeButton(GateScreen.startDateLabel, Icons.event_outlined, _pickStart)
-    else if (widget.library.volumeComplete)
+    // 시작일은 오프닝에서 묻지 않고 설정의 챕터 카드에서 정한다(2026-12-10 사용자 요청).
+    // 날짜를 정하지 않아도 대문을 열고 기록할 수 있다.
+    if (widget.library.volumeComplete)
       _volumeButton(
         GateScreen.nextVolumeLabel,
         Icons.auto_stories_outlined,

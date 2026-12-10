@@ -4,20 +4,20 @@ import '../../app/theme/colors.dart';
 import '../../app/theme/typography.dart';
 import '../../services/sound_service.dart';
 
-/// 상단: [날짜] [그림 테마 아이콘] [일기 끝]. 서비스 이름은 넣지 않는다.
+/// 상단: [날짜] [모양 아이콘] [일기 끝]. 서비스 이름은 넣지 않는다.
 class CallHeader extends StatelessWidget {
   const CallHeader({
     super.key,
     required this.date,
     required this.onPickDate,
-    required this.onTheme,
-    required this.themeChosen,
+    required this.onLook,
     required this.onMakePage,
     required this.sound,
   });
 
-  /// 그림 테마 아이콘의 스크린리더 설명과 툴팁. 화면에는 글자 없이 아이콘만 보인다.
-  static const themeLabel = '그림 테마';
+  /// 모양 아이콘의 스크린리더 설명과 툴팁. 화면에는 글자 없이 아이콘만 보인다.
+  /// 누르면 캐릭터와 대화창 배경을 고른다(2026-12-10 사용자 요청: 그림 테마 대신).
+  static const lookLabel = '캐릭터와 대화창 배경 바꾸기';
 
   /// 오늘의 페이지로 가는 단추(2026-12-10 '페이지 만들기'에서 바꿈). 저장은 하지 않는다.
   static const makePageLabel = '일기 끝';
@@ -26,10 +26,9 @@ class CallHeader extends StatelessWidget {
   /// 이 대화로 만들 기록의 날짜.
   final DateTime date;
   final VoidCallback onPickDate;
-  final VoidCallback onTheme;
 
-  /// 테마를 골라 두었는지. 골랐으면 단추에 작은 점을 찍는다.
-  final bool themeChosen;
+  /// 캐릭터·대화창 배경 고르기를 연다.
+  final VoidCallback onLook;
 
   /// 대화를 마치고 오늘의 페이지로 간다. 여기서는 저장하지 않는다.
   final VoidCallback onMakePage;
@@ -95,26 +94,21 @@ class CallHeader extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      // 2026-12-10 사용자 요청: 글자 없이 아이콘만. 설명은 스크린리더·툴팁에 남긴다.
+                      // 글자 없이 아이콘만. 설명은 스크린리더·툴팁에 남긴다.
                       Semantics(
                         button: true,
-                        label: themeLabel,
-                        onTap: onTheme,
+                        label: lookLabel,
+                        onTap: onLook,
                         excludeSemantics: true,
                         child: IconButton(
-                          onPressed: onTheme,
-                          tooltip: themeLabel,
+                          onPressed: onLook,
+                          tooltip: lookLabel,
                           color: _ink,
                           constraints: const BoxConstraints(
                             minWidth: 48,
                             minHeight: 48,
                           ),
-                          icon: Badge(
-                            isLabelVisible: themeChosen,
-                            smallSize: 6,
-                            backgroundColor: NCColors.rosePink,
-                            child: const Icon(Icons.palette_outlined, size: 22),
-                          ),
+                          icon: const Icon(Icons.palette_outlined, size: 22),
                         ),
                       ),
                       const SizedBox(width: 6),

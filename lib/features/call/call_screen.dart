@@ -14,7 +14,8 @@ import '../../services/sound_service.dart';
 import '../../services/voice_service.dart';
 import '../../services/voice_stub.dart';
 import '../../widgets/paper_page.dart';
-import '../decorate/decorate_sheet.dart';
+import '../../services/library.dart';
+import '../books/look_editor.dart';
 import 'call_controller.dart';
 import 'call_header.dart';
 import 'composer.dart';
@@ -33,6 +34,8 @@ class CallScreen extends StatefulWidget {
     this.clock = DateTime.now,
     this.onOpenDiary,
     this.recall,
+    this.resume,
+    this.library,
   });
 
   static bool _noRecords(DateTime _) => false;
@@ -92,6 +95,12 @@ class CallScreen extends StatefulWidget {
   /// 다이어리에서 뒤로 가면 오프닝으로 간다.
   final ValueChanged<CallDraft>? onOpenDiary;
 
+  /// 오늘의 페이지에서 돌아왔을 때 이어 갈 대화. 없으면 새 대화다.
+  final CallDraft? resume;
+
+  /// 모양 메뉴(캐릭터·대화창 배경)가 고른 값을 저장할 곳. 없으면 아이콘을 눌러도 열지 않는다.
+  final Library? library;
+
   @override
   State<CallScreen> createState() => _CallScreenState();
 }
@@ -100,8 +109,11 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
   late final CallController _call = CallController(
     widget.aiService,
     recall: widget.recall,
+    resume: widget.resume,
   );
-  final _input = TextEditingController();
+
+  /// 돌아왔으면 적다 만 글도 입력줄에 되살린다.
+  late final _input = TextEditingController(text: widget.resume?.typing);
   final _inputFocus = FocusNode();
 
   /// 마이크를 눌러 받아쓰는 중인지. 같은 대화와 세션을 그대로 쓴다.
@@ -194,7 +206,8 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
   }
 
   /// 마지막으로 보관한 말의 수.
-  int _kept = CallController.openingLines.length;
+  late int _kept =
+      widget.resume?.messages.length ?? CallController.openingLines.length;
 
   void _keepProgress() {
     final draft = _call.snapshot();
@@ -416,16 +429,16 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
     _keepChoices();
   }
 
-  /// 그림 테마를 고른다. 그림은 페이지를 만들 때 그린다.
-  Future<void> _pickTheme() async {
-    final picked = await showThemeSheet(context, initial: _call.theme);
-    if (picked == null || !mounted) return;
-    Analytics.themeApplied();
-    _call.theme = picked;
-    _keepChoices();
+  /// 캐릭터와 대화창 배경을 고른다(2026-12-10 사용자 요청). 설정의 ‘모양 바꾸기’와 같은 것을 쓰고,
+  /// 고르면 바로 이 브라우저에 저장된다.
+  Future<void> _openLook() async {
+    final library = widget.library;
+    if (library == null) return;
+    _inputFocus.unfocus();
+    await showLookSheet(context, library);
   }
 
-  /// 날짜·테마를 바꾼 것도 보관한다. 남긴 말이 없으면 보관할 것이 없다.
+  /// 날짜를 바꾼 것도 보관한다. 남긴 말이 없으면 보관할 것이 없다.
   void _keepChoices() {
     final draft = _call.snapshot();
     if (draft.hasStory) widget.onProgress(draft);
@@ -479,7 +492,8 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
     widget.voice.stopListening();
     widget.voice.stopSpeaking();
     widget.sound.playConnection();
-    final draft = _call.snapshot();
+    // 적다 만 글도 넘겨, 오늘의 페이지에서 돌아오면 입력줄에 되살린다.
+    final draft = _call.snapshot(typing: _input.text);
     Analytics.callEnded(
       draft.messages.where((m) => m.role == ChatRole.user).length,
     );
@@ -538,8 +552,7 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
           child: CallHeader(
             date: _call.diaryDate,
             onPickDate: _pickDate,
-            onTheme: _pickTheme,
-            themeChosen: _call.theme != null,
+            onLook: _openLook,
             onMakePage: _hangUp,
             sound: widget.sound,
           ),
@@ -718,8 +731,7 @@ class _ConversationBackdropState extends State<ConversationBackdrop> {
             CallHeader(
               date: DateTime.now(),
               onPickDate: () {},
-              onTheme: () {},
-              themeChosen: false,
+              onLook: () {},
               onMakePage: () {},
               sound: widget.sound,
             ),
