@@ -241,6 +241,36 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('효과음')), findsNothing);
     expect(find.bySemanticsLabel(GateScreen.booksLabel), findsOneWidget);
 
+    // 다이어리·설정 단추는 56 크기이고 서로, 가운데 단추와도 겹치지 않으며 화면 안에 있다.
+    final screen = tester.getRect(find.byType(GateScreen));
+    final books = tester.getRect(find.bySemanticsLabel(GateScreen.booksLabel));
+    final settings = tester.getRect(
+      find.bySemanticsLabel(GateScreen.settingsLabel),
+    );
+    for (final icon in [Icons.menu_book_outlined, Icons.settings_outlined]) {
+      final box = tester.widget<SizedBox>(
+        find
+            .ancestor(of: find.byIcon(icon), matching: find.byType(SizedBox))
+            .first,
+      );
+      expect(box.width, 56);
+      expect(box.height, 56);
+    }
+    for (final r in [books, settings]) {
+      expect(
+        screen.contains(r.topLeft) &&
+            screen.contains(r.bottomRight - const Offset(1, 1)),
+        isTrue,
+      );
+    }
+    expect(books.overlaps(settings), isFalse);
+    final middle = find.byType(FilledButton);
+    if (middle.evaluate().isNotEmpty) {
+      final m = tester.getRect(middle.first);
+      expect(m.overlaps(books), isFalse);
+      expect(m.overlaps(settings), isFalse);
+    }
+
     // 효과음 단추는 숨겼지만 효과음은 기본으로 켜져 있다.
     await answer(tester);
     expect(sound.plays, greaterThan(0));
@@ -598,11 +628,15 @@ void main() {
     for (final line in CallController.openingLines) {
       expect(find.text(line), findsOneWidget);
     }
-    // 머리줄: [날짜] [그림 테마] [페이지 만들기].
+    // 머리줄: [날짜] [그림 테마 아이콘] [일기 끝].
     final today = DateUtils.dateOnly(DateTime.now());
     expect(find.text(CallHeader.shortDate(today)), findsOneWidget);
-    expect(find.text(CallHeader.themeLabel), findsOneWidget);
-    expect(find.text(CallHeader.makePageLabel), findsOneWidget);
+    // 그림 테마는 글자 없이 아이콘만 보이고, 설명은 툴팁·스크린리더에 남는다.
+    expect(find.text(CallHeader.themeLabel), findsNothing);
+    expect(find.byTooltip(CallHeader.themeLabel), findsOneWidget);
+    expect(find.bySemanticsLabel(CallHeader.themeLabel), findsOneWidget);
+    expect(find.text('일기 끝'), findsOneWidget);
+    expect(find.text('페이지 만들기'), findsNothing);
     expect(find.text('끊기'), findsNothing);
     expect(find.textContaining('Night Call'), findsNothing);
     expect(find.text(Composer.defaultNote), findsOneWidget);
@@ -985,7 +1019,7 @@ void main() {
     ai.reply('그러셨군요.');
     await settle(tester);
 
-    await tester.tap(find.text(CallHeader.themeLabel));
+    await tester.tap(find.byTooltip(CallHeader.themeLabel));
     await settle(tester);
     final themeTitle = find.descendant(
       of: find.byType(ThemeSheet),
@@ -1001,7 +1035,7 @@ void main() {
     expect(library.drafts.single.theme!.place, 'forest');
 
     // 다시 열면 고른 값에서 시작한다.
-    await tester.tap(find.text(CallHeader.themeLabel));
+    await tester.tap(find.byTooltip(CallHeader.themeLabel));
     await settle(tester);
     await press(tester, DecorPanel.cancelLabel);
     expect(library.drafts.single.theme!.place, 'forest');

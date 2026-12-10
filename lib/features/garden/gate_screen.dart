@@ -46,7 +46,7 @@ class GateScreen extends StatefulWidget {
   static const settingsLabel = '설정';
 
   /// 철문 바로 아래의 안내 문구. 글자일 뿐 누르는 곳이 아니다(대문을 누르면 열린다).
-  static const inviteLabel = '오늘 하루를 말하거나 적어주세요';
+  static const inviteLabel = '터치로 열어주세요';
 
   /// 첫 권의 시작일을 아직 고르지 않았을 때. 임의로 정하지 않고 사용자에게 묻는다.
   static const startDateLabel = '다이어리 시작일 정하기';
@@ -322,7 +322,7 @@ class _GateScreenState extends State<GateScreen> with TickerProviderStateMixin {
       ),
     ),
     Positioned(
-      left: 19,
+      left: 16,
       bottom: 20,
       child: SafeArea(
         child: _RoundButton(
@@ -334,7 +334,7 @@ class _GateScreenState extends State<GateScreen> with TickerProviderStateMixin {
     ),
     // 다이어리 단추와 짝을 이루는 오른쪽 아래 설정 단추.
     Positioned(
-      right: 19,
+      right: 16,
       bottom: 20,
       child: SafeArea(
         child: _RoundButton(
@@ -355,10 +355,11 @@ class _GateScreenState extends State<GateScreen> with TickerProviderStateMixin {
   ];
 
   /// 두 둥근 단추 사이 가운데 아래. 대문을 가리지 않고 누르지 않아도 된다.
+  /// 좌우 80은 둥근 단추(가장자리 16 + 지름 56) 끝에서 8 더 띄운 곳이라 좁은 화면에서도 서로 닿지 않는다.
   Widget _volumeButton(String label, IconData icon, VoidCallback onPressed) =>
       Positioned(
-        left: 72,
-        right: 72,
+        left: 80,
+        right: 80,
         bottom: 22,
         child: SafeArea(
           child: Center(
@@ -460,6 +461,9 @@ class _RoundButton extends StatelessWidget {
     required this.onPressed,
   });
 
+  /// 오프닝 아래 다이어리·설정 단추의 지름(터치 영역).
+  static const size = 56.0;
+
   final String label;
   final IconData icon;
   final VoidCallback onPressed;
@@ -480,9 +484,10 @@ class _RoundButton extends StatelessWidget {
           child: InkWell(
             onTap: onPressed,
             customBorder: const CircleBorder(),
+            // 2026-12-10 사용자 요청으로 42 → 56. 아이콘도 함께 키운다.
             child: SizedBox.square(
-              dimension: 42,
-              child: Icon(icon, size: 19, color: const Color(0xFF6E5C66)),
+              dimension: _RoundButton.size,
+              child: Icon(icon, size: 26, color: const Color(0xFF6E5C66)),
             ),
           ),
         ),

@@ -273,6 +273,7 @@ void main() {
       );
       // 시작일·지금 기준·예상 완성일과, 바꾼 기준으로 다음 권이 언제 완성될지 함께 보인다.
       expect(find.text(DiarySettingsScreen.volumeCardTitle), findsOneWidget);
+      expect(find.text('다이어리를 채워 문을 꾸며보세요'), findsOneWidget);
       expect(find.text('2026년 12월 1일 (1권)'), findsOneWidget);
       expect(find.text('2026년 12월 31일 (2026년 12월 30일까지 기록)'), findsOneWidget);
       expect(
@@ -333,6 +334,7 @@ void main() {
           ),
         ),
       );
+      expect(GateScreen.inviteLabel, '터치로 열어주세요');
       final invite = find.text(GateScreen.inviteLabel);
       expect(invite, findsOneWidget);
       // 단추나 링크가 아니다.

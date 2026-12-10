@@ -6,9 +6,9 @@ Use these names in product discussion, UI copy, requirements, prompts, and code 
 |---|---|---|
 | 오프닝 | First screen with the garden gate | 인트로, 전화기 화면 |
 | 대화창 | One place for both spoken and typed conversation | Treating 통화 화면 and 채팅 화면 as separate places |
-| 페이지 만들기 | 대화창 header button that ends the conversation and opens 오늘의 페이지. It does not save | 끊기 (old label) |
-| 오늘의 페이지 | Screen after 페이지 만들기 where the text and picture are reviewed, edited, and saved | 결과 화면, 스토리 미리보기 |
-| 그림 테마 | Picture conditions (자유 요청, 배경, 분위기, 색감) chosen in 대화창 before the page is made | 스타일 프리셋 |
+| 일기 끝 | 대화창 header button that ends the conversation and opens 오늘의 페이지. It does not save | 끊기, 페이지 만들기 (old labels; renamed 2026-12-10) |
+| 오늘의 페이지 | Screen after 일기 끝 where the text and picture are reviewed, edited, and saved | 결과 화면, 스토리 미리보기 |
+| 그림 테마 | Picture conditions (자유 요청, 배경, 분위기, 색감) chosen in 대화창 before the page is made. In the 대화창 header it is a palette icon only; ‘그림 테마’ stays as its screen-reader label | 스타일 프리셋 |
 | 그림 다시 만들기 | Button on 오늘의 페이지 and 다이어리 that opens the same condition panel and redraws at once. The panel is called 그림 꾸미기 | 다시 그리기 미리보기 |
 | 자유 요청 | Free text at the top of the condition panel. Its scene conditions come before the defaults | 프롬프트 |
 | 기록 | One saved memory. One per date | Using 날짜 as the name of the saved item |

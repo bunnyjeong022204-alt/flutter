@@ -63,6 +63,9 @@ class DiarySettingsScreen extends StatefulWidget {
   static const soundNote = '대문이 열릴 때와 페이지를 만들 때 나는 소리예요. 바로 적용되고 이 브라우저에 저장돼요.';
   static const maxLabelLength = 12;
   static const volumeCardTitle = '다이어리 시작일과 완성 기준';
+
+  /// 카드 제목 아래 한 줄(2026-12-10 사용자 요청).
+  static const volumeCardInvite = '다이어리를 채워 문을 꾸며보세요';
   static const startDateLabel = '다이어리 시작일';
   static const pickStartLabel = '시작일 정하기';
   static const changeStartLabel = '시작일 바꾸기';
@@ -219,6 +222,11 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
           const Text(
             DiarySettingsScreen.volumeCardTitle,
             style: NCBookText.title,
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            DiarySettingsScreen.volumeCardInvite,
+            style: NCBookText.small,
           ),
           const SizedBox(height: 8),
           if (volume == null) ...[
