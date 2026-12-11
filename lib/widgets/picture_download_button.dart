@@ -23,6 +23,7 @@ class PictureDownloadButton extends StatefulWidget {
     this.photo,
     this.showsOriginal = false,
     this.number,
+    this.compact = false,
   });
 
   static const label = '그림 다운로드';
@@ -44,6 +45,9 @@ class PictureDownloadButton extends StatefulWidget {
   final Uint8List? photo;
   final bool showsOriginal;
   final int? number;
+
+  /// 글자 없이 다운로드 아이콘 하나로 보인다(오늘의 페이지, 2026-12-11 사용자 요청).
+  final bool compact;
 
   /// `일필로_페이지_2026-12-04.png`
   static String fileName(DateTime date) => '일필로_페이지_${dateKey(date)}.png';
@@ -93,6 +97,18 @@ class _PictureDownloadButtonState extends State<PictureDownloadButton> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.compact) {
+      return IconButton(
+        tooltip: PictureDownloadButton.label,
+        onPressed: _busy ? null : _download,
+        icon: _busy
+            ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.download_rounded, size: 20),
+      );
+    }
     return ActionPill(
       onPressed: _busy ? null : _download,
       icon: _busy

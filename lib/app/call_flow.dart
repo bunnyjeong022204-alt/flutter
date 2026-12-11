@@ -265,9 +265,10 @@ class _CallFlowState extends State<CallFlow> {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: NCColors.pureWhite,
-      child: Stack(
+    // 오프닝에도 안내 팝업이 뜨도록 Scaffold 로 둔다(2026-12-11, ‘임시저장되었어요’).
+    return Scaffold(
+      backgroundColor: NCColors.pureWhite,
+      body: Stack(
         fit: StackFit.expand,
         children: [
           _buildScreen(),

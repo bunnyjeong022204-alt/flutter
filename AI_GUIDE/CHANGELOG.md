@@ -1021,3 +1021,14 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - test/journal_test.dart: 설정 위에 다이어리 카드가 생겨 보기 방식·기본 이름 버튼이 화면 아래에 있으므로 누르기 전에 보이게 스크롤.
 - test/volume_test.dart: 챕터 카드 제목이 ‘다이어리 시작일과 완성 기준 · {다이어리 이름}’으로 바뀐 것에 맞춤.
 - 확인: dart format(바꾼 파일만), flutter analyze 문제 없음, flutter test 전체 219개 통과. 커밋·푸시 안 함.
+
+## 2026-12-11 01:33 KST — Claude Code
+
+- Files: lib/features/preview/story_preview_screen.dart, lib/widgets/picture_download_button.dart, lib/app/call_flow.dart, test/app_flow_test.dart, AI_GUIDE/CHANGELOG.md.
+- Changed: 오늘의 페이지 no longer shows the ‘오늘도 수놓았어요’ line or the grey stud-dot decoration above it.
+- Changed: the 오늘의 페이지 picture download is now a single download icon (tooltip ‘그림 다운로드’) next to the 날짜 button. `PictureDownloadButton` gained a `compact` option; the 다이어리 keeps the labelled pill. The ‘그림 고르기’ pill for a same-date picture still shows below the picture.
+- Changed: 오늘의 페이지 has a home icon (tooltip ‘오프닝으로’) in the header next to the back arrow, which still returns to the 대화창. Leaving this way keeps the draft, including edited title/body, and shows the popup ‘임시저장되었어요’. The opening (`CallFlow`) is now wrapped in a `Scaffold` so that popup can appear there.
+- Changed: with ‘오늘의 페이지 그림’ off, 오늘의 페이지 hides the empty picture area and the download icon when there is no picture to show (an existing same-date picture is still shown).
+- Changed: the keep-status text after a successful keep is now ‘임시저장되었어요’ (in-memory storage adds ‘앱을 닫으면 사라져요’).
+- Reason: user request.
+- Validation: `flutter analyze` clean; `flutter test` 220 passed (updated the download test to the icon; setting-off test now checks no picture area or download icon; new test for 오프닝으로 with the popup and kept draft). Not checked in a browser. No commit or push.

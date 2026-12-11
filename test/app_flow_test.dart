@@ -351,20 +351,18 @@ void main() {
 
     await talkAndHangUp(tester, '산책을 했어요');
     Future<void> download() async {
-      await tester.ensureVisible(find.text(PictureDownloadButton.label));
-      await tester.pump();
-      await tester.tap(find.text(PictureDownloadButton.label));
+      // 오늘의 페이지에서는 날짜 옆의 다운로드 아이콘 하나다.
+      final icon = find.byTooltip(PictureDownloadButton.label);
+      expect(find.text(PictureDownloadButton.label), findsNothing);
+      await tester.tap(icon);
       // 그림을 PNG 로 굽는 일은 실제 시간이 걸린다. 버튼이 다시 눌릴 때까지 기다린다.
       for (var i = 0; i < 50; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 50)),
         );
         await tester.pump();
-        final button = tester.widget<ButtonStyleButton>(
-          find.ancestor(
-            of: find.text(PictureDownloadButton.label),
-            matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
-          ),
+        final button = tester.widget<IconButton>(
+          find.ancestor(of: icon, matching: find.byType(IconButton)).first,
         );
         if (button.onPressed != null) break;
       }
@@ -1115,14 +1113,31 @@ void main() {
     expect(ai.sceneRequests, isEmpty);
     expect(find.text(StoryPreviewScreen.redrawLabel), findsNothing);
     expect(find.text(StoryPreviewScreen.noPictureNote), findsOneWidget);
-    expect(
-      tester.widget<PictureSpread>(find.byType(PictureSpread)).scene,
-      isNull,
-    );
+    // 빈 그림 자리와 그림 다운로드 아이콘을 두지 않는다(2026-12-11 사용자 요청).
+    expect(find.byType(PictureSpread), findsNothing);
+    expect(find.byTooltip(PictureDownloadButton.label), findsNothing);
     await press(tester, StoryPreviewScreen.saveLabel);
     expect(library.records.single.page.noPicture, isTrue);
     // 설정은 새로 읽어도 꺼진 채다.
     expect(Library(store).todayPictureOn, isFalse);
+  });
+
+  testWidgets('오늘의 페이지에서 오프닝으로 나가면 임시저장되었다고 알리고 초안이 남는다', (tester) async {
+    await talkAndHangUp(tester, '카페에 갔어요');
+    ai.page();
+    await settle(tester);
+    expect(find.text('오늘도 수놓았어요'), findsNothing);
+    expect(find.text(StoryPreviewScreen.keptStatus), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).first, '고친 제목');
+    await settle(tester);
+    await tester.tap(find.byTooltip(StoryPreviewScreen.leaveLabel));
+    await settle(tester);
+    expect(find.byType(StoryPreviewScreen), findsNothing);
+    expect(find.bySemanticsLabel(GateScreen.gateLabel), findsOneWidget);
+    expect(find.text(StoryPreviewScreen.keptNotice), findsOneWidget);
+    expect(library.drafts.single.page!.title, '고친 제목');
+    expect(library.records, isEmpty);
   });
 
   testWidgets('오늘의 페이지 그림을 끄면 AI 그림 요청을 보내지 않는다', (tester) async {

@@ -11,7 +11,6 @@ import '../books/diary_book_screen.dart' show StyleSwitch;
 import '../../widgets/action_pill.dart';
 import '../../widgets/paper_page.dart';
 import '../../widgets/picture_download_button.dart';
-import '../../widgets/stud_line.dart';
 import '../decorate/decorate_sheet.dart';
 import 'ai_picture.dart';
 import 'picture_choice_sheet.dart';
@@ -31,14 +30,15 @@ class StoryPreviewScreen extends StatefulWidget {
 
   static const loadingText = '오늘의 페이지를 만들고 있어요.';
   static const emptyText = '남긴 이야기가 없어 페이지를 만들지 않았어요.';
-  static const doneText = '오늘도 수놓았어요';
   static const mockNote = '임시 페이지예요. 실제 AI가 아니라, 말한 문장을 그대로 잇고 낱말로 그림을 골랐어요.';
 
   /// 임시 보관과 다이어리 저장을 구분하는 안내(2026-12-10 사용자 요청).
   static const keptNote = '‘다이어리에 저장’을 눌러야 다이어리에 들어가요. 임시 보관은 다이어리 저장이 아니에요.';
   static const resumeNote = '임시 보관한 페이지는 “다이어리”의 만들다 만 페이지에서 이어서 만들 수 있어요.';
-  static const keptStatus = '임시 보관됨 · 아직 다이어리에 저장하지 않았어요';
-  static const keptMemoryStatus = '임시 보관됨 · 아직 다이어리에 저장하지 않았어요. 앱을 닫으면 사라져요';
+
+  /// 임시 보관을 마쳤다는 안내(2026-12-11 사용자 요청으로 문구 변경).
+  static const keptStatus = '임시저장되었어요';
+  static const keptMemoryStatus = '임시저장되었어요. 앱을 닫으면 사라져요';
   static const keepingStatus = '임시 보관하는 중…';
   static const keepFailedStatus = '임시 보관하지 못했어요. 다이어리에 저장하기 전에 이 화면을 닫지 마세요';
   static const notKeptStatus = '아직 다이어리에 저장하지 않았어요';
@@ -51,6 +51,9 @@ class StoryPreviewScreen extends StatefulWidget {
   static const discardLabel = '저장하지 않고 버리기';
   static const retryLabel = '다시 시도';
   static const leaveLabel = '오프닝으로';
+
+  /// 오프닝으로 나갈 때 띄우는 안내(2026-12-11 사용자 요청).
+  static const keptNotice = '임시저장되었어요';
   static const backToCallLabel = '대화로 돌아가기';
   static const saveFailed = '저장하지 못했어요. 이 화면을 닫지 말고 다시 시도해 주세요.';
   static const emptyBodyNotice = '본문을 적어 주세요.';
@@ -91,7 +94,6 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
   String? _error;
   bool _drawing = false;
   bool _saving = false;
-  bool _stitched = false;
 
   /// 이 초안을 이 브라우저에 임시 보관했는지. 보관에 성공했다고 확인했을 때만 [_KeepState.kept] 다.
   _KeepState _keepState = _KeepState.unknown;
@@ -126,6 +128,21 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
               page.copyWith(title: _title.text, body: _body.text),
             ),
     );
+  }
+
+  /// 오프닝으로 바로 나간다(2026-12-11 사용자 요청). 이야기가 있으면 고친 글까지 임시 보관한다.
+  Future<void> _toOpening() async {
+    if (_saving) return;
+    final page = _draft.page;
+    if (page != null) {
+      _draft = _draft.withPage(
+        page.copyWith(title: _title.text, body: _body.text),
+      );
+    }
+    final kept = _draft.hasStory && await widget.library.saveDraft(_draft);
+    if (!mounted) return;
+    if (kept) showNotice(context, StoryPreviewScreen.keptNotice);
+    widget.onLeave();
   }
 
   /// 사용자가 고른 그림과, 그때의 날짜. 날짜가 바뀌면 다시 기본(기존 그림)이다.
@@ -178,8 +195,6 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
     final page = _draft.page;
     if (page != null) {
       _fill(page);
-      // AI 그림은 수놓는 움직임이 없어 이미 다 된 그림이다.
-      if (page.shownImageId != null) _stitched = true;
       // 넘겨받은 초안이 보관됐는지 확인한다. 확인하기 전에는 보관됐다고 쓰지 않는다.
       _keepDraft();
     } else if (_draft.hasStory) {
@@ -302,7 +317,6 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
     final page = _draft.page;
     if (page == null || page.style == style) return;
     setState(() {
-      _stitched = false;
       // 새 그림을 손보면 새 그림을 남기려는 것이다.
       if (_sameDay != null) _choose(PictureChoice.fresh);
       _draft = _draft.withPage(page.copyWith(style: style));
@@ -335,7 +349,6 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
       }
       if (picked.scene.blocked) return;
       setState(() {
-        _stitched = false;
         if (_sameDay != null) _choose(PictureChoice.fresh);
         _draft = _draft.withPage(
           _draft.page!.copyWith(
@@ -389,7 +402,6 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
         return;
       }
       setState(() {
-        _stitched = true;
         if (_sameDay != null) _choose(PictureChoice.fresh);
         _draft = _draft.withPage(
           current.copyWith(imageId: id, noPicture: false),
@@ -574,12 +586,24 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
         (_pictureChoice == PictureChoice.existing || !freshPicture);
     // 화면의 그림이 곧 저장될 그림이다.
     final shown = keepExisting ? sameDay.page : page;
+    // 설정에서 그림을 껐고 보여 줄 그림이 없으면 빈 그림 자리와 다운로드를 두지 않는다(2026-12-11).
+    final showPicture =
+        widget.library.todayPictureOn || (shown != null && !shown.noPicture);
     return BookScaffold(
       title: '오늘의 페이지',
       backLabel: widget.onBackToCall == null
           ? StoryPreviewScreen.leaveLabel
           : StoryPreviewScreen.backToCallLabel,
       onBack: _saving ? () {} : _back,
+      // 뒤로 가기가 대화로 돌아갈 때도 오프닝으로 바로 나갈 수 있다.
+      action: widget.onBackToCall == null
+          ? null
+          : IconButton(
+              tooltip: StoryPreviewScreen.leaveLabel,
+              onPressed: _saving ? null : _toOpening,
+              icon: const Icon(Icons.home_outlined),
+              color: NCColors.cocoaBrown,
+            ),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
           BookScaffold.edge,
@@ -601,10 +625,25 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
                     style: NCBookText.small,
                   ),
                 ),
-                TextButton.icon(
-                  onPressed: _saving ? null : _chooseDiaryDate,
-                  icon: const Icon(Icons.calendar_month_rounded, size: 18),
-                  label: const Text(StoryPreviewScreen.dateLabel),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextButton.icon(
+                      onPressed: _saving ? null : _chooseDiaryDate,
+                      icon: const Icon(Icons.calendar_month_rounded, size: 18),
+                      label: const Text(StoryPreviewScreen.dateLabel),
+                    ),
+                    // 저장하기 전에도 지금 보이는 그림을 이 기기에 내려받을 수 있다.
+                    if (showPicture)
+                      PictureDownloadButton(
+                        compact: true,
+                        record: () => _pageForDownload(shown),
+                        photo: sameDay == null
+                            ? null
+                            : widget.library.photoFor(sameDay.id),
+                        showsOriginal: widget.library.journalShowsOriginal,
+                      ),
+                  ],
                 ),
               ],
             ),
@@ -618,34 +657,26 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
               const SizedBox(height: 10),
             ],
             // 빈 천이 펼쳐지고, 만들어지면 한 땀씩 수놓인다.
-            PictureSpread(
-              scene: shown?.shownScene,
-              imageId: shown?.shownImageId,
-              seed: shown?.seed ?? 0,
-              style: shown?.style ?? PictureStyle.yarn,
-              animate: keepExisting == false,
-              label: page == null
-                  ? '비어 있는 천'
-                  : keepExisting
-                  ? '이 날짜의 기존 그림'
-                  : page.noPicture
-                  ? '그림 없이 만든 페이지'
-                  : '오늘의 실뜨기 그림',
-              onCompleted: () => setState(() => _stitched = true),
-            ),
-            // 저장하기 전에도 지금 보이는 그림을 이 기기에 내려받을 수 있다.
-            // 같은 날짜에 그림이 있으면 옆의 단추로 남길 그림을 고른다.
-            const SizedBox(height: 6),
-            ActionPillRow(
-              children: [
-                PictureDownloadButton(
-                  record: () => _pageForDownload(shown),
-                  photo: sameDay == null
-                      ? null
-                      : widget.library.photoFor(sameDay.id),
-                  showsOriginal: widget.library.journalShowsOriginal,
-                ),
-                if (sameDay != null && freshPicture)
+            if (showPicture)
+              PictureSpread(
+                scene: shown?.shownScene,
+                imageId: shown?.shownImageId,
+                seed: shown?.seed ?? 0,
+                style: shown?.style ?? PictureStyle.yarn,
+                animate: keepExisting == false,
+                label: page == null
+                    ? '비어 있는 천'
+                    : keepExisting
+                    ? '이 날짜의 기존 그림'
+                    : page.noPicture
+                    ? '그림 없이 만든 페이지'
+                    : '오늘의 실뜨기 그림',
+              ),
+            // 같은 날짜에 그림이 있으면 이 버튼으로 남길 그림을 고른다.
+            if (sameDay != null && freshPicture) ...[
+              const SizedBox(height: 6),
+              ActionPillRow(
+                children: [
                   ActionPill(
                     onPressed: _saving ? null : _choosePicture,
                     icon: const Icon(Icons.collections_outlined),
@@ -654,8 +685,9 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
                       '${PictureChoiceSheet.labelOf(_pictureChoice)}',
                     ),
                   ),
-              ],
-            ),
+                ],
+              ),
+            ],
             if (sameDay != null && freshPicture)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -719,18 +751,6 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
 
   List<Widget> _buildEditor(StoryPage page) {
     return [
-      // 수를 다 놓으면 나타난다. 자리는 미리 잡아 화면이 밀리지 않게 한다.
-      AnimatedOpacity(
-        opacity: _stitched ? 1 : 0,
-        duration: const Duration(milliseconds: 350),
-        child: const Column(
-          children: [
-            StudLine(),
-            SizedBox(height: 6),
-            Text(StoryPreviewScreen.doneText, style: NCBookText.small),
-          ],
-        ),
-      ),
       // AI 그림에는 털실·자수 화풍이 없다.
       if (!page.noPicture && page.imageId == null)
         Center(
