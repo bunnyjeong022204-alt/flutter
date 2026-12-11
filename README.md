@@ -12,20 +12,21 @@
 | 기능 | 상태 |
 |---|---|
 | 오프닝(정원 대문), 대화창, 오늘의 페이지, 다이어리, 설정 | 됨 |
-| AI 대화 | Render 서버의 Gemini 무료 등급. 무료 한도에 닿으면 멈춰요 |
-| 음성 입력 | 기기 안에서만 인식(웹 지원 브라우저, Android 31+) |
-| 오늘의 페이지 글·장면 | 서버의 무료 규칙으로 만들어요 |
-| 털실·자수 그림 | 앱이 직접 그려요. AI 이미지 생성은 쓰지 않아요 |
+| AI 대화 | Render 서버의 Gemini 무료 등급. 무료 한도에 닿으면 해당 서버 프로세스에서 멈춰요. 결제 계정은 없고 Render 재시작 뒤 다시 요청할 수 있어요 |
+| 음성 입력 | 기기 안에서만 인식(웹 지원 브라우저) |
+| 오늘의 페이지 글·장면 | Render 서버의 Gemini 무료 등급으로 만들고, 무료 한도·오류 때는 무료 규칙으로 돌아가요 |
+| AI 그림 | Render 서버를 거쳐 Cloudflare Workers AI 무료 플랜으로 만들어요. 결제 계정 없이 무료 한도 안에서만 쓰고, 한도에 닿으면 요청을 멈춰요 |
+| 털실·자수 그림 | 오늘의 페이지 그림 설정이 꺼져 있거나 AI 그림 생성에 실패하면 앱이 직접 그려요 |
 | 쪽 전체 PNG 다운로드 | 됨 |
 | 알림, 문체 선택, 기록 전체 백업·내보내기 | 후속 단계 |
 
 기록은 이 기기에만 암호화 없이 저장되고, 무엇이 서버로 가는지는 PRD 7장에 있어요.
 
-> 아래 임시 결정은 이전 가정의 기록이에요. 이후 사용자가 확정한 내용은 PRD와 공통 용어 문서가 우선합니다.
+> 아래는 과거 기록이며, 최신 사용자 결정이 우선합니다. 최신 기준은 PRD와 공통 용어 문서에 있습니다.
 
 ### PRD 17 미정 사항에 둔 임시 결정
 
-- 그림: 이미지 생성 AI 대신 앱이 장면을 털실로 그림 (비용 없음, 화풍 통일)
+- 그림: 이미지 생성 AI 대신 앱이 장면을 털실로 그림 (비용 없음, 화풍 통일) (이후 Cloudflare 무료 AI 그림으로 바뀜, 2026-12-11)
 - 글: 한 화면 분량, 따뜻한 문체 하나
 - 입력: 텍스트 먼저
 - 책: 하나의 책에 모든 기간, 날짜당 한 페이지 (다시 저장하면 바꿀지 확인)
@@ -33,7 +34,7 @@
 
 ## 로컬에서 실행하기
 
-Flutter 3.50 이상과 Python 3.10 이상이 필요해요. 서버 설정은 [`backend/README.md`](backend/README.md)를 봐요.
+Flutter 3.50 이상과 Python 3.10 이상이 필요해요. 서버 설정은 [`backend/README.md`](backend/README.md)를 봐요. 지금은 키 없이 실행하면 서버 기본값이 Ollama예요. 키 없이 외부 호출 없는 무료 규칙(mock) 응답을 기본으로 쓰도록 바꾸기로 했어요. (2026-12-11 사용자 결정, 구현 예정)
 
 ```powershell
 flutter build web --base-href /app/
@@ -83,15 +84,10 @@ python backend/tests/smoke_test.py
 `render.yaml`의 무료 Web Service(`il-filo-api`)가 `main`의 `backend/`를 실행해요. Render 대시보드의 Environment에는 다음을 넣어요.
 
 - `GEMINI_API_KEY`: 비밀 값. 앱이나 저장소에 넣지 않아요. Google Cloud Billing 계정은 연결하지 않아요.
+- `CF_ACCOUNT_ID`, `CF_IMAGES_API_TOKEN`: AI 그림을 위한 비밀 환경변수. Cloudflare 계정은 Free 플랜으로만 사용하고, 키 값은 앱이나 저장소에 넣지 않아요. 결제 계정을 연결하지 않아요.
 - `ALLOWED_ORIGINS`: 웹 앱 주소(`https://bunnyjeong022204-alt.github.io`)
 
-### Android APK
-
-```powershell
-C:\Users\HK\flutter\bin\flutter.bat build apk --dart-define=API_BASE_URL=https://il-filo-api.onrender.com
-```
-
-주소를 주지 않은 릴리스 APK는 서버에 연결하지 않아요. 실제 기기의 마이크 동작은 기기에서 확인해야 해요. iOS는 Mac/Xcode가 없어 범위 밖이에요.
+Android·iOS 앱은 만들지 않아요. 웹 MVP만 범위예요. (2026-12-11 사용자 결정)
 
 ## 폴더
 
@@ -102,5 +98,5 @@ C:\Users\HK\flutter\bin\flutter.bat build apk --dart-define=API_BASE_URL=https:/
 | `assets/` | 대문·다이어리 사진, 캐릭터, 아이콘, 종이 질감, 글꼴, 효과음 |
 | `web/` | 웹 진입 파일(GTM 포함), 기기 안 음성 읽기 파일 |
 | `backend/` | Python 서버 |
-| `docs/` | 기능 카탈로그, 디자인 시스템, 핸드오프, 조사 피드백, 참고 이미지(`docs/reference/`) |
+| `docs/` | 기능 카탈로그, 디자인 시스템, 조사 피드백, 참고 이미지(`docs/reference/`) |
 | `tool/` | 효과음 생성 스크립트, 그림 예시 뽑기 |

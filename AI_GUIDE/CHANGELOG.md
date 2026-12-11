@@ -1032,3 +1032,10 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - Changed: the keep-status text after a successful keep is now ‘임시저장되었어요’ (in-memory storage adds ‘앱을 닫으면 사라져요’).
 - Reason: user request.
 - Validation: `flutter analyze` clean; `flutter test` 220 passed (updated the download test to the icon; setting-off test now checks no picture area or download icon; new test for 오프닝으로 with the popup and kept draft). Not checked in a browser. No commit or push.
+
+## 2026-12-11 15:42 KST — ChatGPT
+
+- Files: `diary_and_picture_book_prd.md`, `README.md`, `AI_GUIDE/CHANGELOG.md`.
+- Changed: PRD의 웹 전용 범위와 AI 제공자·무료 한도·정원 장식·챕터·사진 스티커·전송 안내 결정을 최신화하고 구현 예정 항목을 표시했다. README의 현재 구현 표, 무료 API 안내, 배포 환경 변수와 Android 앱 제외 설명을 갱신했으며 과거 임시 결정은 보존했다. README 로컬 실행 줄에 backend/README 링크를 되살렸다.
+- Reason: 사용자가 확정한 최신 제품 방향을 PRD와 현재 구현 안내에 반영한다.
+- Validation: `git diff --check` 통과. 문서만 고쳤고 테스트는 돌리지 않았다. 커밋·푸시·배포하지 않았다.
