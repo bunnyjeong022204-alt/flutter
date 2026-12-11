@@ -1048,12 +1048,30 @@ void main() {
     await hangUp(tester);
     ai.page();
     await settle(tester);
-    // 보관에 성공한 뒤에만 임시 보관됨을 보여 준다.
+    // 보관에 성공한 뒤에만 ‘임시저장되었어요’를 팝업으로만 보여 준다(2026-12-11 사용자 요청).
+    expect(
+      find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.text(StoryPreviewScreen.keptStatus),
+      ),
+      findsOneWidget,
+    );
     expect(find.text(StoryPreviewScreen.keptStatus), findsOneWidget);
+    expect(find.textContaining('다이어리에 저장’을 눌러야'), findsNothing);
+    expect(find.textContaining('임시 보관한 페이지는'), findsNothing);
+    // 털실/자수 화풍 버튼을 두지 않는다.
+    expect(find.text('자수'), findsNothing);
+    expect(find.text('털실'), findsNothing);
     expect(find.text(StoryPreviewScreen.saveLabel), findsOneWidget);
+
+    // 글을 고칠 때마다 다시 띄우지 않는다.
+    await tester.pump(const Duration(seconds: 5));
+    await settle(tester);
+    expect(find.text(StoryPreviewScreen.keptStatus), findsNothing);
 
     await tester.enterText(find.byType(TextField).first, '고친 제목');
     await settle(tester);
+    expect(find.text(StoryPreviewScreen.keptStatus), findsNothing);
     await tester.tap(find.byTooltip(StoryPreviewScreen.backToCallLabel));
     await settle(tester);
 
@@ -1112,7 +1130,8 @@ void main() {
     expect(library.drafts.single.page!.noPicture, isTrue);
     expect(ai.sceneRequests, isEmpty);
     expect(find.text(StoryPreviewScreen.redrawLabel), findsNothing);
-    expect(find.text(StoryPreviewScreen.noPictureNote), findsOneWidget);
+    // 그림을 꺼 두었다는 안내 문구는 두지 않는다(2026-12-11 사용자 요청).
+    expect(find.textContaining('오늘의 페이지 그림’을 꺼'), findsNothing);
     // 빈 그림 자리와 그림 다운로드 아이콘을 두지 않는다(2026-12-11 사용자 요청).
     expect(find.byType(PictureSpread), findsNothing);
     expect(find.byTooltip(PictureDownloadButton.label), findsNothing);

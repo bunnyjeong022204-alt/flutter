@@ -7,7 +7,6 @@ import '../../services/ai_service.dart';
 import '../../services/analytics.dart';
 import '../../services/library.dart';
 import '../../widgets/open_book.dart';
-import '../books/diary_book_screen.dart' show StyleSwitch;
 import '../../widgets/action_pill.dart';
 import '../../widgets/paper_page.dart';
 import '../../widgets/picture_download_button.dart';
@@ -32,20 +31,12 @@ class StoryPreviewScreen extends StatefulWidget {
   static const emptyText = '남긴 이야기가 없어 페이지를 만들지 않았어요.';
   static const mockNote = '임시 페이지예요. 실제 AI가 아니라, 말한 문장을 그대로 잇고 낱말로 그림을 골랐어요.';
 
-  /// 임시 보관과 다이어리 저장을 구분하는 안내(2026-12-10 사용자 요청).
-  static const keptNote = '‘다이어리에 저장’을 눌러야 다이어리에 들어가요. 임시 보관은 다이어리 저장이 아니에요.';
-  static const resumeNote = '임시 보관한 페이지는 “다이어리”의 만들다 만 페이지에서 이어서 만들 수 있어요.';
-
-  /// 임시 보관을 마쳤다는 안내(2026-12-11 사용자 요청으로 문구 변경).
+  /// 임시 보관을 마쳤다는 팝업(2026-12-11 사용자 요청: 페이지 안 문구 없이 팝업으로만).
   static const keptStatus = '임시저장되었어요';
   static const keptMemoryStatus = '임시저장되었어요. 앱을 닫으면 사라져요';
-  static const keepingStatus = '임시 보관하는 중…';
   static const keepFailedStatus = '임시 보관하지 못했어요. 다이어리에 저장하기 전에 이 화면을 닫지 마세요';
-  static const notKeptStatus = '아직 다이어리에 저장하지 않았어요';
   static const saveLabel = '다이어리에 저장';
   static const makePictureLabel = '그림 만들기';
-  static const noPictureNote =
-      '설정에서 ‘오늘의 페이지 그림’을 꺼 두어 그림 없이 만들었어요. 저장한 뒤 다이어리에서 그림을 만들 수 있어요.';
   static const dateLabel = '날짜';
   static const redrawLabel = '그림 다시 만들기';
   static const discardLabel = '저장하지 않고 버리기';
@@ -95,20 +86,28 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
   bool _drawing = false;
   bool _saving = false;
 
-  /// 이 초안을 이 브라우저에 임시 보관했는지. 보관에 성공했다고 확인했을 때만 [_KeepState.kept] 다.
-  _KeepState _keepState = _KeepState.unknown;
+  /// 마지막 임시 보관 결과. null 이면 아직 보관해 보지 않았다.
+  bool? _kept;
 
   /// 마지막으로 보관하려던 초안. 늦게 끝난 앞의 보관 결과가 새 결과를 덮지 않게 한다.
   CallDraft? _keeping;
 
-  /// 지금 초안을 임시 보관하고, 실제로 저장됐을 때만 ‘임시 보관됨’을 보여 준다.
+  /// 지금 초안을 임시 보관한다. 실제로 저장됐을 때만 ‘임시저장되었어요’ 팝업을 띄운다.
+  /// 글을 고칠 때마다 보관하므로, 팝업은 보관 결과가 바뀔 때만 띄운다(2026-12-11 사용자 요청).
   Future<bool> _keepDraft() async {
     final draft = _draft;
     _keeping = draft;
-    if (mounted) setState(() => _keepState = _KeepState.keeping);
     final ok = await widget.library.saveDraft(draft);
-    if (mounted && identical(_keeping, draft)) {
-      setState(() => _keepState = ok ? _KeepState.kept : _KeepState.failed);
+    if (mounted && identical(_keeping, draft) && _kept != ok) {
+      _kept = ok;
+      showNotice(
+        context,
+        !ok
+            ? StoryPreviewScreen.keepFailedStatus
+            : widget.library.persistent
+            ? StoryPreviewScreen.keptStatus
+            : StoryPreviewScreen.keptMemoryStatus,
+      );
     }
     return ok;
   }
@@ -310,18 +309,6 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
     setState(() => _draft = _draft.withDiaryDate(selected));
     final saved = await _keepDraft();
     if (!saved && mounted) showNotice(context, '날짜를 보관하지 못했어요.');
-  }
-
-  /// 이 페이지의 화풍만 바꾼다. 장면은 그대로라 서버를 부르지 않는다.
-  void _setStyle(PictureStyle style) {
-    final page = _draft.page;
-    if (page == null || page.style == style) return;
-    setState(() {
-      // 새 그림을 손보면 새 그림을 남기려는 것이다.
-      if (_sameDay != null) _choose(PictureChoice.fresh);
-      _draft = _draft.withPage(page.copyWith(style: style));
-    });
-    _keepDraft();
   }
 
   /// 꾸미기 패널에서 조건을 고르고 미리 본 뒤, 적용했을 때만 바꾼다.
@@ -751,11 +738,6 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
 
   List<Widget> _buildEditor(StoryPage page) {
     return [
-      // AI 그림에는 털실·자수 화풍이 없다.
-      if (!page.noPicture && page.imageId == null)
-        Center(
-          child: StyleSwitch(value: page.style, onChanged: _setStyle),
-        ),
       // 설정에서 그림 만들기를 껐으면 여기서는 새 그림을 만들지 않는다. 다이어리에서 만들 수 있다.
       if (widget.library.todayPictureOn)
         ActionPillRow(
@@ -772,12 +754,6 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
               ),
             ),
           ],
-        )
-      else if (page.noPicture)
-        const Text(
-          StoryPreviewScreen.noPictureNote,
-          textAlign: TextAlign.center,
-          style: NCBookText.small,
         ),
       const SizedBox(height: 4),
       TextField(
@@ -803,64 +779,12 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
         icon: const Icon(Icons.menu_book_outlined, size: 18),
         label: const Text(StoryPreviewScreen.saveLabel),
       ),
-      const SizedBox(height: 8),
-      _keepStatus(),
       const SizedBox(height: 10),
-      if (page.isMock) ...[
+      if (page.isMock)
         Text(
           StoryPreviewScreen.mockNote,
           style: NCBookText.small.copyWith(color: NCColors.warning),
         ),
-        const SizedBox(height: 4),
-      ],
-      const Text(StoryPreviewScreen.keptNote, style: NCBookText.small),
-      if (_keepState == _KeepState.kept && widget.library.persistent)
-        const Text(StoryPreviewScreen.resumeNote, style: NCBookText.small),
     ];
   }
-
-  /// 임시 보관 상태. 다이어리 저장과 헷갈리지 않게 다른 모양(점선 테두리 없는 작은 띠)으로 둔다.
-  Widget _keepStatus() {
-    final (text, icon, color) = switch (_keepState) {
-      _KeepState.kept => (
-        widget.library.persistent
-            ? StoryPreviewScreen.keptStatus
-            : StoryPreviewScreen.keptMemoryStatus,
-        Icons.inventory_2_outlined,
-        NCColors.mutedInk,
-      ),
-      _KeepState.keeping => (
-        StoryPreviewScreen.keepingStatus,
-        Icons.hourglass_empty_rounded,
-        NCColors.mutedInk,
-      ),
-      _KeepState.failed => (
-        StoryPreviewScreen.keepFailedStatus,
-        Icons.error_outline_rounded,
-        NCColors.danger,
-      ),
-      _KeepState.unknown => (
-        StoryPreviewScreen.notKeptStatus,
-        Icons.info_outline_rounded,
-        NCColors.mutedInk,
-      ),
-    };
-    return Semantics(
-      liveRegion: true,
-      child: Row(
-        key: const ValueKey('keep-status'),
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 16, color: color),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(text, style: NCBookText.small.copyWith(color: color)),
-          ),
-        ],
-      ),
-    );
-  }
 }
-
-/// 오늘의 페이지 초안의 임시 보관 상태.
-enum _KeepState { unknown, keeping, kept, failed }

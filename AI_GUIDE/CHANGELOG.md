@@ -1050,3 +1050,12 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - Changed (photos): decorate photo stickers are unlimited. Each placement in `pageDecor.photos` has an `id`; bytes live in IndexedDB (`photo:<id>`). Tap a photo to select it; ‘사진 빼기’ removes the selected one. If the photo cannot be stored, ‘사진을 저장할 공간이 모자라요…’ is shown and nothing is added. Old data: the single `photo` placement is read as the first photo (`legacy_<recordId>`), and the old localStorage `journal.photo.v1.<id>` is copied to IndexedDB and cleared only after the copy succeeds. Unused photos are removed after save/cancel/delete (not when records could not be read).
 - Reason: user decisions 2026-12-11 (cleanup list items 1–6).
 - Validation: `flutter analyze` clean; `flutter test` 225 passed (new tests: several photos, photo storage full notice, legacy photo moved to IndexedDB, chapter has no default period, colors.dart matches tokens); backend `smoke_test.py` 121 passed and `picture_test.py` passed in a local venv (no real API calls).
+
+## 2026-12-11 17:40 KST — Claude Code
+
+- Files: `lib/features/preview/story_preview_screen.dart`, `test/app_flow_test.dart`, `AI_GUIDE/CHANGELOG.md`.
+- Changed: 오늘의 페이지 only. Removed the 털실/자수 style toggle (so the 자수 choice is gone here; the diary book screen still has its own toggle). Removed the in-page notes ‘임시저장되었어요’ status row (with its keeping/failed/not-saved texts), ‘‘다이어리에 저장’을 눌러야 …’ and ‘임시 보관한 페이지는 …’. Removed the ‘설정에서 ‘오늘의 페이지 그림’을 꺼 두어 …’ note shown when the setting is off.
+- Changed: temporary save now shows ‘임시저장되었어요’ only as a popup (SnackBar), and only when the keep result changes (first success, or success after a failure), so typing does not pop it up again. A failed keep shows ‘임시 보관하지 못했어요…’ as a popup. In-memory storage still says ‘앱을 닫으면 사라져요’.
+- Kept: draft saving on every edit, 오프닝으로 popup, diary save, and the 오늘의 페이지 그림 setting behave as before.
+- Reason: user request.
+- Validation: `flutter analyze` clean; `flutter test` 225 passed (flow tests now check the popup, that the notes and style buttons are gone, and that editing does not show the popup again). Not checked in a browser. Not deployed.
