@@ -22,8 +22,9 @@ def call(port, path, payload=None, raw=None):
 
 def start(port, env):
     e = {k: v for k, v in os.environ.items() if not k.startswith(("ANTHROPIC_", "OPENAI_", "NIGHTCALL_"))}
-    # 모델 미리 올리기는 따로 점검한다. 다른 점검의 fake_seen 순서를 흐트러뜨리지 않게 끈다.
-    e.update({"NIGHTCALL_OLLAMA_URL": FAKE_OLLAMA, "NIGHTCALL_WARMUP": "0"}, **env, PORT=str(port))
+    e.pop("AI_PROVIDER", None)
+    e.pop("GEMINI_API_KEY", None)
+    e.update({"NIGHTCALL_WARMUP": "0"}, **env, PORT=str(port))
     p = subprocess.Popen([sys.executable, "app.py"], cwd=ROOT, env=e, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(50):
         try:
@@ -39,35 +40,8 @@ def check(name, cond):
         check.failed = True
 check.failed = False
 
-# 가짜 Ollama: 실제 모델 없이 대화 규칙을 점검한다. 받은 system 을 MockProvider 의 정해 둔 답에 넘긴다.
 import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import providers as _providers
-FAKE_OLLAMA_PORT = 18190
-FAKE_OLLAMA = f"http://127.0.0.1:{FAKE_OLLAMA_PORT}/api/chat"
-fake_seen = []
-
-
-class _FakeOllama(BaseHTTPRequestHandler):
-    def log_message(self, *a):
-        pass
-
-    def _send(self, obj, code=200):
-        data = json.dumps(obj).encode()
-        self.send_response(code); self.send_header("content-type", "application/json")
-        self.send_header("content-length", str(len(data))); self.end_headers(); self.wfile.write(data)
-
-    def do_GET(self):
-        self._send({"models": [{"name": "gemma3:4b"}]})
-
-    def do_POST(self):
-        req = json.loads(self.rfile.read(int(self.headers["content-length"])))
-        fake_seen.append(req)
-        system, msgs = req["messages"][0]["content"], req["messages"][1:]
-        self._send({"message": {"role": "assistant", "content": _providers.MockProvider()._reply(system, msgs)}})
-
-
-threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", FAKE_OLLAMA_PORT), _FakeOllama).serve_forever, daemon=True).start()
 check("plain scene stays plain without made-up buildings",
       fit_scene({"description": "", "background": "plain", "weather": "clear", "objects": ["person"]}, "")
       ["background"] == "plain")
@@ -97,10 +71,9 @@ check("final scene is logged without the diary text", _keep.lines and '"backgrou
 # 1) mock
 p = start(18101, {})
 try:
-    st, j = call(18101, "/api/health"); check("health is local AI and ready", st == 200 and j["mode"] == "local" and "notice" not in j)
+    st, j = call(18101, "/api/health"); check("default is the free mock rules and ready", st == 200 and j["mode"] == "mock" and j["provider"] == "mock" and "notice" not in j)
     st, j = call(18101, "/api/chat", {"session_id": "s-1", "messages": HIST})
-    check("local reply echoes session", st == 200 and j["mode"] == "local" and j["reply"] and j["session_id"] == "s-1")
-    sent = fake_seen[-1]
+    check("mock reply echoes session", st == 200 and j["mode"] == "mock" and j["reply"] and j["session_id"] == "s-1")
     sibling = [
         {"role": "user", "content": "오늘 동생이랑 싸웠어요"},
     ]
@@ -160,15 +133,16 @@ try:
 finally:
     p.terminate()
 
-# 1-4) 지난 기록을 로컬 모델의 문맥으로 넘긴다 (요청 제한을 피해 서버를 따로 띄운다)
+# 1-4) 지난 기록을 모델의 문맥으로 넘긴다 (요청 제한을 피해 서버를 따로 띄운다)
 p = start(18111, {})
 try:
-    check("chat goes to the local model gemma3:4b with the system prompt", sent["model"] == "gemma3:4b"
-          and sent["messages"][0]["role"] == "system" and "이 기기에 저장해 둔 지난 기록" not in sent["messages"][0]["content"])
+    plain_system = _providers.MockProvider()._prepare(HIST, 0, None, None)[0]
+    check("system prompt has no past records unless sent", plain_system.startswith(_providers.SYSTEM_PROMPT)
+          and "이 기기에 저장해 둔 지난 기록" not in plain_system)
     memories =[{"date": "2026-12-02", "title": "면접 준비", "text": "내일 오전에 면접이 있어서 떨렸다."}]
     st, j = call(18111, "/api/chat", {"messages": HIST, "memories": memories, "today": "2026-12-03"})
-    system = fake_seen[-1]["messages"][0]["content"]
-    check("related records reach the local model as context", st == 200 and "[지난 기록]" in system
+    system = _providers.MockProvider()._prepare(HIST, 0, memories, "2026-12-03")[0]
+    check("related records reach the model as context", st == 200 and "[지난 기록]" in system
           and "2026-12-02 「면접 준비」 내일 오전에 면접이" in system and "2026-12-03" in system)
     for bad in ([memories[0]] * 4, [{"date": "어제", "title": "x", "text": "y"}], [{**memories[0], "text": "가" * 601}], "x"):
         st, j = call(18111, "/api/chat", {"messages": HIST, "memories": bad}); check(f"bad memories -> 400: {str(bad)[:20]}", st == 400)
@@ -209,7 +183,7 @@ finally:
 p = start(18108, {"ANTHROPIC_API_KEY": "sk-real-looking", "OPENAI_API_KEY": "sk-also"})
 try:
     st, j = call(18108, "/api/health")
-    check("paid keys are ignored", st == 200 and j["mode"] == "local" and j["provider"] == "ollama")
+    check("paid keys are ignored", st == 200 and j["mode"] == "mock" and j["provider"] == "mock")
 finally:
     p.terminate()
 
@@ -326,7 +300,7 @@ try:
     said = [m["content"] for m in talk if m["role"] == "assistant"]
     check("mock never repeats its own line", st == 200 and j["reply"] not in said)
     st, j = call(18105, "/api/chat", {"messages": talk + [{"role": "assistant", "content": j["reply"]}, {"role": "user", "content": "오늘은 그만할게요"}]})
-    check("mock respects stopping", st == 200 and "끊기" in j["reply"])
+    check("mock respects stopping", st == 200 and "일기 끝" in j["reply"])
     st, j = call(18105, "/api/chat", {"messages": [{"role": "user", "content": "산책했어요"}], "omitted": 30})
     check("long call is accepted with omitted count", st == 200 and j["reply"])
     st, j = call(18105, "/api/chat", {"messages": [{"role": "user", "content": "산책했어요"}], "omitted": -1}); check("bad omitted -> 400", st == 400)
@@ -341,25 +315,13 @@ p = start(18109, {"NIGHTCALL_ALLOW_PAID": "1", "ANTHROPIC_API_KEY": "sk-test",
                   "OPENAI_BASE_URL": "http://127.0.0.1:1"})
 try:
     st, j = call(18109, "/api/health")
-    check("paid override cannot select a provider", st == 200 and j["mode"] == "local" and j["provider"] == "ollama")
+    check("paid override cannot select a provider", st == 200 and j["mode"] == "mock" and j["provider"] == "mock")
     st, j = call(18109, "/api/chat", {"messages": [{"role": "user", "content": "안녕하세요"}]})
-    check("paid credentials cannot leave the local model", st == 200 and j["mode"] == "local" and j["reply"]
-          and fake_seen[-1]["model"] == "gemma3:4b")
+    check("paid credentials stay unused; free rules answer", st == 200 and j["mode"] == "mock" and j["reply"])
 finally:
     p.terminate()
 
-# 3) Ollama 가 꺼져 있으면 알기 쉬운 한국어 안내를 돌려준다. 다른 컴퓨터 주소는 받지 않는다.
-p = start(18110, {"NIGHTCALL_OLLAMA_URL": "http://127.0.0.1:9/api/chat"})
-try:
-    st, j = call(18110, "/api/health")
-    check("health tells that Ollama is off", st == 200 and "Ollama" in j.get("notice", ""))
-    st, j = call(18110, "/api/chat", {"messages": HIST})
-    check("chat without Ollama -> 503 with a Korean notice", st == 503 and "Ollama" in j["error"] and "입력창" in j["error"])
-    st, j = call(18110, "/api/page", {"messages": ENDED}); check("page still works without Ollama", st == 200)
-finally:
-    p.terminate()
-
-# 4) 답을 만들어지는 대로 보낸다(NDJSON). 앱을 열면 로컬 AI 모델을 뒤에서 미리 올린다.
+# 4) 답을 만들어지는 대로 보낸다(NDJSON).
 def stream_lines(port, payload):
     req = urllib.request.Request(f"http://127.0.0.1:{port}/api/chat", data=json.dumps(payload).encode(),
                                  headers={"content-type": "application/json"}, method="POST")
@@ -370,40 +332,20 @@ def stream_lines(port, payload):
         return e.code, e.headers.get("content-type", ""), [json.loads(e.read())]
 
 
-seen = len(fake_seen)
-# start() 가 서버를 기다리며 /api/health 를 부르므로, 미리 올리기는 그때 시작된다.
-p = start(18112, {"NIGHTCALL_WARMUP": "1"})
+p = start(18112, {})
 try:
-    st, j = call(18112, "/api/health")
-    for _ in range(50):
-        if len(fake_seen) > seen:
-            break
-        time.sleep(0.1)
-    warm = fake_seen[seen] if len(fake_seen) > seen else {}
-    check("health warms the local model up once in the background",
-          st == 200 and warm.get("options", {}).get("num_predict") == 1 and warm.get("stream") is False
-          and warm["messages"][0]["content"] == _providers.SYSTEM_PROMPT)
-    call(18112, "/api/health"); time.sleep(0.3)
-    check("warm-up is not repeated right away", len(fake_seen) == seen + 1)
     st, kind, lines = stream_lines(18112, {"session_id": "s-9", "messages": HIST, "stream": True})
     last = lines[-1] if lines else {}
     check("stream sends deltas then the final reply",
           st == 200 and "ndjson" in kind and any("delta" in l for l in lines)
-          and last.get("session_id") == "s-9" and last.get("mode") == "local"
-          and last.get("reply") == "".join(l["delta"] for l in lines if "delta" in l).strip()
-          and fake_seen[-1]["stream"] is True)
+          and last.get("session_id") == "s-9" and last.get("mode") == "mock"
+          and last.get("reply") == "".join(l["delta"] for l in lines if "delta" in l).strip())
     st, kind, lines = stream_lines(18112, {"messages": [{"role": "user", "content": "죽고 싶어요"}], "stream": True})
     check("streamed crisis reply still ends with 109", st == 200 and "109" in lines[-1].get("reply", ""))
     st, kind, lines = stream_lines(18112, {"messages": [], "stream": True})
     check("stream with bad input -> 400 json", st == 400 and "error" in lines[0])
     st, j = call(18112, "/api/chat", {"messages": HIST})
     check("without stream the reply comes at once as before", st == 200 and j["reply"])
-finally:
-    p.terminate()
-p = start(18113, {"NIGHTCALL_OLLAMA_URL": "http://127.0.0.1:9/api/chat", "NIGHTCALL_WARMUP": "1"})
-try:
-    st, kind, lines = stream_lines(18113, {"messages": HIST, "stream": True})
-    check("stream without Ollama -> 503 with a Korean notice", st == 503 and "Ollama" in lines[0]["error"])
 finally:
     p.terminate()
 
@@ -516,7 +458,5 @@ finally:
     p.terminate()
     _gemini_server.shutdown()
 
-import os as _os
-_os.environ["NIGHTCALL_OLLAMA_URL"] = "http://example.com/api/chat"
-check("remote Ollama address is refused", _providers.ollama_url() == "http://localhost:11434/api/chat")
+check("Ollama provider is gone", not hasattr(_providers, "OllamaProvider"))
 sys.exit(1 if check.failed else 0)

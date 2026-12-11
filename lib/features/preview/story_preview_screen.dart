@@ -638,9 +638,9 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
                       PictureDownloadButton(
                         compact: true,
                         record: () => _pageForDownload(shown),
-                        photo: sameDay == null
-                            ? null
-                            : widget.library.photoFor(sameDay.id),
+                        photos: sameDay == null
+                            ? const {}
+                            : widget.library.photosFor(sameDay),
                         showsOriginal: widget.library.journalShowsOriginal,
                       ),
                   ],

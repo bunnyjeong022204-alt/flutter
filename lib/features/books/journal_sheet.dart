@@ -18,7 +18,7 @@ class JournalSheet extends StatelessWidget {
     required this.text,
     required this.layout,
     this.title,
-    this.photo,
+    this.photos = const {},
     this.number,
     this.liveStroke,
     this.photoOverlay,
@@ -39,7 +39,9 @@ class JournalSheet extends StatelessWidget {
   final String? title;
   final String text;
   final JournalLayout layout;
-  final Uint8List? photo;
+
+  /// 사진 이름 → 바이트. [layout] 의 사진 가운데 여기 있는 것만 그린다.
+  final Map<String, Uint8List> photos;
   final int? number;
 
   /// 그리는 중인 획. 손을 떼기 전에도 보이게 한다.
@@ -98,7 +100,6 @@ class JournalSheet extends StatelessWidget {
         final flow = _Flow.compute(w, title, text, layout, top, minHeight);
         final h = flow.height * w;
         final strokes = [...layout.strokes, ?liveStroke];
-        final p = layout.photo;
         return SizedBox(
           width: w,
           height: h,
@@ -122,8 +123,9 @@ class JournalSheet extends StatelessWidget {
                       painter: InkPainter(strokes, highlighter: true),
                     ),
                   ),
-                  if (p != null && photo != null)
-                    PhotoSticker(placement: p, photo: photo!, width: w),
+                  for (final p in layout.photos)
+                    if (photos[p.id] case final bytes?)
+                      PhotoSticker(placement: p, photo: bytes, width: w),
                   if (showDate)
                     Positioned(
                       left: margin * w,
@@ -171,7 +173,8 @@ class JournalSheet extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (photoOverlay != null && p != null) photoOverlay!(w),
+                  if (photoOverlay != null && layout.photos.isNotEmpty)
+                    photoOverlay!(w),
                 ],
               ),
             ),
@@ -279,7 +282,7 @@ class _Flow {
     );
     final runs = <_Run>[];
     const lh = JournalSheet.lineHeight;
-    final photo = layout.photo;
+    final placed = layout.photos;
     var line = 0;
 
     void flow(String content, TextStyle style, {bool bold = false}) {
@@ -291,7 +294,7 @@ class _Flow {
         var segments = <(double, double)>[
           (JournalSheet.margin, 1 - JournalSheet.margin),
         ];
-        if (photo != null) {
+        for (final photo in placed) {
           final b = _blocked(photo, y + lh * 0.05, y + lh * 0.95);
           if (b != null) {
             segments = [
@@ -362,7 +365,10 @@ class _Flow {
     flow(text.trim(), body);
 
     final textBottom = top + line * lh + 0.08;
-    final photoBottom = photo == null ? 0.0 : photo.y + photo.height + 0.06;
+    final photoBottom = [
+      0.0,
+      for (final p in placed) p.y + p.height + 0.06,
+    ].reduce(math.max);
     final height = [minHeight, textBottom, photoBottom].reduce(math.max);
     return _Flow(
       runs,
@@ -508,7 +514,7 @@ class PhotoSticker extends StatelessWidget {
               photo,
               fit: BoxFit.cover,
               gaplessPlayback: true,
-              semanticLabel: '이 날짜의 사진',
+              semanticLabel: '붙인 사진',
             ),
           ),
         ),
@@ -522,12 +528,12 @@ class PictureDecorLayer extends StatelessWidget {
   const PictureDecorLayer({
     super.key,
     required this.decor,
-    this.photo,
+    this.photos = const {},
     this.liveStroke,
   });
 
   final JournalLayout decor;
-  final Uint8List? photo;
+  final Map<String, Uint8List> photos;
   final InkStroke? liveStroke;
 
   @override
@@ -541,8 +547,9 @@ class PictureDecorLayer extends StatelessWidget {
             fit: StackFit.expand,
             clipBehavior: Clip.hardEdge,
             children: [
-              if (decor.photo case final p? when photo != null)
-                PhotoSticker(placement: p, photo: photo!, width: w),
+              for (final p in decor.photos)
+                if (photos[p.id] case final bytes?)
+                  PhotoSticker(placement: p, photo: bytes, width: w),
               CustomPaint(painter: InkPainter(strokes, highlighter: true)),
               CustomPaint(painter: InkPainter(strokes, highlighter: false)),
             ],

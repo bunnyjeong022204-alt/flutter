@@ -1,5 +1,5 @@
 {
-  "$description": "일필로(IL FILO) 디자인 토큰. 기준 문서: docs/DESIGN_SYSTEM.md. 코드 기준: lib/app/theme/colors.dart (NCColors).",
+  "$description": "일필로(IL FILO) 디자인 토큰. 색의 기준은 이 파일이다(2026-12-11 사용자 결정). lib/app/theme/colors.dart 는 dart run tool/gen_colors.dart 로 이 파일에서 만들고, 두 파일이 다르면 test/design_tokens_test.dart 가 실패한다. 설명 문서: docs/DESIGN_SYSTEM.md.",
   "color": {
     "paper-mint": "#DCE8E5",
     "lilac": "#C5B7C0",
@@ -21,6 +21,28 @@
     "danger-soft": "#F6D9D2",
     "warning": "#85570F",
     "warning-soft": "#F6E6BF"
+  },
+  "$color-notes": {
+    "paper-mint": "정원·오프닝 바탕(bg.garden).",
+    "lilac": "차분한 강조(accent.calm).",
+    "rose-pink": "부드러운 강조(accent.soft).",
+    "cherry-burgundy": "주요 행동 한 가지(action.primary). 화면의 3% 안에서만 쓴다.",
+    "chrome-silver": "금속 테두리, 꺼진 상태.",
+    "cocoa-brown": "단추 글자와 진한 테두리.",
+    "ink-black": "가장 진한 글자(text.strong).",
+    "backdrop": "앱 바탕(bg.canvas).",
+    "cream": "종이 면(surface.paper).",
+    "pure-white": "떠 있는 면과 주요 행동 위 글자.",
+    "book-ink": "종이·책 화면의 제목과 본문 글자(text.body).",
+    "bot-ink": "대화창 AI 말 글자(text.chat).",
+    "muted-ink": "흐린 글자(text.muted).",
+    "bot-edge": "종이 테두리(border.paper).",
+    "user-paper": "사용자 말 종이(surface.user).",
+    "moss": "이끼 초록. 입력 도구, 떠오르는 말, 성공 상태(status.ok).",
+    "danger": "오류·위험(삭제, 버리기, 실패 안내). 벽돌색. 버건디와 헷갈리지 않게 따로 둔다.",
+    "danger-soft": "오류 안내 바탕.",
+    "warning": "경고·주의(임시 응답 안내 등). 황토색.",
+    "warning-soft": "경고 안내 바탕."
   },
   "role": {
     "bg.canvas": "{color.backdrop}",

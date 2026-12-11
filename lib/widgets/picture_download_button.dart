@@ -20,7 +20,7 @@ class PictureDownloadButton extends StatefulWidget {
   const PictureDownloadButton({
     super.key,
     required this.record,
-    this.photo,
+    this.photos = const {},
     this.showsOriginal = false,
     this.number,
     this.compact = false,
@@ -41,8 +41,8 @@ class PictureDownloadButton extends StatefulWidget {
   /// 내려받을 쪽. 없으면 아직 그림이 없다. 누를 때 부르므로 지금 고친 글이 들어간다.
   final DailyRecord? Function() record;
 
-  /// 쪽에 붙인 사진 스티커.
-  final Uint8List? photo;
+  /// 쪽에 붙인 사진 스티커(이름 → 바이트).
+  final Map<String, Uint8List> photos;
   final bool showsOriginal;
   final int? number;
 
@@ -71,7 +71,7 @@ class _PictureDownloadButtonState extends State<PictureDownloadButton> {
       final png = await pagePng(
         context,
         record: record,
-        photo: widget.photo,
+        photos: widget.photos,
         showsOriginal: widget.showsOriginal,
         number: widget.number,
       );
@@ -127,7 +127,7 @@ class _PictureDownloadButtonState extends State<PictureDownloadButton> {
 Future<Uint8List?> pagePng(
   BuildContext context, {
   required DailyRecord record,
-  Uint8List? photo,
+  Map<String, Uint8List> photos = const {},
   bool showsOriginal = false,
   int? number,
 }) async {
@@ -138,7 +138,8 @@ Future<Uint8List?> pagePng(
   if (!page.noPicture) {
     await YarnArtwork.load(page.scene, page.seed, page.style);
   }
-  if (photo != null && context.mounted) {
+  for (final photo in photos.values) {
+    if (!context.mounted) break;
     await precacheImage(MemoryImage(photo), context);
   }
   // AI 그림도 먼저 준비해 둔다.
@@ -176,7 +177,7 @@ Future<Uint8List?> pagePng(
                       padding: const EdgeInsets.all(margin),
                       child: DiaryPage(
                         record: record,
-                        photo: photo,
+                        photos: photos,
                         showsOriginal: showsOriginal,
                         number: number,
                       ),

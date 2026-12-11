@@ -56,7 +56,7 @@ class AiException implements Exception {
 /// 화면 코드는 이 인터페이스만 안다. AI를 바꿀 때는 구현만 교체한다.
 /// [sessionId] 는 통화마다 다르며, 다른 통화의 응답은 받아들이지 않는다.
 abstract interface class AiService {
-  /// 서버가 임시 응답 모드면 true. 연결하지 못하거나 로컬 AI(Ollama)를 쓸 수 없으면
+  /// 서버가 임시 응답 모드면 true. 연결하지 못하거나 서버가 AI를 쓸 수 없다고 알리면(키 없음, 무료 한도 등)
   /// 그 안내를 담은 [AiException].
   Future<bool> checkMockMode();
 

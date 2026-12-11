@@ -70,13 +70,13 @@ void main() {
     );
     expect(
       streaming([
-        {'error': 'Ollama 가 꺼져 있어요.'},
+        {'error': 'Gemini 응답을 받지 못했어요.'},
       ], status: 503).sendMessage('s1', history, onPartial: (_) {}),
       throwsA(
         isA<AiException>().having(
           (e) => e.message,
           'message',
-          'Ollama 가 꺼져 있어요.',
+          'Gemini 응답을 받지 못했어요.',
         ),
       ),
     );

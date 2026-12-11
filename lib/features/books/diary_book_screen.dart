@@ -66,13 +66,13 @@ class DiaryBookScreen extends StatelessWidget {
             // 한 장의 종이 위에 날짜, 그림(크게), 글이 위에서 아래로 이어진다.
             DiaryPage(
               record: record,
-              photo: library.photoFor(record.id),
+              photos: library.photosFor(record),
               showsOriginal: library.journalShowsOriginal,
               number: number,
               onOpenPicture: () => showPictureZoom(
                 context,
                 record: record,
-                photo: library.photoFor(record.id),
+                photos: library.photosFor(record),
               ),
             ),
             const SizedBox(height: 8),
@@ -96,7 +96,7 @@ class DiaryBookScreen extends StatelessWidget {
                 // 날짜·그림·꾸밈·글이 담긴 쪽 전체를 한 장의 그림으로 내려받는다.
                 PictureDownloadButton(
                   record: () => library.recordById(record.id) ?? record,
-                  photo: library.photoFor(record.id),
+                  photos: library.photosFor(record),
                   showsOriginal: library.journalShowsOriginal,
                   number: number,
                 ),

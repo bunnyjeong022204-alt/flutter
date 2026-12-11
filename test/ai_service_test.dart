@@ -200,20 +200,21 @@ void main() {
     expect(plain.containsKey('today'), isFalse);
   });
 
-  test('로컬 AI를 쓸 수 없다는 서버 안내를 그대로 전한다', () {
-    const off = '로컬 AI(Ollama)가 꺼져 있어요.';
+  test('AI를 쓸 수 없다는 서버 안내를 그대로 전한다', () {
+    const off = 'Gemini 무료 사용 한도에 닿아 AI 답변 요청을 멈췄어요.';
     expect(
-      serving({'ok': true, 'mode': 'local', 'notice': off}).checkMockMode(),
+      serving({'ok': true, 'mode': 'gemini-free', 'notice': off})
+          .checkMockMode(),
       fails(off),
     );
     expect(
-      serving({'ok': true, 'mode': 'local'}).checkMockMode(),
+      serving({'ok': true, 'mode': 'gemini-free'}).checkMockMode(),
       completion(isFalse),
     );
   });
 
-  test('Ollama 가 꺼져 답장을 못 받으면 서버의 한국어 안내를 보여 준다', () {
-    const down = '로컬 AI(Ollama)에 연결하지 못했어요.';
+  test('서버가 답장을 못 만들면 서버의 한국어 안내를 보여 준다', () {
+    const down = 'Gemini 응답을 받지 못했어요. 쓴 글은 입력창에 그대로 있어요.';
     expect(
       serving({'error': down}, 503).sendMessage('s', history),
       fails(down),

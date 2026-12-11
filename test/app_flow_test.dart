@@ -865,8 +865,8 @@ void main() {
     expect(find.text(Composer.mockNote), findsOneWidget);
   });
 
-  testWidgets('로컬 AI가 꺼져 있으면 처음부터 안내하고, 글은 계속 쓸 수 있다', (tester) async {
-    const off = '로컬 AI(Ollama)가 꺼져 있어요. 이 컴퓨터에서 Ollama를 켠 뒤 이야기를 보내 주세요.';
+  testWidgets('서버가 AI를 쓸 수 없으면 처음부터 안내하고, 글은 계속 쓸 수 있다', (tester) async {
+    const off = 'Gemini 무료 사용 한도에 닿아 AI 답변 요청을 멈췄어요. 결제는 시도하지 않아요.';
     ai.startNotice = off;
     await open(tester);
 
@@ -1217,7 +1217,16 @@ void main() {
     final today = DateUtils.dateOnly(DateTime.now());
     await library.save(record(date: today, title: '아침 이야기'));
     final before = library.records.single;
-    await library.setPhoto(before.id, Uint8List.fromList([1, 2, 3]));
+    final photoId = (await library.savePhoto(Uint8List.fromList([1, 2, 3])))!;
+    await library.save(
+      before.copyWith(
+        pageDecor: JournalLayout(
+          photos: [
+            PhotoPlacement(x: 0.5, y: 0.6, width: 0.4, aspect: 1, id: photoId),
+          ],
+        ),
+      ),
+    );
     await talkAndHangUp(tester, '저녁 이야기예요');
     ai.page(title: '저녁 이야기', body: '저녁에는 산책을 했다.');
     await settle(tester);
@@ -1232,7 +1241,9 @@ void main() {
     // 사용자가 정한 제목과 그림, 사진은 그대로다.
     expect(after.page.title, '아침 이야기');
     expect(after.page.scene.toJson(), before.page.scene.toJson());
-    expect(library.photoFor(after.id), [1, 2, 3]);
+    expect(library.photosFor(after), {
+      photoId: [1, 2, 3],
+    });
     expect(after.page.body, '${before.page.body}$appendSeparator저녁에는 산책을 했다.');
     expect(after.originalText, endsWith('저녁 이야기예요'));
     expect(library.drafts, isEmpty);

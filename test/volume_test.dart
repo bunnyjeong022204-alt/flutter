@@ -66,10 +66,13 @@ void main() {
       library = Library(store, clock: () => today);
     });
 
-    test('시작일을 고르기 전에는 권이 없고, 첫 권은 고른 기준(기본 30일)이다', () async {
+    test('시작일을 고르기 전에는 챕터가 없고, 기준을 고르지 않으면 시작하지 않는다', () async {
       expect(library.volume, isNull);
       expect(library.decoratedDates(), isEmpty);
-      expect(library.nextPeriod, VolumePeriod.days30);
+      // 기본값(30일 등)을 두지 않는다(2026-12-11 사용자 결정).
+      expect(library.nextPeriod, isNull);
+      expect(await library.startFirstVolume(DateTime(2026, 12, 1)), isFalse);
+      expect(library.volume, isNull);
 
       // 2026-12-10 사용자 요청: 챕터를 켜면 완성 기준과 시작일을 함께 정한다.
       await library.setNextPeriod(VolumePeriod.months6);
@@ -85,6 +88,7 @@ void main() {
     });
 
     test('기간 안의 날짜만 하루에 한 번 세고, 지우면 그 날짜만 줄어든다', () async {
+      await library.setNextPeriod(VolumePeriod.days30);
       await library.startFirstVolume(DateTime(2026, 12, 1));
       await library.save(record(date: DateTime(2026, 11, 30)));
       await library.save(record(date: DateTime(2026, 12, 1)));
@@ -101,6 +105,7 @@ void main() {
     });
 
     test('모든 기록 삭제는 장식을 비우고 권의 날짜는 그대로 둔다', () async {
+      await library.setNextPeriod(VolumePeriod.days30);
       await library.startFirstVolume(DateTime(2026, 12, 1));
       await library.save(record(date: DateTime(2026, 12, 2)));
       await library.setGateShown(library.decoratedDates());
@@ -114,6 +119,7 @@ void main() {
     });
 
     test('완성 전에는 넘어갈 수 없고, 완성 뒤에는 보관하고 오늘 새 권을 시작한다', () async {
+      await library.setNextPeriod(VolumePeriod.days30);
       await library.startFirstVolume(DateTime(2026, 12, 1));
       await library.setNextPeriod(VolumePeriod.days15);
       await library.save(record(date: DateTime(2026, 12, 2)));
@@ -138,6 +144,7 @@ void main() {
 
     test('설정에서 지금 권의 시작일과 완성 기준을 바꿀 수 있다', () async {
       expect(await library.setVolumeStart(DateTime(2026, 11, 1)), isFalse);
+      await library.setNextPeriod(VolumePeriod.days30);
       await library.startFirstVolume(DateTime(2026, 12, 1));
       await library.save(record(date: DateTime(2026, 11, 20)));
       expect(library.decoratedDates(), isEmpty);
@@ -161,6 +168,7 @@ void main() {
     test('챕터를 끄면 장식과 완성을 세지 않고, 다시 켜면 전에 정한 시작일로 이어진다', () async {
       // 시작일이 없으면 고른 적이 없을 때 꺼져 있다.
       expect(library.chaptersOn, isFalse);
+      await library.setNextPeriod(VolumePeriod.days30);
       await library.startFirstVolume(DateTime(2026, 11, 1));
       // 시작일이 있으면 고른 적이 없을 때 켜져 있다.
       expect(library.chaptersOn, isTrue);
@@ -190,6 +198,7 @@ void main() {
     });
 
     test('바꾸는 시작일은 보관한 앞 권이 끝나기 전일 수 없다', () async {
+      await library.setNextPeriod(VolumePeriod.days30);
       await library.startFirstVolume(DateTime(2026, 11, 1));
       today = DateTime(2026, 12, 2, 9);
       await library.startNextVolume();
@@ -240,6 +249,7 @@ void main() {
     });
 
     testWidgets('챕터를 끄면 오프닝 문에 장식이 없다', (tester) async {
+      await library.setNextPeriod(VolumePeriod.days30);
       await library.startFirstVolume(DateTime(2026, 12, 1));
       await library.save(record(date: DateTime(2026, 12, 3)));
       await library.setChaptersOn(false);
@@ -252,6 +262,7 @@ void main() {
     });
 
     testWidgets('새로 기록한 날의 장식이 자란다', (tester) async {
+      await library.setNextPeriod(VolumePeriod.days30);
       await library.startFirstVolume(DateTime(2026, 12, 1));
       await library.save(record(date: DateTime(2026, 12, 3)));
       await showGate(tester);
@@ -272,6 +283,7 @@ void main() {
     });
 
     testWidgets('권이 완성되면 새 다이어리로 넘어가 장식 없는 철문이 된다', (tester) async {
+      await library.setNextPeriod(VolumePeriod.days30);
       await library.startFirstVolume(DateTime(2026, 11, 1));
       await library.save(record(date: DateTime(2026, 11, 20)));
       await showGate(tester);
@@ -289,7 +301,8 @@ void main() {
       expect(find.text(GateScreen.nextVolumeLabel), findsNothing);
     });
 
-    testWidgets('설정의 챕터 카드: 다음 권 기준만 고르고 지금 권 기간은 바뀌지 않는다', (tester) async {
+    testWidgets('설정의 챕터 카드: 다음 챕터 기준만 고르고 지금 챕터 기간은 바뀌지 않는다', (tester) async {
+      await library.setNextPeriod(VolumePeriod.days30);
       await library.startFirstVolume(DateTime(2026, 12, 1));
       await tester.pumpWidget(
         MaterialApp(home: DiarySettingsScreen(library: library)),
@@ -319,10 +332,10 @@ void main() {
       );
       expect(find.text('다이어리를 채워 문을 꾸며보세요'), findsOneWidget);
       expect(find.text(DiarySettingsScreen.chaptersOffNote), findsOneWidget);
-      expect(find.text('2026년 12월 1일 (1권)'), findsOneWidget);
+      expect(find.text('2026년 12월 1일 (챕터 1)'), findsOneWidget);
       expect(find.text('2026년 12월 31일 (2026년 12월 30일까지 기록)'), findsOneWidget);
       expect(
-        find.text('2권을 2026년 12월 31일에 시작하면 2027년 12월 31일에 완성돼요.'),
+        find.text('다음 챕터를 2026년 12월 31일에 시작하면 2027년 12월 31일에 완성돼요.'),
         findsOneWidget,
       );
 
@@ -352,6 +365,21 @@ void main() {
       expect(library.chaptersOn, isTrue);
       expect(find.text(DiarySettingsScreen.noVolumeNote), findsOneWidget);
 
+      // 완성 기준을 고르기 전에는 아무 기준도 골라져 있지 않고 시작일 단추가 꺼져 있다.
+      for (final key in ['15d', '30d', '2m', '6m', '1y', '2y']) {
+        expect(
+          tester.widget<ChoiceChip>(find.byKey(ValueKey('next-$key'))).selected,
+          isFalse,
+        );
+      }
+      final pick = find.byKey(const ValueKey('pick-first-start'));
+      expect(tester.widget<ButtonStyleButton>(pick).onPressed, isNull);
+      final month = find.byKey(const ValueKey('next-30d'));
+      await tester.ensureVisible(month);
+      await tester.tap(month);
+      await tester.pump();
+      expect(tester.widget<ButtonStyleButton>(pick).onPressed, isNotNull);
+
       await tester.ensureVisible(find.text(DiarySettingsScreen.pickStartLabel));
       await tester.tap(find.text(DiarySettingsScreen.pickStartLabel));
       await tester.pumpAndSettle();
@@ -360,7 +388,7 @@ void main() {
 
       expect(library.volume!.start, DateTime(2026, 12, 4));
       expect(library.volume!.period, VolumePeriod.days30);
-      expect(find.text('2026년 12월 4일 (1권)'), findsOneWidget);
+      expect(find.text('2026년 12월 4일 (챕터 1)'), findsOneWidget);
     });
 
     testWidgets('오프닝의 안내는 철문 바로 아래의 글이고 눌러도 열리지 않는다', (tester) async {

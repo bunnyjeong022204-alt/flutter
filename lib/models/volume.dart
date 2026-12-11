@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'story.dart';
 
-/// 설정의 '한 권 완성 기준'. 고정된 일수가 아니라 기기 현지 날짜의 달력으로 센다.
+/// 설정의 챕터 '완성 기준'(코드 이름은 예전대로 volume). 고정된 일수가 아니라 기기 현지 날짜의 달력으로 센다.
 enum VolumePeriod {
   days15('15d', '15일'),
   days30('30d', '30일'),
@@ -16,9 +16,6 @@ enum VolumePeriod {
   /// 저장할 때 쓰는 이름.
   final String key;
   final String label;
-
-  /// 첫 권의 기준(사용자 결정, 2026-12-04).
-  static const first = days30;
 
   static VolumePeriod? fromKey(Object? key) {
     for (final period in values) {

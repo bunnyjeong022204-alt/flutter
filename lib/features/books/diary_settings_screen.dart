@@ -67,18 +67,18 @@ class DiarySettingsScreen extends StatefulWidget {
   static const startDateLabel = '다이어리 시작일';
   static const pickStartLabel = '시작일 정하기';
   static const changeStartLabel = '시작일 바꾸기';
-  static const periodLabel = '다음 권 완성 기준';
-  static const periodNote = '바꾸면 다음 권부터 적용돼요. 지금 권의 기간은 바뀌지 않아요.';
+  static const periodLabel = '다음 챕터 완성 기준';
+  static const periodNote = '바꾸면 다음 챕터부터 적용돼요. 지금 챕터의 기간은 바뀌지 않아요.';
   static const firstPeriodLabel = '완성 기준';
-  static const firstPeriodNote = '첫 권을 시작할 때 쓰는 기준이에요.';
+  static const firstPeriodNote = '첫 챕터를 시작할 때 쓰는 기준이에요. 직접 골라 주세요.';
   static const noVolumeNote =
-      '시작일을 정하면 위에서 고른 완성 기준으로 첫 권이 시작돼요. 시작한 뒤에도 시작일은 여기서 바꿀 수 있어요.';
+      '완성 기준을 고른 뒤 시작일을 정하면 첫 챕터가 시작돼요. 시작한 뒤에도 시작일은 여기서 바꿀 수 있어요.';
   static const startDateHelp = '첫 다이어리를 시작한 날';
 
   /// 챕터 켜기/끄기(2026-12-10 사용자 요청).
   static const chaptersLabel = '챕터 쓰기';
   static const chaptersOffNote =
-      '끄면 챕터 시작일과 오프닝 문의 꽃·잎 장식이 적용되지 않아요. 정해 둔 시작일과 보관한 권은 지우지 않고, '
+      '끄면 챕터 시작일과 오프닝 문의 꽃·잎 장식이 적용되지 않아요. 정해 둔 시작일과 보관한 챕터는 지우지 않고, '
       '다시 켜면 그 날짜로 이어져요.';
 
   /// 오늘의 페이지 그림 만들기(2026-12-10 사용자 요청).
@@ -90,13 +90,13 @@ class DiarySettingsScreen extends StatefulWidget {
 
   static String day(DateTime at) => '${at.year}년 ${at.month}월 ${at.day}일';
 
-  /// 완성되는 날의 전날(이 권의 마지막 날).
+  /// 완성되는 날의 전날(이 챕터의 마지막 날).
   static DateTime lastDay(DiaryVolume volume) =>
       DateTime(volume.end.year, volume.end.month, volume.end.day - 1);
 
-  /// 지금 권이 끝나는 날 바로 다음 권을 시작한다고 할 때의 예상 완성일.
+  /// 지금 챕터가 끝나는 날 바로 다음 챕터를 시작한다고 할 때의 예상 완성일.
   static String nextVolumeHint(DiaryVolume volume, VolumePeriod next) =>
-      '${volume.number + 1}권을 ${day(volume.end)}에 시작하면 '
+      '다음 챕터를 ${day(volume.end)}에 시작하면 '
       '${day(next.endFrom(volume.end))}에 완성돼요.';
   // ── 여러 다이어리(2026-12-10 사용자 요청) ──
   static const diaryPickLabel = '설정할 다이어리';
@@ -130,13 +130,14 @@ class DiarySettingsScreen extends StatefulWidget {
   static const sendingNote =
       '사진 파일과 녹음 소리는 서버로 보내지 않아요. 대화 글과 선택된 관련 기록 일부는 '
       'Render 앱 서버를 거쳐 Google Gemini 무료 등급으로 전송돼 답변에 사용돼요. '
-      'Google은 무료 등급에 입력된 내용을 제품 개선에 사용할 수 있어요. 페이지 글과 그림 장면은 '
-      'Render 서버의 무료 규칙으로 처리해요. 무료 한도에 닿으면 AI 답변 요청을 멈추며 결제를 시도하지 않아요. '
+      'Google은 무료 등급에 입력된 내용을 제품 개선에 사용할 수 있어요. 오늘의 페이지 글과 그림 장면도 '
+      '같은 경로로 Gemini 무료 등급이 만들고, 무료 한도에 닿거나 오류가 나면 Render 서버의 무료 규칙으로 만들어요. '
+      '무료 한도에 닿으면 AI 답변 요청을 멈추며 결제를 시도하지 않아요. '
       'AI 그림을 만들 때는 그 날짜 기록의 제목·글 앞부분과 장면 낱말이 Render 앱 서버를 거쳐 '
       'Cloudflare Workers AI 무료 플랜으로 전송돼 그림에 사용돼요. 사진·사진 스티커·이 기기의 그림은 보내지 않아요. '
       '그림 무료 한도에 닿으면 그날은 그림 요청을 멈추고 털실 그림으로 보여 드리며 결제를 시도하지 않아요. '
       'Render 무료 서버가 잠들면 다시 깨어나는 첫 요청에 약 1분 걸릴 수 있어요. '
-      '음성 입력은 브라우저 또는 Android 기기 안에서 글로 바꿔요. 인식된 글을 보내면 위 대화 경로로 전송돼요. '
+      '음성 입력은 브라우저 안에서 글로 바꿔요. 인식된 글을 보내면 위 대화 경로로 전송돼요. '
       '기기 안 음성 답변을 사용할 수 없는 기기에서는 답을 글로 확인해 주세요.';
 
   final Library library;
@@ -304,6 +305,7 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
     final volume = chapter.volume;
     final finished = chapter.finishedVolumes;
     final next = chapter.nextPeriod;
+    final chosen = chapter.chosenPeriod;
     Widget row(String label, String value) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
@@ -364,7 +366,7 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
                 style: NCBookText.small,
               ),
               const SizedBox(height: 8),
-              _periodChips(next),
+              _periodChips(chosen),
               const SizedBox(height: 12),
               row(DiarySettingsScreen.startDateLabel, '아직 정하지 않았어요'),
               const SizedBox(height: 4),
@@ -376,8 +378,15 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: OutlinedButton.icon(
-                  onPressed: () =>
-                      pickFirstVolumeStart(context, library, diaryId: _diaryId),
+                  key: const ValueKey('pick-first-start'),
+                  // 완성 기준을 고르기 전에는 시작할 수 없다(기본값 없음).
+                  onPressed: chosen == null
+                      ? null
+                      : () => pickFirstVolumeStart(
+                          context,
+                          library,
+                          diaryId: _diaryId,
+                        ),
                   icon: const Icon(Icons.event_outlined, size: 18),
                   label: const Text(DiarySettingsScreen.pickStartLabel),
                 ),
@@ -385,9 +394,9 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
             ] else ...[
               row(
                 DiarySettingsScreen.startDateLabel,
-                '${DiarySettingsScreen.day(volume.start)} (${volume.number}권)',
+                '${DiarySettingsScreen.day(volume.start)} (챕터 ${volume.number})',
               ),
-              row('지금 권 기준', volume.period.label),
+              row('지금 챕터 기준', volume.period.label),
               row(
                 '예상 완성일',
                 '${DiarySettingsScreen.day(volume.end)} '
@@ -416,16 +425,19 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
               _periodChips(next),
               const SizedBox(height: 6),
               Text(
-                DiarySettingsScreen.nextVolumeHint(volume, next),
+                DiarySettingsScreen.nextVolumeHint(
+                  volume,
+                  next ?? volume.period,
+                ),
                 style: NCBookText.small,
               ),
             ],
             if (finished.isNotEmpty) ...[
               const SizedBox(height: 12),
-              const Text('보관한 다이어리', style: NCBookText.body),
+              const Text('보관한 챕터', style: NCBookText.body),
               for (final done in finished.reversed)
                 Text(
-                  '${done.number}권 · ${DiarySettingsScreen.day(done.start)} ~ '
+                  '챕터 ${done.number} · ${DiarySettingsScreen.day(done.start)} ~ '
                   '${DiarySettingsScreen.day(DiarySettingsScreen.lastDay(done))}'
                   ' · 기록한 날 ${chapter.decoratedDates(done).length}일',
                   style: NCBookText.small,
@@ -549,8 +561,9 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
     );
   }
 
-  /// 한 권 완성 기준(15일·30일·2개월·6개월·1년·2년). 고르면 바로 저장되고 다음 권부터 쓰인다.
-  Widget _periodChips(VolumePeriod selected) => Wrap(
+  /// 챕터 완성 기준(15일·30일·2개월·6개월·1년·2년). 고르면 바로 저장되고 다음 챕터부터 쓰인다.
+  /// [selected] 가 없으면 아무것도 고르지 않은 채로 보인다.
+  Widget _periodChips(VolumePeriod? selected) => Wrap(
     spacing: 8,
     runSpacing: 8,
     children: [

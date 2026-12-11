@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -10,6 +11,7 @@ import 'package:night_call/features/books/journal_sheet.dart';
 import 'package:night_call/models/story.dart';
 import 'package:night_call/widgets/open_book.dart';
 import 'package:night_call/services/library.dart';
+import 'package:night_call/services/look_images.dart';
 
 import 'support/fakes.dart';
 
@@ -34,15 +36,24 @@ Future<Uint8List> _realPng() async {
   return data!.buffer.asUint8List();
 }
 
+/// 저장 공간이 모자란 것처럼 사진을 받지 않는 저장소.
+class _FullLookImages extends MemoryLookImages {
+  @override
+  Future<bool> write(String key, Uint8List? bytes) async =>
+      bytes == null ? super.write(key, bytes) : false;
+}
+
 void main() {
   late MemoryStore store;
+  late MemoryLookImages images;
   late Library library;
   late DailyRecord day;
   late Uint8List photo;
 
   setUp(() async {
     store = MemoryStore();
-    library = Library(store);
+    images = MemoryLookImages();
+    library = Library(store, lookImages: images);
     day = record(date: DateTime(2026, 12, 1));
     await library.save(day);
   });
@@ -72,13 +83,17 @@ void main() {
 
     test('사진 자리와 손글씨는 저장했다 그대로 읽는다', () {
       const layout = JournalLayout(
-        photo: PhotoPlacement(
-          x: 0.4,
-          y: 0.3,
-          width: 0.5,
-          aspect: 1.5,
-          rotation: 0.1,
-        ),
+        photos: [
+          PhotoPlacement(
+            x: 0.4,
+            y: 0.3,
+            width: 0.5,
+            aspect: 1.5,
+            rotation: 0.1,
+            id: 'ph_1',
+          ),
+          PhotoPlacement(x: 0.1, y: 0.9, width: 0.3, aspect: 1, id: 'ph_2'),
+        ],
         strokes: [
           InkStroke(
             highlighter: true,
@@ -90,11 +105,56 @@ void main() {
       );
       final back = DailyRecord.fromJson(day.copyWith(journal: layout).toJson())
           .journal;
-      expect(back.photo!.x, 0.4);
-      expect(back.photo!.height, closeTo(0.5 / 1.5, 1e-9));
-      expect(back.photo!.rotation, 0.1);
+      expect(back.photos, hasLength(2));
+      expect(back.photos.first.x, 0.4);
+      expect(back.photos.first.height, closeTo(0.5 / 1.5, 1e-9));
+      expect(back.photos.first.rotation, 0.1);
+      expect(back.photos.map((p) => p.id), ['ph_1', 'ph_2']);
       expect(back.strokes.single.highlighter, isTrue);
       expect(back.strokes.single.points.last.x, 0.3);
+    });
+
+    test('예전 기록의 사진 한 장(photo)도 읽는다', () {
+      final old = JournalLayout.fromJson({
+        'photo': {'x': 0.2, 'y': 0.4, 'w': 0.3, 'ar': 1.0},
+      });
+      expect(old.photos.single.x, 0.2);
+      expect(old.photos.single.id, isNull);
+      expect(old.namingPhotos('legacy_r').photos.single.id, 'legacy_r');
+    });
+  });
+
+  group('예전 사진 옮기기', () {
+    test('localStorage 의 사진을 IndexedDB 로 옮기고 예전 자리를 비운다', () async {
+      final bytes = Uint8List.fromList([9, 8, 7]);
+      final old = MemoryStore();
+      final seed = Library(old);
+      await seed.save(
+        day.copyWith(
+          pageDecor: const JournalLayout(
+            photos: [PhotoPlacement(x: 0.5, y: 0.6, width: 0.4, aspect: 1)],
+          ),
+        ),
+      );
+      // 예전 앱이 남긴 모양: 이름 없는 자리 + 기록 ID 의 사진 한 장.
+      await old.write(
+        'records.v1',
+        old.read('records.v1')!.replaceAll(',"id":"legacy_${day.id}"', ''),
+      );
+      await old.write('journal.photo.v1.${day.id}', base64Encode(bytes));
+
+      final store2 = MemoryLookImages();
+      final opened = Library(old, lookImages: store2);
+      final id = Library.legacyPhotoId(day.id);
+      // IndexedDB 를 읽기 전에도 예전 사진이 보인다.
+      expect(opened.photosFor(opened.recordById(day.id)!), {id: bytes});
+      await opened.lookImagesReady;
+      expect(store2.images['photo:$id'], bytes);
+      expect(old.read('journal.photo.v1.${day.id}'), isEmpty);
+
+      final again = Library(old, lookImages: store2);
+      await again.lookImagesReady;
+      expect(again.photosFor(again.recordById(day.id)!), {id: bytes});
     });
   });
 
@@ -220,24 +280,51 @@ void main() {
 
     Rect pageBox(WidgetTester tester) => tester.getRect(find.byType(DiaryPage));
 
-    testWidgets('사진은 한 장만 붙고, 빼면 다시 붙일 수 있다', (tester) async {
+    testWidgets('사진은 개수 제한 없이 붙고, 고른 사진만 뺀다', (tester) async {
       await openEditor(tester);
       await addPhoto(tester);
-      expect(find.bySemanticsLabel('이 날짜의 사진'), findsOneWidget);
-      expect(find.text(JournalEditorScreen.addPhotoLabel), findsNothing);
+      await addPhoto(tester);
+      await addPhoto(tester);
+      expect(find.bySemanticsLabel('붙인 사진'), findsNWidgets(3));
+      // 사진을 더 붙일 수 있다(2026-12-11 사용자 결정: 개수 제한 없음).
+      expect(find.text(JournalEditorScreen.addPhotoLabel), findsOneWidget);
 
+      // 마지막에 붙인 사진이 골라져 있다. 빼면 그 한 장만 빠진다.
       await tester.tap(find.text(JournalEditorScreen.removePhotoLabel));
       await settle(tester);
-      expect(find.bySemanticsLabel('이 날짜의 사진'), findsNothing);
-
-      await addPhoto(tester);
-      expect(find.bySemanticsLabel('이 날짜의 사진'), findsOneWidget);
+      expect(find.bySemanticsLabel('붙인 사진'), findsNWidgets(2));
+      expect(find.text(JournalEditorScreen.removePhotoLabel), findsNothing);
       await save(tester);
 
-      expect(library.photoFor(day.id), photo);
-      expect(library.recordById(day.id)!.pageDecor!.photo, isNotNull);
-      // 다른 기기 저장 공간에서 다시 읽어도 남아 있다.
-      expect(Library(store).photoFor(day.id), photo);
+      final saved = library.recordById(day.id)!;
+      expect(saved.pageDecor!.photos, hasLength(2));
+      expect(library.photosFor(saved), hasLength(2));
+      expect(library.photosFor(saved).values, everyElement(photo));
+      // 뺀 사진은 이 기기에서도 지운다.
+      expect(
+        images.images.keys.where((k) => k.startsWith('photo:')),
+        hasLength(2),
+      );
+      // 다시 열어도 IndexedDB 에서 읽는다.
+      final again = Library(store, lookImages: images);
+      await again.lookImagesReady;
+      expect(again.photosFor(again.recordById(day.id)!), hasLength(2));
+    });
+
+    testWidgets('저장 공간이 모자라면 사진을 붙이지 않고 알려 준다', (tester) async {
+      final full = Library(store, lookImages: _FullLookImages());
+      photo = (await tester.runAsync(_realPng))!;
+      await host(
+        tester,
+        JournalEditorScreen(
+          library: full,
+          record: day,
+          pickPhoto: () async => photo,
+        ),
+      );
+      await addPhoto(tester);
+      expect(find.text(JournalEditorScreen.photoSpaceNote), findsOneWidget);
+      expect(find.bySemanticsLabel('붙인 사진'), findsNothing);
     });
 
     testWidgets('읽을 수 없는 사진은 붙이지 않고 알려 준다', (tester) async {
@@ -251,7 +338,7 @@ void main() {
       );
       await addPhoto(tester);
       expect(find.textContaining('사진을 열지 못했어요'), findsOneWidget);
-      expect(find.bySemanticsLabel('이 날짜의 사진'), findsNothing);
+      expect(find.bySemanticsLabel('붙인 사진'), findsNothing);
     });
 
     testWidgets('글과 그림을 나누는 단추 없이 한 쪽 전체를 한꺼번에 꾸민다', (tester) async {
@@ -352,9 +439,9 @@ void main() {
       await save(tester);
 
       final saved = Library(store).recordById(day.id)!;
-      final placed = saved.pageDecor!.photo!;
+      final placed = saved.pageDecor!.photos.single;
       expect(placed.y * page.width, lessThan(picture.bottom - page.top));
-      expect(Library(store).photoFor(day.id), photo);
+      expect(library.photosFor(saved).values.single, photo);
       expect(saved.page.seed, day.page.seed);
       expect(saved.page.scene.toJson(), day.page.scene.toJson());
     });
@@ -373,11 +460,19 @@ void main() {
         points: [(x: 0.1, y: 0.1), (x: 0.5, y: 0.1)],
       );
       final real = (await tester.runAsync(_realPng))!;
-      await library.setPhoto(day.id, real);
+      final photoId = (await library.savePhoto(real))!;
       await library.save(
         day.copyWith(
-          journal: const JournalLayout(
-            photo: PhotoPlacement(x: 0.5, y: 0.2, width: 0.4, aspect: 1),
+          journal: JournalLayout(
+            photos: [
+              PhotoPlacement(
+                x: 0.5,
+                y: 0.2,
+                width: 0.4,
+                aspect: 1,
+                id: photoId,
+              ),
+            ],
             strokes: [pageInk],
           ),
           pictureDecor: const JournalLayout(strokes: [pictureInk]),
@@ -406,9 +501,9 @@ void main() {
         closeTo(g.pictureTop + 0.1 * 0.94, 1e-9),
       );
       expect(onPicture.size, closeTo(0.034 * 0.94, 1e-9));
-      expect(decor.photo!.x, 0.5);
-      expect(decor.photo!.width, 0.4);
-      expect(library.photoFor(day.id), real);
+      expect(decor.photos.single.x, 0.5);
+      expect(decor.photos.single.width, 0.4);
+      expect(library.photosFor(saved), {photoId: real});
     });
 
     testWidgets('바꾼 것을 버리면 저장된 다이어리는 그대로다', (tester) async {
@@ -419,8 +514,11 @@ void main() {
       await tester.tap(find.text('버리기'));
       await settle(tester);
 
-      expect(library.photoFor(day.id), isNull);
+      expect(library.photosFor(library.recordById(day.id)!), isEmpty);
       expect(library.recordById(day.id)!.pageDecor, isNull);
+      // 붙였다가 버린 사진은 이 기기에서도 지운다.
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      expect(images.images.keys.where((k) => k.startsWith('photo:')), isEmpty);
     });
   });
 
@@ -445,7 +543,13 @@ void main() {
 
   testWidgets('글은 사진 자리를 피해 흐른다', (tester) async {
     const width = 360.0;
-    const photo = PhotoPlacement(x: 0.45, y: 0.22, width: 0.45, aspect: 1);
+    const photo = PhotoPlacement(
+      x: 0.45,
+      y: 0.22,
+      width: 0.45,
+      aspect: 1,
+      id: 'ph_1',
+    );
     final text = List.filled(30, '오늘은 비가 와서 우산을 쓰고 걸었다.').join(' ');
     await tester.pumpWidget(
       MaterialApp(
@@ -457,8 +561,8 @@ void main() {
               child: JournalSheet(
                 date: '2026년 12월 1일',
                 text: text,
-                layout: const JournalLayout(photo: photo),
-                photo: _png,
+                layout: const JournalLayout(photos: [photo]),
+                photos: {'ph_1': _png},
               ),
             ),
           ),

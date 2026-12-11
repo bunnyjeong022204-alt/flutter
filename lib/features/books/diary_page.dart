@@ -77,6 +77,7 @@ class PageGeometry {
       width: p.width,
       aspect: p.aspect,
       rotation: p.rotation,
+      id: p.id,
     );
   }
 
@@ -88,6 +89,7 @@ class PageGeometry {
       width: p.width * pictureWidth,
       aspect: p.aspect,
       rotation: p.rotation,
+      id: p.id,
     );
   }
 
@@ -103,7 +105,7 @@ class PageGeometry {
   );
 
   /// 이 쪽에 그릴 꾸밈 전체(쪽 좌표). 쪽 꾸밈이 있으면 그대로 쓰고, 예전 글 쪽·그림 꾸밈이
-  /// 남아 있으면 같은 자리로 바꿔 함께 둔다. 사진은 날짜마다 한 장이다.
+  /// 남아 있으면 같은 자리로 바꿔 함께 둔다. 예전 꾸밈의 사진은 한 장뿐이었다.
   JournalLayout decorFor(DailyRecord record) {
     final page = record.pageDecor;
     final journal = record.journal;
@@ -111,12 +113,13 @@ class PageGeometry {
     if (journal.isEmpty && picture.isEmpty) {
       return page ?? const JournalLayout();
     }
-    final photo =
-        page?.photo ??
-        (journal.photo == null ? null : photoFromSheet(journal.photo!)) ??
-        (picture.photo == null ? null : photoFromPicture(picture.photo!));
+    final photos = (page?.photos.isNotEmpty ?? false)
+        ? page!.photos
+        : journal.photos.isNotEmpty
+        ? [for (final p in journal.photos) photoFromSheet(p)]
+        : [for (final p in picture.photos) photoFromPicture(p)];
     return JournalLayout(
-      photo: photo,
+      photos: photos,
       strokes: [
         for (final s in journal.strokes) _mapStroke(s, fromSheet, 1),
         for (final s in picture.strokes)
@@ -127,15 +130,17 @@ class PageGeometry {
   }
 
   /// 쪽 좌표의 사진을 글 종이 좌표로. 글이 사진 둘레를 피해 흐르는 데만 쓴다.
-  PhotoPlacement? photoOnSheet(PhotoPlacement? p) => p == null
-      ? null
-      : PhotoPlacement(
-          x: p.x,
-          y: p.y - textTop,
-          width: p.width,
-          aspect: p.aspect,
-          rotation: p.rotation,
-        );
+  List<PhotoPlacement> photosOnSheet(List<PhotoPlacement> photos) => [
+    for (final p in photos)
+      PhotoPlacement(
+        x: p.x,
+        y: p.y - textTop,
+        width: p.width,
+        aspect: p.aspect,
+        rotation: p.rotation,
+        id: p.id,
+      ),
+  ];
 
   /// 꾸밈이 내려가는 가장 아래(쪽 좌표). 글보다 아래에 그렸으면 쪽을 그만큼 늘린다.
   static double decorBottom(JournalLayout decor, {InkStroke? live}) {
@@ -145,7 +150,7 @@ class PageGeometry {
         bottom = math.max(bottom, p.y + s.size);
       }
     }
-    if (decor.photo case final p?) {
+    for (final p in decor.photos) {
       final r = math.sqrt(p.width * p.width + p.height * p.height) / 2;
       bottom = math.max(bottom, p.y + p.height / 2 + r);
     }
@@ -159,7 +164,7 @@ class DiaryPage extends StatelessWidget {
   const DiaryPage({
     super.key,
     required this.record,
-    required this.photo,
+    this.photos = const {},
     required this.showsOriginal,
     this.number,
     this.onOpenPicture,
@@ -175,7 +180,9 @@ class DiaryPage extends StatelessWidget {
   static const maxWidth = 560.0;
 
   final DailyRecord record;
-  final Uint8List? photo;
+
+  /// 이 쪽에 붙인 사진들(이름 → 바이트, [Library.photosFor]).
+  final Map<String, Uint8List> photos;
   final bool showsOriginal;
   final int? number;
   final VoidCallback? onOpenPicture;
@@ -206,7 +213,9 @@ class DiaryPage extends StatelessWidget {
         final title = showsOriginal ? null : record.page.title;
         final text = showsOriginal ? record.originalText : record.page.body;
         // 글은 쪽 위의 사진을 피해 흐른다. 사진 자체는 쪽 꾸밈 층에서 그린다.
-        final sheetLayout = JournalLayout(photo: g.photoOnSheet(shown.photo));
+        final sheetLayout = JournalLayout(
+          photos: g.photosOnSheet(shown.photos),
+        );
         final sheetHeight =
             JournalSheet.heightFor(
               w,
@@ -296,7 +305,7 @@ class DiaryPage extends StatelessWidget {
                 Positioned.fill(
                   child: PageDecorLayer(
                     decor: shown,
-                    photo: photo,
+                    photos: photos,
                     liveStroke: liveStroke,
                   ),
                 ),
@@ -316,13 +325,15 @@ class PageDecorLayer extends StatelessWidget {
   const PageDecorLayer({
     super.key,
     required this.decor,
-    this.photo,
+    this.photos = const {},
     this.liveStroke,
     this.window,
   });
 
   final JournalLayout decor;
-  final Uint8List? photo;
+
+  /// 사진 이름 → 바이트.
+  final Map<String, Uint8List> photos;
   final InkStroke? liveStroke;
   final Rect? window;
 
@@ -347,8 +358,9 @@ class PageDecorLayer extends StatelessWidget {
               fit: StackFit.expand,
               clipBehavior: Clip.none,
               children: [
-                if (decor.photo case final p? when photo != null)
-                  PhotoSticker(placement: p, photo: photo!, width: pageWidth),
+                for (final p in decor.photos)
+                  if (photos[p.id] case final bytes?)
+                    PhotoSticker(placement: p, photo: bytes, width: pageWidth),
                 CustomPaint(
                   painter: InkPainter(
                     strokes,
@@ -383,7 +395,7 @@ class PageDecorLayer extends StatelessWidget {
 Future<void> showPictureZoom(
   BuildContext context, {
   required DailyRecord record,
-  Uint8List? photo,
+  Map<String, Uint8List> photos = const {},
 }) => Navigator.push<void>(
   context,
   PageRouteBuilder(
@@ -392,19 +404,23 @@ Future<void> showPictureZoom(
     barrierDismissible: true,
     barrierLabel: PictureZoomScreen.closeLabel,
     transitionDuration: const Duration(milliseconds: 220),
-    pageBuilder: (_, _, _) => PictureZoomScreen(record: record, photo: photo),
+    pageBuilder: (_, _, _) => PictureZoomScreen(record: record, photos: photos),
     transitionsBuilder: (_, animation, _, child) =>
         FadeTransition(opacity: animation, child: child),
   ),
 );
 
 class PictureZoomScreen extends StatelessWidget {
-  const PictureZoomScreen({super.key, required this.record, this.photo});
+  const PictureZoomScreen({
+    super.key,
+    required this.record,
+    this.photos = const {},
+  });
 
   static const closeLabel = '닫기';
 
   final DailyRecord record;
-  final Uint8List? photo;
+  final Map<String, Uint8List> photos;
 
   @override
   Widget build(BuildContext context) {
@@ -437,7 +453,7 @@ class PictureZoomScreen extends StatelessWidget {
                               ? null
                               : PageDecorLayer(
                                   decor: decor,
-                                  photo: photo,
+                                  photos: photos,
                                   window: g.pictureRect,
                                 ),
                         );

@@ -356,7 +356,7 @@ class DailyRecord {
   final JournalLayout journal;
 
   /// 그림 위에 얹은 손글씨·형광펜. 그림(장면)과 따로 저장해 원본 그림은 그대로 둔다.
-  /// 좌표는 그림 칸 너비를 1로 잰 값이다. 사진은 날짜마다 한 장이라 글 쪽에만 붙인다.
+  /// 좌표는 그림 칸 너비를 1로 잰 값이다. 예전 기록에서 읽기만 하고, 새 꾸밈은 [pageDecor] 에 둔다.
   final JournalLayout pictureDecor;
 
   /// 날짜 한 쪽 전체에 얹은 꾸밈(사진 스티커, 손글씨, 형광펜). 좌표는 쪽 너비를 1로 잰 값이고
@@ -460,14 +460,20 @@ class DailyRecord {
 }
 
 /// 일지 한 쪽의 꾸밈. 좌표는 모두 종이 너비를 1로 잰 값이라 화면 크기가 달라도 같은 자리에 온다.
-/// 사진 자체는 이 기기의 저장소에 따로 두고([Library.photoFor]) 여기에는 자리만 둔다.
+/// 사진 자체는 이 기기의 저장소(IndexedDB)에 따로 두고([Library.photosFor]) 여기에는 자리와 이름만 둔다.
+/// 사진 스티커는 개수 제한이 없다(2026-12-11 사용자 결정). 예전의 사진 한 장(`photo`)도 읽는다.
 class JournalLayout {
-  const JournalLayout({this.photo, this.strokes = const []});
+  const JournalLayout({this.photos = const [], this.strokes = const []});
 
   factory JournalLayout.fromJson(Map<String, dynamic> json) => JournalLayout(
-    photo: json['photo'] is Map<String, dynamic>
-        ? PhotoPlacement.fromJson(json['photo'] as Map<String, dynamic>)
-        : null,
+    photos: [
+      if (json['photos'] is List)
+        for (final p in json['photos'] as List)
+          if (p is Map<String, dynamic>) PhotoPlacement.fromJson(p),
+      // 예전 기록: 날짜마다 한 장, 이름 없이 자리만 있었다.
+      if (json['photos'] is! List && json['photo'] is Map<String, dynamic>)
+        PhotoPlacement.fromJson(json['photo'] as Map<String, dynamic>),
+    ],
     strokes: [
       if (json['strokes'] is List)
         for (final s in json['strokes'] as List)
@@ -475,24 +481,31 @@ class JournalLayout {
     ],
   );
 
-  final PhotoPlacement? photo;
+  /// 붙인 순서대로. 뒤의 사진이 위에 놓인다.
+  final List<PhotoPlacement> photos;
   final List<InkStroke> strokes;
 
-  bool get isEmpty => photo == null && strokes.isEmpty;
+  bool get isEmpty => photos.isEmpty && strokes.isEmpty;
 
-  JournalLayout withPhoto(PhotoPlacement? photo) =>
-      JournalLayout(photo: photo, strokes: strokes);
+  JournalLayout withPhotos(List<PhotoPlacement> photos) =>
+      JournalLayout(photos: photos, strokes: strokes);
 
   JournalLayout withStrokes(List<InkStroke> strokes) =>
-      JournalLayout(photo: photo, strokes: strokes);
+      JournalLayout(photos: photos, strokes: strokes);
+
+  /// 이름 없는(예전) 사진에 [id] 를 붙인다.
+  JournalLayout namingPhotos(String id) => photos.every((p) => p.id != null)
+      ? this
+      : withPhotos([for (final p in photos) p.id == null ? p.withId(id) : p]);
 
   Map<String, dynamic> toJson() => {
-    if (photo != null) 'photo': photo!.toJson(),
+    if (photos.isNotEmpty) 'photos': [for (final p in photos) p.toJson()],
     if (strokes.isNotEmpty) 'strokes': [for (final s in strokes) s.toJson()],
   };
 }
 
 /// 종이 위 사진의 자리. [x], [y], [width] 는 종이 너비 기준, [aspect] 는 사진의 가로/세로.
+/// [id] 는 이 기기 저장소의 사진 이름이다. 예전 기록의 사진은 이름이 없다(null).
 class PhotoPlacement {
   const PhotoPlacement({
     required this.x,
@@ -500,9 +513,11 @@ class PhotoPlacement {
     required this.width,
     required this.aspect,
     this.rotation = 0,
+    this.id,
   });
 
   factory PhotoPlacement.fromJson(Map<String, dynamic> json) => PhotoPlacement(
+    id: json['id'] is String ? json['id'] as String : null,
     x: (json['x'] as num).toDouble(),
     y: (json['y'] as num).toDouble(),
     width: (json['w'] as num).toDouble(),
@@ -518,7 +533,18 @@ class PhotoPlacement {
   /// 라디안.
   final double rotation;
 
+  final String? id;
+
   double get height => width / aspect;
+
+  PhotoPlacement withId(String id) => PhotoPlacement(
+    x: x,
+    y: y,
+    width: width,
+    aspect: aspect,
+    rotation: rotation,
+    id: id,
+  );
 
   PhotoPlacement copyWith({
     double? x,
@@ -531,9 +557,11 @@ class PhotoPlacement {
     width: width ?? this.width,
     aspect: aspect,
     rotation: rotation ?? this.rotation,
+    id: id,
   );
 
   Map<String, dynamic> toJson() => {
+    'id': ?id,
     'x': x,
     'y': y,
     'w': width,

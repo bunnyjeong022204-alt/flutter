@@ -82,9 +82,9 @@ void main() {
       expect(a.firstSavedAt, DateTime(2026, 11, 1, 9));
       expect(a.additions, ['덧붙인 글']);
       expect(a.originalEdit, '고친 원문');
-      expect(a.pageDecor!.photo!.width, 0.5);
+      expect(a.pageDecor!.photos.single.width, 0.5);
       // 사진, 대화 초안, 다른 설정은 그대로다.
-      expect(library.photoFor('record_a'), isNotNull);
+      expect(library.photosFor(a), hasLength(1));
       expect(library.drafts.single.sessionId, 'draft-1');
       expect(library.journalShowsOriginal, isFalse);
     });
@@ -250,6 +250,7 @@ void main() {
     });
 
     test('챕터 정보는 기본 다이어리에 저장되고 다른 다이어리의 기록은 장식에 세지 않는다', () async {
+      await library.setNextPeriod(VolumePeriod.days30);
       await library.startFirstVolume(DateTime(2026, 12, 1));
       final trip = (await library.createDiary(name: '여행'))!;
       await library.save(record(date: DateTime(2026, 12, 2)));

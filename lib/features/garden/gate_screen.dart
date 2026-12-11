@@ -31,13 +31,13 @@ class GateScreen extends StatefulWidget {
   /// 철문 바로 아래의 안내 문구. 글자일 뿐 누르는 곳이 아니다(대문을 누르면 열린다).
   static const inviteLabel = '터치로 열어주세요';
 
-  /// 지금 권이 완성되었을 때.
-  static const nextVolumeLabel = '새 다이어리 시작';
+  /// 지금 챕터가 완성되었을 때.
+  static const nextVolumeLabel = '새 챕터 시작';
 
   static String nextVolumeQuestion(DiaryVolume done, VolumePeriod next) =>
-      '${done.number}권이 완성됐어요. ${done.number}권을 보관하고 오늘 시작하는 '
-      '${done.number + 1}권으로 넘어갈까요? 정원문은 장식 없는 철문으로 돌아가요. '
-      '새 권의 완성 기준은 ${next.label}이에요.';
+      '챕터 ${done.number}의 기간을 다 채웠어요. 이 챕터를 보관하고 오늘 시작하는 '
+      '새 챕터로 넘어갈까요? 정원문은 장식 없는 철문으로 돌아가요. '
+      '새 챕터의 완성 기준은 ${next.label}이에요.';
 
   /// 새로 기록한 날의 장식이 자라는 시간.
   static const growDuration = Duration(milliseconds: 1400);
@@ -129,7 +129,10 @@ class _GateScreenState extends State<GateScreen> with TickerProviderStateMixin {
     if (done == null) return;
     final ok = await confirmAction(
       context,
-      message: GateScreen.nextVolumeQuestion(done, widget.library.nextPeriod),
+      message: GateScreen.nextVolumeQuestion(
+        done,
+        widget.library.nextPeriod ?? done.period,
+      ),
       action: GateScreen.nextVolumeLabel,
     );
     if (!ok || !mounted) return;

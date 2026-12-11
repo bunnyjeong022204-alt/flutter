@@ -73,8 +73,11 @@ class Library extends ChangeNotifier {
     _recordsRawAtStart = _store.read(_recordsKey);
     _records = [
       for (final record in _load(_recordsKey, DailyRecord.fromJson))
-        record.diaryId == null ? record.inDiary(_legacyDiaryId) : record,
+        _namePhotos(
+          record.diaryId == null ? record.inDiary(_legacyDiaryId) : record,
+        ),
     ];
+    _readLegacyPhotos();
     _drafts = _load(_draftsKey, CallDraft.fromJson);
     lookImagesReady = _loadLookImages();
     migrated = _migrate();
@@ -86,7 +89,12 @@ class Library extends ChangeNotifier {
   static const _legacyTextHiddenKey = 'pictureBook.textHidden.v1';
   static const _settingsKey = 'diary.settings.v1';
   static const _soundKey = 'app.sound.v1';
+
+  /// 예전 사진 자리(날짜마다 한 장, localStorage base64). 읽어서 IndexedDB 로 옮긴 뒤 비운다.
   static const _photoPrefix = 'journal.photo.v1.';
+
+  /// 꾸미기 사진 스티커(IndexedDB, 2026-12-11 사용자 결정: 개수 제한 없음).
+  static const _photoStorePrefix = 'photo:';
   static const _gardenKey = 'garden.volume.v1';
   static const _lookKey = 'app.look.v1';
   static const _todayPictureKey = 'app.todayPicture.v1';
@@ -194,9 +202,7 @@ class Library extends ChangeNotifier {
       ]);
       if (!kept) return false;
       for (final record in gone) {
-        if (photoFor(record.id) != null) {
-          await _store.write('$_photoPrefix${record.id}', '');
-        }
+        await _forgetLegacyPhoto(record.id);
       }
     }
     if (_drafts.any((d) => d.diaryId == id)) {
@@ -353,6 +359,11 @@ class Library extends ChangeNotifier {
     final saved = await _lookImages.readAll();
     var changed = false;
     for (final MapEntry(:key, :value) in saved.entries) {
+      if (key.startsWith(_photoStorePrefix)) {
+        _photoCache[key.substring(_photoStorePrefix.length)] = value;
+        changed = true;
+        continue;
+      }
       if (key.startsWith(_picturePrefix)) {
         PagePictures.put(key.substring(_picturePrefix.length), value);
         changed = true;
@@ -368,6 +379,118 @@ class Library extends ChangeNotifier {
     if (changed) notifyListeners();
     // 지난번에 만들고 쓰지 않은 AI 그림을 치운다. 불러오기를 기다리게 하지 않는다.
     unawaited(_sweepPictures());
+    // 옮길 예전 사진이 없으면 기다리지 않는다.
+    if (_photoCache.keys.any((id) => id.startsWith('legacy_'))) {
+      await _moveLegacyPhotos();
+    }
+    unawaited(_sweepPhotos());
+  }
+
+  // ── 꾸미기 사진 스티커(2026-12-11 사용자 결정) ──
+
+  /// 이 기기에 둔 사진(이름 → 바이트). IndexedDB 를 다 읽기 전에는 예전 사진만 있다.
+  final _photoCache = <String, Uint8List>{};
+
+  /// 꾸미기에서 붙였지만 아직 기록에 저장하지 않은 사진. 저장 전에는 치우지 않는다.
+  final _freshPhotos = <String>{};
+
+  /// 예전 기록의 이름 없는 사진(날짜마다 한 장)이 쓰는 이름.
+  static String legacyPhotoId(String recordId) => 'legacy_$recordId';
+
+  /// 예전 사진에 이름을 붙인다. 저장된 원본은 꾸미기에서 다시 저장할 때 바뀐다.
+  static DailyRecord _namePhotos(DailyRecord record) {
+    final id = legacyPhotoId(record.id);
+    final page = record.pageDecor?.namingPhotos(id);
+    final journal = record.journal.namingPhotos(id);
+    final picture = record.pictureDecor.namingPhotos(id);
+    if (identical(page, record.pageDecor) &&
+        identical(journal, record.journal) &&
+        identical(picture, record.pictureDecor)) {
+      return record;
+    }
+    return record.copyWith(
+      pageDecor: page,
+      journal: journal,
+      pictureDecor: picture,
+    );
+  }
+
+  /// 기록에 붙은 사진 이름들(예전 글 쪽·그림 꾸밈 포함).
+  static Iterable<String> _photoIdsOf(DailyRecord record) => {
+    for (final layout in [
+      ?record.pageDecor,
+      record.journal,
+      record.pictureDecor,
+    ])
+      for (final p in layout.photos) ?p.id,
+  };
+
+  /// 예전 자리(localStorage)에 남은 사진을 먼저 읽어 둔다. IndexedDB 로 옮기기 전에도 보인다.
+  void _readLegacyPhotos() {
+    for (final record in _records) {
+      final raw = _store.read('$_photoPrefix${record.id}');
+      if (raw == null || raw.isEmpty) continue;
+      try {
+        _photoCache[legacyPhotoId(record.id)] = base64Decode(raw);
+      } on FormatException {
+        continue;
+      }
+    }
+  }
+
+  /// 예전 사진을 IndexedDB 로 옮기고, 옮긴 것만 예전 자리에서 비운다.
+  /// 옮기지 못하면 예전 자리에 그대로 두고 다음에 다시 시도한다.
+  Future<void> _moveLegacyPhotos() async {
+    for (final record in [..._records]) {
+      final key = '$_photoPrefix${record.id}';
+      final raw = _store.read(key);
+      if (raw == null || raw.isEmpty) continue;
+      final id = legacyPhotoId(record.id);
+      final bytes = _photoCache[id];
+      if (bytes == null) continue;
+      if (!await _lookImages.write('$_photoStorePrefix$id', bytes)) continue;
+      await _store.write(key, '');
+    }
+  }
+
+  /// 한 기록에 붙은 사진들(이름 → 바이트). 아직 읽지 못한 사진은 빠진다.
+  Map<String, Uint8List> photosFor(DailyRecord record) => {
+    for (final id in _photoIdsOf(record)) id: ?_photoCache[id],
+  };
+
+  /// 이름으로 사진 하나. 꾸미기 화면이 새로 붙인 사진을 보여 줄 때 쓴다.
+  Uint8List? photoById(String id) => _photoCache[id];
+
+  /// 꾸미기 사진 한 장을 이 브라우저(IndexedDB)에 둔다. 서버로 보내지 않고 암호화하지 않는다.
+  /// 저장 공간이 모자라거나 저장하지 못하면 null. 기록에는 돌려준 이름만 적는다.
+  Future<String?> savePhoto(Uint8List bytes) async {
+    if (bytes.isEmpty || bytes.length > maxLookImageBytes) return null;
+    final id = 'ph_${now().microsecondsSinceEpoch}';
+    _freshPhotos.add(id);
+    if (!await _lookImages.write('$_photoStorePrefix$id', bytes)) {
+      _freshPhotos.remove(id);
+      return null;
+    }
+    _photoCache[id] = bytes;
+    return id;
+  }
+
+  /// 꾸미기를 저장하거나 버린 뒤, 어느 기록에도 붙지 않은 새 사진을 치운다.
+  Future<void> forgetFreshPhotos() async {
+    _freshPhotos.clear();
+    await _sweepPhotos();
+  }
+
+  /// 어느 기록에도 붙지 않은 사진을 지운다. 기록을 읽지 못했으면 아무것도 지우지 않는다.
+  Future<void> _sweepPhotos() async {
+    if (_damagedKeys.contains(_recordsKey)) return;
+    final used = {for (final r in _records) ..._photoIdsOf(r)};
+    for (final id in _photoCache.keys.toList()) {
+      if (used.contains(id) || _freshPhotos.contains(id)) continue;
+      if (await _lookImages.write('$_photoStorePrefix$id', null)) {
+        _photoCache.remove(id);
+      }
+    }
   }
 
   // ── AI 그림(2026-12-11 사용자 결정) ──
@@ -494,7 +617,7 @@ class Library extends ChangeNotifier {
   bool get chaptersOn => _gate.on;
   DiaryVolume? get activeVolume => _gate.activeVolume;
   Future<bool> setChaptersOn(bool on) => _gate.setOn(on);
-  VolumePeriod get nextPeriod => _gate.nextPeriod;
+  VolumePeriod? get nextPeriod => _gate.nextPeriod;
   List<DiaryVolume> get finishedVolumes => _gate.finishedVolumes;
   Set<String> decoratedDates([DiaryVolume? of]) => _gate.decoratedDates(of);
   bool get volumeComplete => _gate.complete;
@@ -561,27 +684,6 @@ class Library extends ChangeNotifier {
     }
   }
 
-  /// 날짜(기록)마다 하나인 일지 사진. 이 기기에만 있고 서버로 보내지 않는다.
-  Uint8List? photoFor(String recordId) {
-    final raw = _store.read('$_photoPrefix$recordId');
-    if (raw == null || raw.isEmpty) return null;
-    try {
-      return base64Decode(raw);
-    } on FormatException {
-      return null;
-    }
-  }
-
-  /// 사진을 바꾸거나(bytes) 뺀다(null). 하루 한 장이라 새 사진은 이전 사진을 대신한다.
-  Future<bool> setPhoto(String recordId, Uint8List? bytes) async {
-    final ok = await _store.write(
-      '$_photoPrefix$recordId',
-      bytes == null ? '' : base64Encode(bytes),
-    );
-    if (ok) notifyListeners();
-    return ok;
-  }
-
   /// 기본 다이어리의 기록. 날짜가 빠른 것부터. 기록하지 않은 날은 페이지가 없다.
   /// 아직 다이어리를 고르는 화면이 없어 기존 화면은 모두 기본 다이어리를 본다.
   List<DailyRecord> get records => recordsIn(defaultDiaryId);
@@ -644,7 +746,7 @@ class Library extends ChangeNotifier {
 
   /// 기록을 지운다. 그 기록에만 붙어 있던 사진도 함께 지운다.
   Future<bool> delete(String id) async {
-    if (photoFor(id) != null) await _store.write('$_photoPrefix$id', '');
+    await _forgetLegacyPhoto(id);
     return _replaceRecords([
       for (final r in _records)
         if (r.id != id) r,
@@ -669,10 +771,9 @@ class Library extends ChangeNotifier {
   Future<bool> deleteEverything() async {
     // 기록에 붙은 AI 그림도 함께 지운다(기록을 비우면 치워진다).
     _freshPictures.clear();
+    _freshPhotos.clear();
     for (final record in _records) {
-      if (photoFor(record.id) != null) {
-        await _store.write('$_photoPrefix${record.id}', '');
-      }
+      await _forgetLegacyPhoto(record.id);
     }
     final drafts = await _replaceDrafts([]);
     final records = await _replaceRecords([]);
@@ -696,7 +797,15 @@ class Library extends ChangeNotifier {
     return drafts && records && garden && backups;
   }
 
-  Future<bool> _replaceRecords(List<DailyRecord> next) async {
+  /// 예전 자리(localStorage)에 남은 그 기록의 사진을 비운다.
+  Future<void> _forgetLegacyPhoto(String recordId) async {
+    final key = '$_photoPrefix$recordId';
+    final raw = _store.read(key);
+    if (raw != null && raw.isNotEmpty) await _store.write(key, '');
+  }
+
+  Future<bool> _replaceRecords(List<DailyRecord> records) async {
+    final next = [for (final r in records) _namePhotos(r)];
     final ok = await _store.write(
       _recordsKey,
       jsonEncode([for (final r in next) r.toJson()]),
@@ -705,6 +814,8 @@ class Library extends ChangeNotifier {
       _records = next;
       notifyListeners();
       unawaited(_sweepPictures());
+      // 지운 기록에만 붙어 있던 사진도 치운다.
+      unawaited(_sweepPhotos());
     }
     return ok;
   }
@@ -780,9 +891,12 @@ class DiaryChapter {
   /// 챕터를 켜거나 끈다. 시작일·권 번호·보관한 권은 지우지 않는다.
   Future<bool> setOn(bool value) => _write({..._data, 'enabled': value});
 
-  /// 다음 권부터 쓸 '한 권 완성 기준'. 지금 권에는 적용하지 않는다.
-  VolumePeriod get nextPeriod =>
-      VolumePeriod.fromKey(_data['next']) ?? VolumePeriod.first;
+  /// 사용자가 직접 고른 완성 기준. 고르기 전에는 없다(기본값을 두지 않는다, 2026-12-11 사용자 결정).
+  VolumePeriod? get chosenPeriod => VolumePeriod.fromKey(_data['next']);
+
+  /// 다음 챕터부터 쓸 완성 기준. 지금 챕터에는 적용하지 않는다.
+  /// 고르지 않았으면 지금 챕터의 기준을 이어 쓰고, 챕터가 아직 없으면 없다.
+  VolumePeriod? get nextPeriod => chosenPeriod ?? volume?.period;
 
   /// 완성해 보관한 권. 오래된 것부터.
   List<DiaryVolume> get finishedVolumes => [
@@ -812,11 +926,12 @@ class DiaryChapter {
   Future<bool> setShown(Set<String> dates) =>
       _write({..._data, 'shown': dates.toList()..sort()});
 
-  /// 첫 권을 사용자가 고른 날짜로 시작한다. 기준은 고른 기준, 고른 적이 없으면 30일.
-  /// 이미 권이 있으면 바꾸지 않는다.
+  /// 첫 챕터를 사용자가 고른 날짜와 기준으로 시작한다. 기준을 고르지 않았으면 시작하지 않는다
+  /// (30일 같은 기본값을 두지 않는다, 2026-12-11 사용자 결정). 이미 챕터가 있으면 바꾸지 않는다.
   Future<bool> startFirst(DateTime start) async {
-    if (volume != null) return false;
-    final first = DiaryVolume(number: 1, start: start, period: nextPeriod);
+    final period = chosenPeriod;
+    if (volume != null || period == null) return false;
+    final first = DiaryVolume(number: 1, start: start, period: period);
     return _write({..._data, 'current': first.toJson(), 'shown': <String>[]});
   }
 
@@ -854,7 +969,7 @@ class DiaryChapter {
     final next = DiaryVolume(
       number: current.number + 1,
       start: _library.now(),
-      period: nextPeriod,
+      period: nextPeriod ?? current.period,
     );
     return _write({
       ..._data,

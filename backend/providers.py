@@ -1,4 +1,4 @@
-"""로컬 Ollama, 승인된 Gemini 무료 등급, 로컬 규칙 제공자."""
+"""승인된 Gemini 무료 등급과 로컬 무료 규칙(mock) 제공자."""
 import json
 import logging
 import os
@@ -19,15 +19,15 @@ from prompts import (BACKGROUNDS, CRISIS_FOOTER, CRISIS_NOTE, EXPRESSIONS, OBJEC
 log = logging.getLogger("nightcall")
 
 MOCK_CLOSINGS = [
-    "더 떠오르는 이야기가 있으면 천천히 말씀해 주세요. 오늘은 이 정도면 끊기를 눌러 페이지를 만들어도 좋아요.",
-    "더 이야기하고 싶은 게 있나요? 없다면 끊기를 눌러 오늘의 페이지를 만들어도 괜찮아요.",
-    "오늘 일을 충분히 들려주셨어요. 마음에 더 남은 이야기가 있으면 이어가고, 아니면 끊기를 눌러 페이지를 만들어도 좋아요.",
+    "더 떠오르는 이야기가 있으면 천천히 말씀해 주세요. 오늘은 이 정도면 일기 끝을 눌러 페이지를 만들어도 좋아요.",
+    "더 이야기하고 싶은 게 있나요? 없다면 일기 끝을 눌러 오늘의 페이지를 만들어도 괜찮아요.",
+    "오늘 일을 충분히 들려주셨어요. 마음에 더 남은 이야기가 있으면 이어가고, 아니면 일기 끝을 눌러 페이지를 만들어도 좋아요.",
 ]
 
 MOCK_FALLBACKS = [
     "천천히 더 들려주세요.",
     "네, 듣고 있어요.",
-    "말씀해 주셔서 고마워요. 더 이야기하셔도 되고, 끊기를 눌러 정리해도 좋아요.",
+    "말씀해 주셔서 고마워요. 더 이야기하셔도 되고, 일기 끝을 눌러 정리해도 좋아요.",
 ]
 
 class ProviderError(Exception):
@@ -79,7 +79,7 @@ class Provider:
         # 덜어낸 말의 절반쯤은 사용자 말이다.
         turns = sum(m["role"] == "user" for m in msgs) + omitted // 2
         guidance = "" if crisis else self._conversation_guidance(turns)
-        # 늘 같은 SYSTEM_PROMPT 를 맨 앞에 둬서, Ollama 가 앞부분 계산을 다시 쓰게 한다.
+        # 늘 같은 SYSTEM_PROMPT 를 맨 앞에 둔다.
         system = (SYSTEM_PROMPT + (omitted_note(omitted) if omitted else "")
                   + memory_note(memories, today) + guidance)
         return system + (CRISIS_NOTE if crisis else ""), msgs, crisis
@@ -169,14 +169,14 @@ class MockProvider(Provider):
         """임시 응답 후보. 앞에서부터 아직 하지 않은 말을 쓴다. n 은 이야기가 담긴 사용자 말의 수."""
         text = latest.strip()
         if re.search(r"(끝|그만|할 말 없|다예요|다에요|저장|마칠|끊을게)", text):
-            return ["네, 들려주셔서 고마워요. 끊기를 누르면 오늘 이야기로 페이지를 만들 수 있어요.",
-                    "네, 오늘은 여기까지 해요. 끊기를 누르면 페이지를 만들어 드릴게요."]
+            return ["네, 들려주셔서 고마워요. 일기 끝을 누르면 오늘 이야기로 페이지를 만들 수 있어요.",
+                    "네, 오늘은 여기까지 해요. 일기 끝을 누르면 페이지를 만들어 드릴게요."]
         if cls._mock_correction(text):
             return ["아, 제가 잘못 알아들었네요. 고쳐 주신 대로 이어서 들을게요. 그다음엔 어떻게 됐어요?",
                     "아, 그렇군요. 말씀하신 쪽으로 기억할게요. 그때 어떤 기분이셨어요?"]
         if cls._mock_short(text):
             return ["네, 편하게 떠오르는 대로 말씀해 주셔도 돼요.",
-                    "괜찮아요. 더 떠오르는 게 있으면 그때 말씀해 주세요. 끝내고 싶으시면 끊기를 눌러도 돼요."]
+                    "괜찮아요. 더 떠오르는 게 있으면 그때 말씀해 주세요. 끝내고 싶으시면 일기 끝을 눌러도 돼요."]
         if text.endswith("?") and re.search(r"(너|당신|AI|에이아이)", text):
             return ["저는 오늘 이야기를 듣는 AI라 직접 겪은 일은 없어요. 들려주시는 이야기는 잘 듣고 있어요."]
         if (late or n >= 3) and not offered:
@@ -204,32 +204,6 @@ class MockProvider(Provider):
         return mock_story.scene(decor_rules.mock_text(text, decor) if decor else text)
 
 
-# 이 컴퓨터의 Ollama. 다른 컴퓨터 주소는 받지 않는다.
-OLLAMA_URL = "http://localhost:11434/api/chat"
-OLLAMA_MODEL = "gemma3:4b"
-OLLAMA_TIMEOUT = 180  # CPU 에서는 모델을 처음 올릴 때 오래 걸린다
-_LOOPBACK = ("localhost", "127.0.0.1", "::1")
-
-OLLAMA_DOWN = ("로컬 AI(Ollama)에 연결하지 못했어요. 이 컴퓨터에서 Ollama가 켜져 있는지 "
-               "확인한 뒤 다시 보내 주세요. 쓴 글은 입력창에 그대로 있어요.")
-OLLAMA_NO_MODEL = (f"로컬 AI 모델({OLLAMA_MODEL})이 없어요. 터미널에서 "
-                   f"ollama pull {OLLAMA_MODEL} 를 실행한 뒤 다시 보내 주세요.")
-OLLAMA_OFF = "로컬 AI(Ollama)가 꺼져 있어요. 이 컴퓨터에서 Ollama를 켠 뒤 이야기를 보내 주세요."
-# 대화가 잠시 끊겨도 모델을 내리지 않는다. 다시 올리는 데 CPU 에서 수십 초가 걸린다.
-KEEP_ALIVE = "30m"
-OLLAMA_SLOW = "로컬 AI의 답이 너무 오래 걸려요. 잠시 뒤에 다시 보내 주세요."
-
-
-def ollama_url():
-    """테스트용 NIGHTCALL_OLLAMA_URL 도 이 컴퓨터(localhost) 주소일 때만 쓴다."""
-    url = os.environ.get("NIGHTCALL_OLLAMA_URL", "").strip()
-    if url:
-        parts = urlsplit(url)
-        if parts.scheme == "http" and parts.hostname in _LOOPBACK:
-            return url
-    return OLLAMA_URL
-
-
 def _clean_reply(text):
     """작은 모델이 가끔 붙이는 마크다운 강조·목록 기호를 걷어 낸다."""
     text = text.replace("**", "").replace("__", "")
@@ -237,89 +211,8 @@ def _clean_reply(text):
     return "\n".join(lines).strip()
 
 
-class OllamaProvider(MockProvider):
-    """대화 답장만 로컬 Ollama 로 만든다. 글·장면은 MockProvider 의 무료 규칙을 그대로 쓴다."""
-    name = "ollama"
-    mode = "local"
-
-    def __init__(self, url=None, model=OLLAMA_MODEL, timeout=OLLAMA_TIMEOUT):
-        self.url = url or ollama_url()
-        self.model = model
-        self.timeout = timeout
-
-    def _body(self, system, messages, stream, num_predict=300):
-        return json.dumps({
-            "model": self.model,
-            "messages": [{"role": "system", "content": system}, *messages],
-            "stream": stream,
-            "keep_alive": KEEP_ALIVE,
-            "options": {"temperature": 0.7, "num_predict": num_predict, "num_ctx": 4096},
-        }).encode("utf-8")
-
-    def _open(self, body, timeout=None):
-        req = urllib.request.Request(self.url, data=body, method="POST",
-                                     headers={"content-type": "application/json"})
-        try:
-            return urllib.request.urlopen(req, timeout=timeout or self.timeout)
-        except urllib.error.HTTPError as e:
-            detail = e.read().decode("utf-8", "replace")
-            if e.code == 404 and "not found" in detail:
-                raise ProviderError(OLLAMA_NO_MODEL, status=503) from None
-            raise ProviderError(OLLAMA_DOWN, status=503) from None
-        except (TimeoutError, socket.timeout):
-            raise ProviderError(OLLAMA_SLOW, status=504) from None
-        except (urllib.error.URLError, OSError, ValueError) as e:
-            if isinstance(getattr(e, "reason", None), (TimeoutError, socket.timeout)):
-                raise ProviderError(OLLAMA_SLOW, status=504) from None
-            raise ProviderError(OLLAMA_DOWN, status=503) from None
-
-    def _reply(self, system, messages):
-        return _clean_reply("".join(self._reply_stream(system, messages)))
-
-    def _reply_stream(self, system, messages):
-        """Ollama 의 stream 응답(한 줄에 JSON 하나)을 읽어 답 조각을 낸다."""
-        got = False
-        with self._open(self._body(system, messages, stream=True)) as r:
-            try:
-                for line in r:
-                    if not line.strip():
-                        continue
-                    data = json.loads(line.decode("utf-8"))
-                    if isinstance(data, dict) and data.get("error"):
-                        raise ProviderError(OLLAMA_DOWN, status=503)
-                    message = data.get("message") if isinstance(data, dict) else None
-                    content = message.get("content") if isinstance(message, dict) else None
-                    if not isinstance(content, str):
-                        raise ProviderError(OLLAMA_DOWN, status=503)
-                    got = True
-                    if content:
-                        yield content
-            except (TimeoutError, socket.timeout):
-                raise ProviderError(OLLAMA_SLOW, status=504) from None
-            except (OSError, ValueError):
-                raise ProviderError(OLLAMA_DOWN, status=503) from None
-        if not got:
-            raise ProviderError(OLLAMA_DOWN, status=503)
-
-    def warm_up(self):
-        """모델을 미리 메모리에 올리고 늘 같은 SYSTEM_PROMPT 앞부분을 계산해 둔다.
-        CPU 에서 모델을 처음 올리는 데 수십 초가 걸려서, 앱을 열 때 미리 한다. 답은 버린다."""
-        body = self._body(SYSTEM_PROMPT, [{"role": "user", "content": "안녕"}],
-                          stream=False, num_predict=1)
-        with self._open(body):
-            pass
-
-    def status(self):
-        """첫 화면에서 미리 알려 줄 안내. 문제가 없으면 None."""
-        tags = self.url.rsplit("/api/", 1)[0] + "/api/tags"
-        try:
-            with urllib.request.urlopen(tags, timeout=2) as r:
-                data = json.loads(r.read().decode("utf-8"))
-        except Exception:
-            return OLLAMA_OFF
-        names = {m.get("name") for m in data.get("models", []) if isinstance(m, dict)}
-        return None if self.model in names else OLLAMA_NO_MODEL
-
+# 테스트용 주소는 이 컴퓨터(localhost)일 때만 받는다.
+_LOOPBACK = ("localhost", "127.0.0.1", "::1")
 
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
@@ -539,9 +432,8 @@ class GeminiProvider(MockProvider):
 
 def make_provider():
     """Provider 선택은 서버 환경변수만 따른다. 유료 제공자 경로는 없다."""
-    provider = os.environ.get("AI_PROVIDER", "ollama").strip().lower()
+    provider = os.environ.get("AI_PROVIDER", "mock").strip().lower()
     if provider == "gemini":
         return GeminiProvider()
-    if provider == "mock":
-        return MockProvider()
-    return OllamaProvider()
+    # 키 없이 로컬에서 돌리면 외부 호출 없는 무료 규칙 응답을 쓴다(2026-12-11 사용자 결정, Ollama 제거).
+    return MockProvider()

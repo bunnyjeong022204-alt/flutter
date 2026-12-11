@@ -147,7 +147,7 @@ async def health(request):
     out = {"ok": True, "provider": provider.name, "mode": provider.mode, "picture": picture_relay.ready}
     status = getattr(provider, "status", None)
     if status:
-        # Ollama 문제나 Gemini 무료 quota 상태를 대화창이 처음부터 안내한다.
+        # Gemini 무료 quota 상태를 대화창이 처음부터 안내한다.
         notice = await run_in_threadpool(status)
         if notice:
             out["notice"] = notice
