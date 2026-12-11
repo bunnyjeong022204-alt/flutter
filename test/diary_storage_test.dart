@@ -261,7 +261,8 @@ void main() {
       );
 
       expect(library.diaryById(Diary.defaultId)!.chapter['current'], isNotNull);
-      expect(library.diaryById(trip.id)!.chapter, isEmpty);
+      // 새 다이어리는 챕터가 꺼진 채로 시작한다(2026-12-10 사용자 결정).
+      expect(library.diaryById(trip.id)!.chapter, {'enabled': false});
       expect(library.decoratedDates(), {'2026-12-02'});
     });
   });

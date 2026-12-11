@@ -209,6 +209,7 @@ class StoryPage {
     required this.isMock,
     this.style = PictureStyle.yarn,
     this.noPicture = false,
+    this.imageId,
   });
 
   factory StoryPage.fromJson(Map<String, dynamic> json) => StoryPage(
@@ -219,6 +220,9 @@ class StoryPage {
     isMock: json['isMock'] as bool? ?? false,
     style: PictureStyle.fromName(json['style']),
     noPicture: json['noPicture'] == true,
+    imageId: json['imageId'] is String && (json['imageId'] as String).isNotEmpty
+        ? json['imageId'] as String
+        : null,
   );
 
   final String title;
@@ -239,8 +243,16 @@ class StoryPage {
   /// 그림을 버렸을 때다. 장면 정보는 그대로 두되 그림으로 그리지 않는다.
   final bool noPicture;
 
+  /// AI 그림(2026-12-11 사용자 결정: Cloudflare 무료 플랜으로 만든 그림이 기본). 이 브라우저의
+  /// 그림 저장소(IndexedDB)에 있는 그림의 이름이다. 없으면 장면으로 털실·자수 그림을 그린다.
+  /// 한 기록에는 그림 한 장만 둔다: AI 그림이 있으면 털실 그림 대신 그것을 보여 준다.
+  final String? imageId;
+
   /// 그려 보여 줄 장면. 그림 없이 둔 페이지면 null.
   SceneSpec? get shownScene => noPicture ? null : scene;
+
+  /// 보여 줄 AI 그림의 이름. 그림 없이 둔 페이지면 null.
+  String? get shownImageId => noPicture ? null : imageId;
 
   StoryPage copyWith({
     String? title,
@@ -250,6 +262,8 @@ class StoryPage {
     bool? isMock,
     PictureStyle? style,
     bool? noPicture,
+    String? imageId,
+    bool clearImage = false,
   }) => StoryPage(
     title: title ?? this.title,
     body: body ?? this.body,
@@ -258,6 +272,7 @@ class StoryPage {
     isMock: isMock ?? this.isMock,
     style: style ?? this.style,
     noPicture: noPicture ?? this.noPicture,
+    imageId: clearImage ? null : imageId ?? this.imageId,
   );
 
   Map<String, dynamic> toJson() => {
@@ -268,6 +283,7 @@ class StoryPage {
     'isMock': isMock,
     'style': style.name,
     if (noPicture) 'noPicture': true,
+    'imageId': ?imageId,
   };
 }
 

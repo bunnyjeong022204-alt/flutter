@@ -16,6 +16,7 @@ import 'package:night_call/features/call/composer.dart';
 import 'package:night_call/features/call/rising_words.dart';
 import 'package:night_call/features/garden/garden_gate.dart';
 import 'package:night_call/features/garden/gate_screen.dart';
+import 'package:night_call/features/preview/ai_picture.dart';
 import 'package:night_call/features/preview/picture_choice_sheet.dart';
 import 'package:night_call/features/preview/story_preview_screen.dart';
 import 'package:night_call/models/story.dart';
@@ -23,6 +24,7 @@ import 'package:night_call/services/analytics.dart';
 import 'package:night_call/services/analytics_stub.dart';
 import 'package:night_call/services/file_download.dart';
 import 'package:night_call/services/library.dart';
+import 'package:night_call/services/picture_service.dart';
 import 'package:night_call/services/voice_service.dart';
 import 'package:night_call/widgets/dial_send_button.dart';
 import 'package:night_call/widgets/mic_button.dart';
@@ -1121,6 +1123,56 @@ void main() {
     expect(library.records.single.page.noPicture, isTrue);
     // 설정은 새로 읽어도 꺼진 채다.
     expect(Library(store).todayPictureOn, isFalse);
+  });
+
+  testWidgets('오늘의 페이지 그림을 끄면 AI 그림 요청을 보내지 않는다', (tester) async {
+    final picturer = FakePictureAi();
+    ai = picturer;
+    await library.setTodayPictureOn(false);
+    await talkAndHangUp(tester, '카페에 갔어요');
+    ai.page();
+    await settle(tester);
+    expect(picturer.pictureRequests, isEmpty);
+    expect(library.drafts.single.page!.imageId, isNull);
+  });
+
+  testWidgets('AI 그림을 만들면 초안에 붙이고, 저장하면 기록에 남는다', (tester) async {
+    final picturer = FakePictureAi();
+    ai = picturer;
+    await talkAndHangUp(tester, '카페에 갔어요');
+    ai.page();
+    await settle(tester);
+    expect(picturer.pictureRequests, hasLength(1));
+    expect(picturer.pictureRequests.single.diaryId, library.defaultDiaryId);
+    final id = library.drafts.single.page!.imageId;
+    expect(id, isNotNull);
+    expect(find.text(AiPicture.doneNotice), findsOneWidget);
+    expect(
+      tester.widget<PictureSpread>(find.byType(PictureSpread)).imageId,
+      id,
+    );
+    await press(tester, StoryPreviewScreen.saveLabel);
+    expect(library.records.single.page.imageId, id);
+  });
+
+  testWidgets('AI 그림이 무료 한도로 실패하면 털실 그림을 두고 까닭을 알린다', (tester) async {
+    final picturer = FakePictureAi()
+      ..failWith = const PictureException(PictureFailure.limit, '');
+    ai = picturer;
+    await talkAndHangUp(tester, '카페에 갔어요');
+    ai.page();
+    await settle(tester);
+    expect(picturer.pictureRequests, hasLength(1));
+    expect(library.drafts.single.page!.imageId, isNull);
+    expect(
+      find.text(
+        '${AiPicture.failureText(PictureFailure.limit)} ${AiPicture.yarnNote}',
+      ),
+      findsOneWidget,
+    );
+    final spread = tester.widget<PictureSpread>(find.byType(PictureSpread));
+    expect(spread.imageId, isNull);
+    expect(spread.scene, isNotNull);
   });
 
   testWidgets('같은 날짜에 저장하면 먼저 묻고, 취소하면 아무것도 바꾸지 않는다', (tester) async {

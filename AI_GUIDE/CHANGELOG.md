@@ -1004,3 +1004,20 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - 로컬 테스트 주소(무료 mock 백엔드, 웹 빌드)에서 확인: 이미 ‘다이어리’가 있을 때 만들기 이름 기본값 ‘새 다이어리’, 새 다이어리가 목록 맨 아래·플러스 바로 위에 붙음. 연필 패널이 열린 채 유지되고 고른 다이어리에 체크 표시, `app.chatDiary.v1` 저장. 대화 초안에 diaryId 연결, 대화 중 다이어리를 바꾸면 그 초안만 바뀌고 다른 초안은 그대로. 오늘의 페이지에서 대화로 돌아와도, 새로 고침 뒤에도 같은 다이어리. 다른 다이어리에 같은 날짜 기록이 있어도 이어 쓰기를 묻지 않고 고른 다이어리에 저장. 설정에서 오프닝 다이어리 고르기, 삭제 확인창(이름·기록 수·되돌릴 수 없음), 취소하면 저장값 그대로, 삭제하면 그 다이어리 기록만 지워지고 오프닝·대화창이 기본 다이어리로 넘어간다는 안내와 오프닝 카드 안내. 하나만 남으면 삭제 버튼 꺼짐.
 - 지난 확인에서 패널이 저절로 닫혀 보인 것은 브라우저 창이 가려져 화면이 그려지지 않았기 때문이었고 앱 문제가 아니었음.
 - 실제 사이트 기록은 건드리지 않음. 커밋·푸시 안 함.
+
+## 2026-12-11 10:01 KST — Claude Code: 여러 다이어리 3단계 — 서버 경유 AI 그림(Cloudflare Workers AI 무료 플랜)
+- 사용자 결정: 0원 예산 때문에 OpenAI(GPT) 대신 Cloudflare Workers AI 무료 플랜(`flux-1-schnell`). 오늘의 페이지 그림이 켜져 있으면 AI 그림이 기본, 다이어리의 그림 만들기·다시 만들기도 AI 그림. 키 없음·한도·실패 때는 털실 그림 + 안내(유료·다른 모델 대체 없음). 512×512.
+- backend/image_relay.py(새 파일), backend/app.py: `POST /api/picture`. 키는 `CF_ACCOUNT_ID`·`CF_IMAGES_API_TOKEN`(채팅 키와 별도)만 환경변수에서 읽음. 하루(UTC) 사용량을 한 장 60 Neurons로 어림해 9,000(최대 9,500)에서 멈춤, Cloudflare 429·한도 오류 뒤 그날 차단, 재시도 없음, 60초 시간 초과, JPEG/PNG·4MB 검사, IP별 3회/60초, 키·요청 글을 로그에 남기지 않음. 오류 code: not_configured·limit·timeout·bad_response·unavailable·busy. 로컬 확인용 `IMAGE_PROVIDER=mock`(+`IMAGE_MOCK_RESULT`)과 견본 backend/mock_picture.jpg.
+- backend/tests/picture_test.py(새 파일): 가짜 응답·mock 서버로만 28개 점검. render.yaml: 그림 비밀 변수 자리(값 없음, `sync: false`). backend/README.md: 변수와 Render 설정 방법.
+- lib/services/picture_service.dart, page_pictures.dart, picture_shrink*.dart(새 파일), ai_service.dart(`HttpAiService` 가 `PictureMaker` 구현, 응답의 세션·다이어리·날짜가 다르면 버림), library.dart(그림을 IndexedDB `picture:<id>` 에 두고, 어느 기록·초안에도 붙지 않은 그림은 새 그림이 저장된 뒤에 치움), models/story.dart(`StoryPage.imageId`).
+- lib/features/preview/ai_picture.dart(새 파일): 기다리는 창(그만두기), 까닭별 안내, 받은 그림을 긴 변 512px JPEG로 줄여 저장. story_preview_screen.dart·page_actions.dart·diary_book_screen.dart: 오늘의 페이지(설정 켬일 때만 요청)·다이어리 그림 만들기에 연결, 실패·그만둠이면 지금 그림을 그대로 둠, AI 그림에는 털실·자수 전환을 숨김. open_book.dart·diary_page.dart·picture_choice_sheet.dart·picture_download_button.dart: AI 그림 표시·내려받기.
+- 안내문: diary_settings_screen.dart 전송 안내(기록 제목·글 앞부분·장면 낱말이 Cloudflare로 감, 사진은 안 감, 한도 시 멈춤)와 오늘의 페이지 그림 안내, 저장 안내. AI_GUIDE/PROJECT_RULES.md 의 “AI 그림 금지” 줄을 이번 결정으로 바꿈. docs/FEATURE_CATALOG.md, PRD §6·§7에 한 줄씩.
+- 테스트: test/picture_test.dart(새 파일, 12개), test/app_flow_test.dart(설정 끔이면 요청 없음·성공·한도 실패 3개), test/support/fakes.dart(`FakePictureAi`).
+- 확인: 바꾼 파일만 dart format, flutter analyze 문제 없음, backend smoke_test·picture_test 통과. 로컬 mock 서버 웹 확인: 성공(512×512로 줄어 저장, 다이어리 표시, 다시 만들면 앞 그림 지워짐), 그만두기(늦게 온 그림 버림), 무료 한도 안내(지금 그림 유지), 키 없음(털실 그림 + 안내, 저장 정상), 새로 고침 뒤 초안 그림 유지. 실제 Cloudflare API는 부르지 않음. 커밋·푸시 안 함.
+- 추가 확인(같은 작업): flutter test 전체 216 통과·3 실패. 실패 3개(diary_storage_test 챕터 정보, journal_test 설정 다이어리 이름, volume_test 설정 챕터 카드)는 마지막 커밋 a14c396에서도 똑같이 실패해 이번 변경과 무관(2단계 화면·규칙 변경 뒤 테스트가 안 맞음). 시험 중 그림 정리를 불러오기에서 기다리게 했다가 look_test가 멈춰, 정리를 기다리지 않도록 고침.
+
+## 2026-12-11 10:17 KST — Claude Code: 2단계 뒤 안 맞던 테스트 3개 고침(앱 코드 변경 없음)
+- test/diary_storage_test.dart: 새 다이어리는 챕터가 꺼진 채(`{'enabled': false}`)로 시작한다는 2026-12-10 결정에 맞춤.
+- test/journal_test.dart: 설정 위에 다이어리 카드가 생겨 보기 방식·기본 이름 버튼이 화면 아래에 있으므로 누르기 전에 보이게 스크롤.
+- test/volume_test.dart: 챕터 카드 제목이 ‘다이어리 시작일과 완성 기준 · {다이어리 이름}’으로 바뀐 것에 맞춤.
+- 확인: dart format(바꾼 파일만), flutter analyze 문제 없음, flutter test 전체 219개 통과. 커밋·푸시 안 함.

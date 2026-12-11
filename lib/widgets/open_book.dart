@@ -4,6 +4,7 @@ import '../app/theme/colors.dart';
 import '../features/stitch/scene_composer.dart';
 import '../features/stitch/stitch_animation.dart';
 import '../models/story.dart';
+import '../services/page_pictures.dart';
 import 'paper_page.dart';
 
 /// 펼친 책의 두 쪽. 가운데 접힌 곳에 그늘이 지고 바깥으로 쪽 가장자리가 겹쳐 보인다.
@@ -119,6 +120,7 @@ class PictureSpread extends StatelessWidget {
     this.onCompleted,
     this.label = '실뜨기 그림',
     this.overlay,
+    this.imageId,
   });
 
   /// 이보다 좁으면 글을 책 아래에 둔다.
@@ -140,20 +142,38 @@ class PictureSpread extends StatelessWidget {
   /// 그림 칸과 같은 크기로 놓인다.
   final Widget? overlay;
 
+  /// AI 그림의 이름(2026-12-11). 이 브라우저에 그 그림이 있으면 털실 그림 대신 보여 준다.
+  final String? imageId;
+
   @override
   Widget build(BuildContext context) {
+    final image = PagePictures.of(imageId);
     return LayoutBuilder(
       builder: (context, box) {
         final inside = showText && box.maxWidth >= textInsideWidth;
         final scale = box.maxWidth / sceneSize.width;
-        final painting = YarnPainting(
-          scene: scene,
-          seed: seed,
-          style: style,
-          animate: animate,
-          onCompleted: onCompleted,
-          label: label,
-        );
+        final painting = image != null
+            ? Semantics(
+                image: true,
+                label: label,
+                child: AspectRatio(
+                  aspectRatio: sceneSize.width / sceneSize.height,
+                  child: Image.memory(
+                    image,
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    excludeFromSemantics: true,
+                  ),
+                ),
+              )
+            : YarnPainting(
+                scene: scene,
+                seed: seed,
+                style: style,
+                animate: animate,
+                onCompleted: onCompleted,
+                label: label,
+              );
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [

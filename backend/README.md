@@ -25,6 +25,21 @@ Ollama 주소는 테스트 환경 외에는 localhost만 허용해요.
 | `ALLOWED_ORIGINS` | 웹에서 부를 수 있는 출처(쉼표 구분). GitHub Pages 주소를 넣어요. Android 네이티브 호출은 CORS 대상이 아니에요 |
 | `RATE_LIMIT_REQUESTS`, `RATE_LIMIT_WINDOW_SECONDS` | IP별 POST 요청 제한(기본 20회/60초) |
 | `TRUST_PROXY_HEADERS` | 프록시가 전달한 원래 클라이언트 IP를 믿을지(로컬 `app.py` 실행용). Render는 `render.yaml`의 uvicorn 옵션으로 처리해요 |
+| `CF_ACCOUNT_ID` | AI 그림용 Cloudflare 계정 ID(Render 비밀 환경변수). 채팅 키와 따로예요 |
+| `CF_IMAGES_API_TOKEN` | AI 그림용 Cloudflare API 토큰(Render 비밀 환경변수). 권한은 Workers AI 읽기·편집만 |
+| `IMAGE_DAILY_NEURON_BUDGET` | (선택) 하루(UTC) 그림 사용량 상한. 기본 9000, 9500을 넘겨 적어도 9500으로 막아요(무료 10,000 Neurons보다 먼저 멈춤) |
+| `IMAGE_RATE_LIMIT_REQUESTS` | (선택) IP별 그림 요청 제한(기본 3회/60초) |
+| `IMAGE_PROVIDER`, `IMAGE_MOCK_RESULT` | 로컬 확인 전용. `IMAGE_PROVIDER=mock`이면 Cloudflare에 요청하지 않고 `mock_picture.jpg`를 돌려줘요. `IMAGE_MOCK_RESULT`=`ok`·`slow`(30초 뒤 성공)·`limit`·`timeout`·`bad`·`fail`·`missing`으로 기다림과 실패를 흉내 내요. Render에는 넣지 마세요 |
+
+### AI 그림(`POST /api/picture`) 설정 — Render
+
+0원 원칙: Cloudflare 계정은 **Free 플랜**으로만 두세요. Workers Paid(월 $5~)로 바꾸면 무료 한도를 넘은 사용량이 청구돼요. Free 플랜은 하루 10,000 Neurons를 넘으면 요청이 오류로 멈춰요(00:00 UTC 초기화).
+
+1. Cloudflare 무료 계정의 대시보드에서 계정 ID를 확인해요.
+2. 'API 토큰'에서 Workers AI 읽기·편집 권한만 있는 토큰을 직접 만들어요.
+3. Render 대시보드 → 이 Web Service → Environment에서 `CF_ACCOUNT_ID`, `CF_IMAGES_API_TOKEN`을 비밀 값으로 추가하고 다시 배포해요.
+
+키가 없으면 `/api/picture`는 `not_configured`(503)로 답하고 앱은 털실 그림을 보여 줘요. 서버는 키·요청 글을 로그에 남기지 않고, 시간 초과(60초)·응답 형식(JPEG/PNG, 4MB 이하)을 확인해요. 실패하면 다시 시도하지 않고 다른 모델로 바꾸지 않아요. 모델은 `@cf/black-forest-labs/flux-1-schnell`(4단계)로 고정이고 크기 설정이 없어, 앱이 받은 그림을 긴 변 512px로 줄여 저장해요.
 
 ## 확인
 
@@ -33,3 +48,9 @@ python backend/tests/smoke_test.py
 ```
 
 가짜 Ollama와 가짜 Gemini 서버를 로컬에서만 띄워요. 실제 API 키나 유료 호출을 쓰지 않아요.
+
+```powershell
+python backend/tests/picture_test.py
+```
+
+AI 그림 중계를 가짜 응답과 `IMAGE_PROVIDER=mock` 서버로만 확인해요. Cloudflare에 요청하지 않아요.

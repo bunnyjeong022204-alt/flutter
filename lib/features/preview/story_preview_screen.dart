@@ -13,6 +13,7 @@ import '../../widgets/paper_page.dart';
 import '../../widgets/picture_download_button.dart';
 import '../../widgets/stud_line.dart';
 import '../decorate/decorate_sheet.dart';
+import 'ai_picture.dart';
 import 'picture_choice_sheet.dart';
 
 /// 통화가 끝난 뒤: 글과 그림을 만들어 보여주고, 고쳐서 저장한다.
@@ -177,6 +178,8 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
     final page = _draft.page;
     if (page != null) {
       _fill(page);
+      // AI 그림은 수놓는 움직임이 없어 이미 다 된 그림이다.
+      if (page.shownImageId != null) _stitched = true;
       // 넘겨받은 초안이 보관됐는지 확인한다. 확인하기 전에는 보관됐다고 쓰지 않는다.
       _keepDraft();
     } else if (_draft.hasStory) {
@@ -258,6 +261,9 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
       if (picture && scene.unmet.isNotEmpty) {
         showNotice(context, wishUnmetText(scene.unmet));
       }
+      // 오늘의 페이지 그림을 켜 두었으면 AI 그림을 만든다(2026-12-11 사용자 결정).
+      // 꺼 두었으면 그림 요청을 보내지 않는다.
+      if (picture) await _aiPicture();
     } on AiException catch (e) {
       Analytics.pageGenerateFailed();
       if (mounted) setState(() => _error = e.message);
@@ -345,6 +351,62 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
     } finally {
       if (mounted) setState(() => _drawing = false);
     }
+    // 고른 장면으로 AI 그림을 새로 만든다.
+    if (mounted) await _aiPicture();
+  }
+
+  /// 지금 글과 장면으로 AI 그림을 만들어 이 초안에 붙인다. 실패하거나 그만두면 지금 그림을 그대로 둔다.
+  Future<void> _aiPicture() async {
+    final maker = AiPicture.makerOf(widget.aiService);
+    final page = _draft.page;
+    if (maker == null ||
+        page == null ||
+        page.noPicture ||
+        !widget.library.todayPictureOn) {
+      return;
+    }
+    setState(() => _drawing = true);
+    try {
+      final result = await makeAiPicture(
+        context,
+        maker: maker,
+        library: widget.library,
+        sessionId: _draft.sessionId,
+        diaryId: _diaryId,
+        date: _draft.targetDate,
+        title: _title.text.trim().isEmpty ? defaultTitle : _title.text.trim(),
+        body: _body.text,
+        scene: page.scene,
+        keepsCurrent: page.imageId != null,
+      );
+      final id = result.imageId;
+      final current = _draft.page;
+      if (!mounted || id == null || current == null) {
+        if (id != null) await widget.library.discardPicture(id);
+        if (mounted && result.notice != null) {
+          showNotice(context, result.notice!);
+        }
+        return;
+      }
+      setState(() {
+        _stitched = true;
+        if (_sameDay != null) _choose(PictureChoice.fresh);
+        _draft = _draft.withPage(
+          current.copyWith(imageId: id, noPicture: false),
+        );
+      });
+      final kept = await _keepDraft();
+      if (mounted) {
+        showNotice(
+          context,
+          kept
+              ? AiPicture.doneNotice
+              : '그림을 만들었지만 임시 보관하지 못했어요. 이 화면을 닫기 전에 다이어리에 저장해 주세요.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _drawing = false);
+    }
   }
 
   /// 내려받을 쪽: 지금 보이는 그림과 지금 고친 글. 같은 날짜의 기록이 있으면 그 꾸밈도 담는다.
@@ -359,6 +421,8 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
       seed: shown.seed,
       style: shown.style,
       noPicture: shown.noPicture,
+      imageId: shown.imageId,
+      clearImage: shown.imageId == null,
     );
     final base = DailyRecord(
       id: 'record_${_draft.sessionId}',
@@ -455,6 +519,10 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
               seed: fresh.seed,
               style: fresh.style,
               isMock: appended.page.isMock || fresh.isMock,
+              // 한 기록에는 그림 한 장: 새 그림의 AI 그림(없으면 털실 그림)으로 바꾼다.
+              // 앞의 AI 그림은 바꾼 기록이 저장된 뒤에야 치워진다.
+              imageId: fresh.imageId,
+              clearImage: fresh.imageId == null,
             ),
             appended.updatedAt,
           )
@@ -552,6 +620,7 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
             // 빈 천이 펼쳐지고, 만들어지면 한 땀씩 수놓인다.
             PictureSpread(
               scene: shown?.shownScene,
+              imageId: shown?.shownImageId,
               seed: shown?.seed ?? 0,
               style: shown?.style ?? PictureStyle.yarn,
               animate: keepExisting == false,
@@ -662,7 +731,8 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
           ],
         ),
       ),
-      if (!page.noPicture)
+      // AI 그림에는 털실·자수 화풍이 없다.
+      if (!page.noPicture && page.imageId == null)
         Center(
           child: StyleSwitch(value: page.style, onChanged: _setStyle),
         ),
@@ -675,7 +745,7 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
               icon: const Icon(Icons.refresh_rounded),
               label: Text(
                 _drawing
-                    ? '다시 수놓는 중…'
+                    ? '그림 만드는 중…'
                     : page.noPicture
                     ? StoryPreviewScreen.makePictureLabel
                     : StoryPreviewScreen.redrawLabel,

@@ -8,6 +8,7 @@ import '../features/decorate/decor_choices.dart';
 import '../models/chat_message.dart';
 import '../models/story.dart';
 import 'memory_recall.dart';
+import 'picture_service.dart';
 
 class AiReply {
   const AiReply(this.text, {required this.isMock});
@@ -85,7 +86,7 @@ abstract interface class AiService {
 }
 
 /// backend/app.py 와 통신한다.
-class HttpAiService implements AiService {
+class HttpAiService implements AiService, PictureMaker {
   HttpAiService({http.Client? client, Uri? baseUrl})
     : _client = client ?? http.Client(),
       _base = baseUrl ?? defaultBaseUrl();
@@ -212,6 +213,107 @@ class HttpAiService implements AiService {
       isMock: data['mode'] == 'mock',
     );
   }
+
+  /// AI 그림 요청이 오래 걸릴 때 기다리는 한도. 서버는 60초에 끊는다.
+  static const pictureTimeout = Duration(seconds: 100);
+  static const _pictureText = 1500;
+
+  @override
+  Future<Uint8List> makePicture({
+    required String sessionId,
+    required String diaryId,
+    required DateTime date,
+    required String title,
+    required String body,
+    SceneSpec? scene,
+  }) async {
+    // 글과 장면 낱말만 보낸다. 사진·사진 스티커·이 기기의 그림은 보내지 않는다.
+    final trimmed = body.trim();
+    final request = {
+      'session_id': sessionId,
+      'diary_id': diaryId,
+      'date': dateKey(date),
+      'title': title.trim().length > 80
+          ? title.trim().substring(0, 80)
+          : title.trim(),
+      'body': trimmed.length > _pictureText
+          ? trimmed.substring(0, _pictureText)
+          : trimmed,
+      if (scene != null)
+        'scene': {
+          'background': scene.background,
+          'weather': scene.weather,
+          'objects': scene.objects.take(12).toList(),
+        },
+    };
+    final http.Response response;
+    try {
+      response = await _client
+          .post(
+            _base.resolve('/api/picture'),
+            headers: const {'content-type': 'application/json'},
+            body: utf8.encode(jsonEncode(request)),
+          )
+          .timeout(pictureTimeout);
+    } on TimeoutException {
+      throw const PictureException(
+        PictureFailure.timeout,
+        '그림을 만드는 데 너무 오래 걸려 멈췄어요. 잠시 뒤 다시 해 주세요.',
+      );
+    } on Exception {
+      throw const PictureException(PictureFailure.connection, _connectMessage);
+    }
+    Map<String, dynamic> data = const {};
+    try {
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (decoded is Map<String, dynamic>) data = decoded;
+    } on FormatException {
+      // 아래에서 상태로 안내한다.
+    }
+    if (response.statusCode != 200) {
+      final error = data['error'];
+      throw PictureException(switch (data['code']) {
+        'not_configured' => PictureFailure.notConfigured,
+        'limit' => PictureFailure.limit,
+        'timeout' => PictureFailure.timeout,
+        'busy' => PictureFailure.busy,
+        'bad_response' => PictureFailure.badResponse,
+        _ => PictureFailure.unavailable,
+      }, error is String ? error : '그림을 만들지 못했어요. (${response.statusCode})');
+    }
+    // 다른 기록에 붙을 그림을 받지 않는다.
+    if (data['session_id'] != sessionId ||
+        data['diary_id'] != diaryId ||
+        data['date'] != dateKey(date)) {
+      throw const PictureException(
+        PictureFailure.badResponse,
+        '다른 기록의 그림이 와서 버렸어요. 다시 해 주세요.',
+      );
+    }
+    final image = data['image'];
+    Uint8List bytes;
+    try {
+      bytes = base64Decode(image is String ? image : '');
+    } on FormatException {
+      bytes = Uint8List(0);
+    }
+    if (!looksLikeImage(bytes)) {
+      throw const PictureException(
+        PictureFailure.badResponse,
+        '그림 서버의 응답을 읽지 못했어요. 잠시 뒤 다시 해 주세요.',
+      );
+    }
+    return bytes;
+  }
+
+  /// JPEG·PNG 머리인지 본다.
+  static bool looksLikeImage(Uint8List bytes) =>
+      bytes.length > 8 &&
+      ((bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF) ||
+          (bytes[0] == 0x89 &&
+              bytes[1] == 0x50 &&
+              bytes[2] == 0x4E &&
+              bytes[3] == 0x47));
 
   /// 대화 답장 요청. 상대가 먼저 건넨 인사는 빼고(서버도 버린다), 통화가 길면
   /// 처음 이야기와 최근 말을 남기고 그 사이를 덜어낸 뒤 덜어낸 수를 함께 보낸다.

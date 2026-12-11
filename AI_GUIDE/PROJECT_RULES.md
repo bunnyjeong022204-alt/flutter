@@ -14,7 +14,7 @@ Hard constraints and working rules for every AI collaborator. Product requiremen
 
 - The budget is 0 KRW, including model use. Never make paid Claude/OpenAI/Gemini API calls or add a paid fallback. The backend has no paid-AI path; do not describe one as something that could be switched on.
 - Online chat uses only the user-approved Gemini free tier on Render, with no Google Cloud Billing account. The key is a Render secret (`GEMINI_API_KEY`), never in the app, an APK define, or the repository.
-- No AI image generation or paid/external image APIs. Pictures are drawn by the app's yarn code.
+- AI pictures (user decision 2026-12-11) use only the Cloudflare Workers AI Free plan (`@cf/black-forest-labs/flux-1-schnell`), relayed by the backend (`backend/image_relay.py`, `POST /api/picture`). Keys are Render secrets (`CF_ACCOUNT_ID`, `CF_IMAGES_API_TOKEN`), separate from the chat key, never in the app or repository. The Cloudflare account must stay on the Free plan (Workers Paid bills overage). The server stops below the 10,000 Neurons/day free allocation, never retries, and has no paid or other-model fallback. On any failure the app shows the yarn drawing with a notice. No other paid/external image APIs; tests and checks must not call the real API.
 
 ## Privacy
 

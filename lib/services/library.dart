@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
@@ -9,6 +10,7 @@ import '../models/look.dart';
 import '../models/story.dart';
 import '../models/volume.dart';
 import 'look_images.dart';
+import 'page_pictures.dart';
 
 /// 기기에 글자를 저장하는 최소한의 기능. 테스트와 저장할 수 없는 환경에서는 메모리를 쓴다.
 abstract interface class KeyValueStore {
@@ -351,6 +353,11 @@ class Library extends ChangeNotifier {
     final saved = await _lookImages.readAll();
     var changed = false;
     for (final MapEntry(:key, :value) in saved.entries) {
+      if (key.startsWith(_picturePrefix)) {
+        PagePictures.put(key.substring(_picturePrefix.length), value);
+        changed = true;
+        continue;
+      }
       final slot = LookSlot.fromKey(key);
       if (slot == null) continue;
       final image = await LookImage.decode(value);
@@ -359,6 +366,50 @@ class Library extends ChangeNotifier {
       changed = true;
     }
     if (changed) notifyListeners();
+    // 지난번에 만들고 쓰지 않은 AI 그림을 치운다. 불러오기를 기다리게 하지 않는다.
+    unawaited(_sweepPictures());
+  }
+
+  // ── AI 그림(2026-12-11 사용자 결정) ──
+
+  static const _picturePrefix = 'picture:';
+
+  /// 기록이나 만들다 만 페이지에 아직 붙이지 않은, 이번에 만든 그림. 붙이기 전에 치우지 않는다.
+  final _freshPictures = <String>{};
+
+  /// AI 그림을 이 브라우저의 그림 저장소(IndexedDB)에 둔다. 밖으로 보내지 않고 암호화하지 않는다.
+  /// 저장하지 못하면 null. 기록에는 돌려준 이름([StoryPage.imageId])만 적는다.
+  Future<String?> savePicture(Uint8List bytes) async {
+    if (bytes.isEmpty || bytes.length > maxLookImageBytes) return null;
+    final id = 'pic_${now().microsecondsSinceEpoch}';
+    _freshPictures.add(id);
+    if (!await _lookImages.write('$_picturePrefix$id', bytes)) {
+      _freshPictures.remove(id);
+      return null;
+    }
+    PagePictures.put(id, bytes);
+    return id;
+  }
+
+  /// 만들었지만 쓰지 않기로 한 그림을 지운다(기록에 붙어 있으면 지우지 않는다).
+  Future<void> discardPicture(String id) async {
+    _freshPictures.remove(id);
+    await _sweepPictures();
+  }
+
+  /// 어느 기록·만들다 만 페이지에도 붙지 않은 그림을 지운다. 한 기록에는 그림 한 장만 남는다.
+  Future<void> _sweepPictures() async {
+    final used = {
+      for (final r in _records) ?r.page.imageId,
+      for (final d in _drafts) ?d.page?.imageId,
+    };
+    _freshPictures.removeAll(used);
+    for (final id in PagePictures.ids) {
+      if (used.contains(id) || _freshPictures.contains(id)) continue;
+      if (await _lookImages.write('$_picturePrefix$id', null)) {
+        PagePictures.remove(id);
+      }
+    }
   }
 
   /// 사진을 이 자리에 둔다. 읽을 수 없거나 너무 큰 사진, 저장하지 못한 경우 false.
@@ -616,6 +667,8 @@ class Library extends ChangeNotifier {
 
   /// 저장한 페이지와 보관 중인 대화를 모두 지운다.
   Future<bool> deleteEverything() async {
+    // 기록에 붙은 AI 그림도 함께 지운다(기록을 비우면 치워진다).
+    _freshPictures.clear();
     for (final record in _records) {
       if (photoFor(record.id) != null) {
         await _store.write('$_photoPrefix${record.id}', '');
@@ -651,6 +704,7 @@ class Library extends ChangeNotifier {
     if (ok) {
       _records = next;
       notifyListeners();
+      unawaited(_sweepPictures());
     }
     return ok;
   }
@@ -663,6 +717,7 @@ class Library extends ChangeNotifier {
     if (ok) {
       _drafts = next;
       notifyListeners();
+      unawaited(_sweepPictures());
     }
     return ok;
   }

@@ -35,7 +35,10 @@ from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, St
 from starlette.routing import Mount, Route  # noqa: E402
 from starlette.staticfiles import StaticFiles  # noqa: E402
 
+import base64  # noqa: E402
+
 from decor import clean_decor  # noqa: E402
+from image_relay import PictureError, Relay, build_prompt  # noqa: E402
 from providers import ProviderError, make_provider  # noqa: E402
 from scene_rules import log_scene  # noqa: E402
 
@@ -43,6 +46,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("nightcall")
 
 provider = make_provider()
+picture_relay = Relay()
 # 긴 통화도 받은 뒤에 최근 말만 남긴다. 크기 제한은 비정상 요청을 막는 용도다.
 MAX_BODY = 256 * 1024
 # 대화 답장: 통화 첫 이야기 몇 마디 + 최근 말. 클라이언트가 그 사이를 덜어내고 덜어낸 수(omitted)를 함께 보낸다.
@@ -140,7 +144,7 @@ def warm_up_soon():
 
 
 async def health(request):
-    out = {"ok": True, "provider": provider.name, "mode": provider.mode}
+    out = {"ok": True, "provider": provider.name, "mode": provider.mode, "picture": picture_relay.ready}
     status = getattr(provider, "status", None)
     if status:
         # Ollama 문제나 Gemini 무료 quota 상태를 대화창이 처음부터 안내한다.
@@ -298,6 +302,92 @@ async def scene(request):
                               options=lambda payload: clean_decor(payload.get("decor")))
 
 
+# AI 그림(Cloudflare Workers AI 무료 플랜). 대화 요청 제한과 따로, 더 좁게 막는다.
+PICTURE_RATE = max(1, int(os.environ.get("IMAGE_RATE_LIMIT_REQUESTS", "3")))
+PICTURE_WINDOW = 60
+PICTURE_BODY = 16 * 1024
+_picture_hits = collections.defaultdict(collections.deque)
+MAX_TITLE = 80
+MAX_PICTURE_TEXT = 1500
+MAX_SCENE_WORD = 40
+
+
+def _picture_limited(ip):
+    now = time.monotonic()
+    q = _picture_hits[ip]
+    while q and now - q[0] > PICTURE_WINDOW:
+        q.popleft()
+    if len(q) >= PICTURE_RATE:
+        return True
+    q.append(now)
+    return False
+
+
+def clean_picture(payload):
+    """기록 제목·글·장면 낱말만 받는다. 사진이나 그림 파일은 받지 않는다."""
+    if not isinstance(payload, dict):
+        return None, "JSON 형식이 아니에요."
+    title, body = payload.get("title"), payload.get("body")
+    session_id, diary_id, date = payload.get("session_id"), payload.get("diary_id"), payload.get("date")
+    if not isinstance(session_id, str) or not session_id or len(session_id) > MAX_SESSION_ID:
+        return None, "session_id 형식이 아니에요."
+    if not isinstance(diary_id, str) or not diary_id or len(diary_id) > MAX_SESSION_ID:
+        return None, "diary_id 형식이 아니에요."
+    if not isinstance(date, str) or not _DATE.fullmatch(date):
+        return None, "date 형식이 아니에요."
+    if not isinstance(title, str) or len(title) > MAX_TITLE:
+        return None, "title 형식이 아니에요."
+    if not isinstance(body, str) or not body.strip() or len(body) > MAX_PICTURE_TEXT:
+        return None, "그림을 만들 글이 없어요."
+    scene = payload.get("scene")
+    clean_scene = None
+    if scene is not None:
+        if not isinstance(scene, dict):
+            return None, "scene 형식이 아니에요."
+        words = lambda v: isinstance(v, str) and len(v) <= MAX_SCENE_WORD
+        objects = scene.get("objects", [])
+        if (not words(scene.get("background", "")) or not words(scene.get("weather", ""))
+                or not isinstance(objects, list) or len(objects) > 12 or not all(words(o) for o in objects)):
+            return None, "scene 형식이 아니에요."
+        clean_scene = {"background": scene.get("background", ""), "weather": scene.get("weather", ""),
+                       "objects": objects}
+    return {"session_id": session_id, "diary_id": diary_id, "date": date, "title": title, "body": body,
+            "scene": clean_scene}, None
+
+
+async def picture(request):
+    """그림 한 장. 실패하면 {"error", "code"} 로 끝내고 다시 시도하지 않는다."""
+    if not picture_relay.ready:
+        return JSONResponse({"error": "그림 서버가 아직 준비되지 않았어요. 털실 그림으로 보여 드려요.",
+                             "code": "not_configured"}, status_code=503)
+    ip = request.client.host if request.client else "?"
+    if _picture_limited(ip):
+        return JSONResponse({"error": "그림 요청이 너무 잦아요. 잠시 후 다시 해 주세요.", "code": "busy"},
+                            status_code=429)
+    body = await request.body()
+    if len(body) > PICTURE_BODY:
+        return JSONResponse({"error": "요청이 너무 커요.", "code": "bad_request"}, status_code=413)
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        return JSONResponse({"error": "JSON 형식이 아니에요.", "code": "bad_request"}, status_code=400)
+    value, err = clean_picture(payload)
+    if err:
+        return JSONResponse({"error": err, "code": "bad_request"}, status_code=400)
+    prompt = build_prompt(value["title"], value["body"], value["scene"])
+    try:
+        data = await run_in_threadpool(picture_relay.generate, prompt)
+    except PictureError as e:
+        return JSONResponse({"error": str(e), "code": e.code}, status_code=e.status)
+    except Exception:
+        log.exception("unexpected picture error")
+        return JSONResponse({"error": "그림 서버 내부 오류가 났어요.", "code": "unavailable"}, status_code=500)
+    mime = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
+    return JSONResponse({"image": base64.b64encode(data).decode("ascii"), "mime": mime,
+                         "session_id": value["session_id"], "diary_id": value["diary_id"],
+                         "date": value["date"]}, headers={"cache-control": "no-store"})
+
+
 # 브라우저 클라이언트의 출처를 제한한다. Android 네이티브 HTTP 요청은 CORS 대상이 아니다.
 origins = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()]
 middleware = [Middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST"],
@@ -305,7 +395,8 @@ middleware = [Middleware(CORSMiddleware, allow_origins=origins, allow_methods=["
 
 routes = [Route("/", index), Route("/api/health", health), Route("/api/chat", chat, methods=["POST"]),
           Route("/api/page", page, methods=["POST"]),
-          Route("/api/scene", scene, methods=["POST"])]
+          Route("/api/scene", scene, methods=["POST"]),
+          Route("/api/picture", picture, methods=["POST"])]
 class _FreshStaticFiles(StaticFiles):
     """새로 빌드한 앱이 바로 보이도록, 브라우저가 앱 파일을 쓸 때마다 바뀌었는지 묻게 한다.
     바뀌지 않았으면 304 로 끝나 다시 받지 않는다."""

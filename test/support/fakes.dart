@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show ValueChanged;
 
@@ -7,6 +9,7 @@ import 'package:night_call/models/chat_message.dart';
 import 'package:night_call/models/story.dart';
 import 'package:night_call/services/ai_service.dart';
 import 'package:night_call/services/memory_recall.dart';
+import 'package:night_call/services/picture_service.dart';
 import 'package:night_call/services/sound_service.dart';
 import 'package:night_call/services/voice_service.dart';
 
@@ -239,4 +242,32 @@ class FakeVoice implements VoiceService {
 
   @override
   void stopSpeaking() {}
+}
+
+/// AI 그림도 만들 수 있는 가짜 서비스. 실제 그림 서버에는 요청하지 않는다.
+class FakePictureAi extends FakeAi implements PictureMaker {
+  /// 1×1 PNG.
+  static final png = base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  );
+
+  /// 받은 그림 요청(다이어리 ID, 글).
+  final pictureRequests = <({String diaryId, String body})>[];
+
+  /// 있으면 이 까닭으로 실패한다.
+  PictureException? failWith;
+
+  @override
+  Future<Uint8List> makePicture({
+    required String sessionId,
+    required String diaryId,
+    required DateTime date,
+    required String title,
+    required String body,
+    SceneSpec? scene,
+  }) async {
+    pictureRequests.add((diaryId: diaryId, body: body));
+    if (failWith case final e?) throw e;
+    return png;
+  }
 }

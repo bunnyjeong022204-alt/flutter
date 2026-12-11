@@ -20,3 +20,8 @@ services:
         value: "60"
       - key: GEMINI_API_KEY
         sync: false
+      # AI 그림(Cloudflare Workers AI 무료 플랜). 값은 Render 대시보드에서 비밀로 넣는다.
+      - key: CF_ACCOUNT_ID
+        sync: false
+      - key: CF_IMAGES_API_TOKEN
+        sync: false

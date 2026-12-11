@@ -119,6 +119,8 @@ void main() {
       await openSettings(tester);
 
       await tester.enterText(find.byType(TextField).first, '하루 노트');
+      // 다이어리 카드가 위에 생겨 보기 방식 선택은 화면 아래에 있다.
+      await tester.ensureVisible(find.text(DiarySettingsScreen.aiLabel));
       await tester.tap(find.text(DiarySettingsScreen.aiLabel));
       await settle(tester);
       // '설정 저장'은 삭제 카드 바로 위, 화면 아래쪽에 있다.
@@ -132,7 +134,9 @@ void main() {
       expect(Library(store).diaryLabel, '하루 노트');
 
       await openSettings(tester);
+      await tester.ensureVisible(find.text(DiarySettingsScreen.restoreLabel));
       await tester.tap(find.text(DiarySettingsScreen.restoreLabel));
+      await tester.ensureVisible(find.text(DiarySettingsScreen.originalLabel));
       await tester.tap(find.text(DiarySettingsScreen.originalLabel));
       await settle(tester);
       // '설정 저장'은 삭제 카드 바로 위, 화면 아래쪽에 있다.

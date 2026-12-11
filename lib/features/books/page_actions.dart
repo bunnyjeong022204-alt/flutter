@@ -5,6 +5,7 @@ import '../../services/ai_service.dart';
 import '../../services/library.dart';
 import '../../widgets/paper_page.dart';
 import '../decorate/decorate_sheet.dart';
+import '../preview/ai_picture.dart';
 import 'edit_page_screen.dart';
 
 const editedNotice = '수정했어요. 다이어리에 반영돼요.';
@@ -95,8 +96,41 @@ Future<void> redrawRecord(
     return;
   }
   // 패널을 연 사이 지웠을 수 있다.
-  final current = library.recordById(recordId);
+  var current = library.recordById(recordId);
   if (current == null) return;
+  // 고른 장면으로 AI 그림을 만든다(2026-12-11 사용자 결정). 다이어리에서는 오늘의 페이지 그림
+  // 설정과 상관없이 만들 수 있다. 실패하거나 그만두면 지금 AI 그림은 그대로 두고,
+  // AI 그림이 없던 기록에는 고른 털실 그림을 넣는다.
+  String? imageId;
+  String? pictureNotice;
+  final maker = AiPicture.makerOf(aiService);
+  if (maker != null && context.mounted) {
+    final result = await makeAiPicture(
+      context,
+      maker: maker,
+      library: library,
+      sessionId: recordId,
+      diaryId: current.diaryId ?? library.defaultDiaryId,
+      date: current.date,
+      title: current.page.title,
+      body: current.page.body,
+      scene: picked.scene,
+      keepsCurrent: current.page.shownImageId != null,
+    );
+    imageId = result.imageId;
+    pictureNotice = result.notice;
+    current = library.recordById(recordId);
+    if (current == null) {
+      if (imageId != null) await library.discardPicture(imageId);
+      return;
+    }
+    if (imageId == null && current.page.shownImageId != null) {
+      if (context.mounted && pictureNotice != null) {
+        showNotice(context, pictureNotice);
+      }
+      return;
+    }
+  }
   final saved = await library.save(
     current.withPage(
       current.page.copyWith(
@@ -104,19 +138,26 @@ Future<void> redrawRecord(
         seed: picked.seed,
         isMock: current.page.isMock || picked.isMock,
         noPicture: false,
+        // 새 그림이 저장된 뒤에야 앞의 AI 그림이 치워진다.
+        imageId: imageId,
+        clearImage: imageId == null,
       ),
       DateTime.now(),
     ),
   );
+  if (!saved && imageId != null) await library.discardPicture(imageId);
   if (context.mounted) {
     final unmet = picked.scene.unmet;
     showNotice(
       context,
       !saved
           ? '그림을 저장하지 못했어요.'
-          : unmet.isEmpty
-          ? redrawnNotice
-          : '$redrawnNotice ${wishUnmetText(unmet)}',
+          : imageId != null
+          ? AiPicture.doneNotice
+          : pictureNotice ??
+                (unmet.isEmpty
+                    ? redrawnNotice
+                    : '$redrawnNotice ${wishUnmetText(unmet)}'),
     );
   }
 }

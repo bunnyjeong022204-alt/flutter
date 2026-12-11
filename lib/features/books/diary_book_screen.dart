@@ -76,7 +76,8 @@ class DiaryBookScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            if (!record.page.noPicture)
+            // AI 그림에는 털실·자수 화풍이 없다.
+            if (!record.page.noPicture && record.page.imageId == null)
               Center(
                 child: StyleSwitch(
                   value: record.page.style,

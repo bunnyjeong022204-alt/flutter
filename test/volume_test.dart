@@ -312,7 +312,11 @@ void main() {
       expect(library.volume!.period, VolumePeriod.days30);
       expect(tester.widget<ChoiceChip>(nextYear).selected, isTrue);
       // 시작일·지금 기준·예상 완성일과, 바꾼 기준으로 다음 권이 언제 완성될지 함께 보인다.
-      expect(find.text(DiarySettingsScreen.volumeCardTitle), findsOneWidget);
+      // 카드 제목에 지금 설정하는 다이어리 이름이 붙는다(여러 다이어리 2단계).
+      expect(
+        find.text('${DiarySettingsScreen.volumeCardTitle} · 다이어리'),
+        findsOneWidget,
+      );
       expect(find.text('다이어리를 채워 문을 꾸며보세요'), findsOneWidget);
       expect(find.text(DiarySettingsScreen.chaptersOffNote), findsOneWidget);
       expect(find.text('2026년 12월 1일 (1권)'), findsOneWidget);

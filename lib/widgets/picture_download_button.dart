@@ -10,6 +10,7 @@ import '../features/books/diary_page.dart';
 import '../features/stitch/stitch_animation.dart';
 import '../models/story.dart';
 import '../services/file_download.dart';
+import '../services/page_pictures.dart';
 import 'action_pill.dart';
 import 'paper_page.dart';
 
@@ -123,6 +124,11 @@ Future<Uint8List?> pagePng(
   }
   if (photo != null && context.mounted) {
     await precacheImage(MemoryImage(photo), context);
+  }
+  // AI 그림도 먼저 준비해 둔다.
+  if (PagePictures.of(page.shownImageId) case final image?
+      when context.mounted) {
+    await precacheImage(MemoryImage(image), context);
   }
   if (!context.mounted) return null;
 
