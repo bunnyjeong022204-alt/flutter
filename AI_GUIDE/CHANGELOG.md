@@ -1059,3 +1059,10 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - Kept: draft saving on every edit, 오프닝으로 popup, diary save, and the 오늘의 페이지 그림 setting behave as before.
 - Reason: user request.
 - Validation: `flutter analyze` clean; `flutter test` 225 passed (flow tests now check the popup, that the notes and style buttons are gone, and that editing does not show the popup again). Not checked in a browser. Not deployed.
+
+## 2026-12-14 09:06 KST — Claude Code
+
+- Files: `lib/features/call/call_controller.dart`, `test/streaming_reply_test.dart`, `AI_GUIDE/CHANGELOG.md`.
+- Changed: the notice shown once with the first message of a new chat is now ‘일기 작성준비중’ (was ‘처음 연결할 때 AI 서버를 깨우는 데 최대 1분 정도 걸릴 수 있어요. 잠시 기다려 주세요.’). When it shows and that it stays out of AI requests and saved drafts are unchanged. The settings screen's Render wake-up explanation is not changed.
+- Reason: user request.
+- Validation: `dart analyze lib test` clean; `flutter test` 225 passed. Not checked in a browser. No commit, push or deploy.

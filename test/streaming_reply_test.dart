@@ -132,7 +132,7 @@ void main() {
     final sending = call.send('공원에서 산책했어');
     // 답을 기다리는 동안 바로 보인다.
     expect(call.messages.last.text, CallController.wakeNotice);
-    expect(CallController.wakeNotice, contains('최대 1분 정도 걸릴 수 있어요'));
+    expect(CallController.wakeNotice, '일기 작성준비중');
     await Future<void>.delayed(Duration.zero);
     expect(
       ai.requests.single.map((m) => m.text),

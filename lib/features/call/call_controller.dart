@@ -59,10 +59,9 @@ class CallController extends ChangeNotifier {
   /// 통화를 받으면 상대가 먼저 건네는 말.
   static const openingLines = ['여보세요? 오늘 하루는 어떠셨어요?', '오늘 있었던 일을 적어봐요.'];
 
-  /// 새 대화의 첫 메시지를 보낼 때 한 번만 보여 주는 안내(2026-12-07 사용자 요청).
-  /// 화면에만 보이고 AI 요청·보관·저장에는 들어가지 않는다.
-  static const wakeNotice =
-      '처음 연결할 때 AI 서버를 깨우는 데 최대 1분 정도 걸릴 수 있어요. 잠시 기다려 주세요.';
+  /// 새 대화의 첫 메시지를 보낼 때 한 번만 보여 주는 안내(2026-12-07 사용자 요청,
+  /// 2026-12-14 문구 변경). 화면에만 보이고 AI 요청·보관·저장에는 들어가지 않는다.
+  static const wakeNotice = '일기 작성준비중';
 
   final AiService _ai;
   final DateTime Function() _clock;
