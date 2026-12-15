@@ -516,7 +516,24 @@ void main() {
     await openBooks(tester);
     await tester.tap(find.byTooltip(DiarySettingsScreen.title));
     await settle(tester);
-    expect(find.text(DiarySettingsScreen.storageNote), findsOneWidget);
+    // 저장·전송 안내는 ? 버튼을 눌러 GIF 로 본다. 화면 읽기 프로그램은 글로 읽는다.
+    expect(find.text(DiarySettingsScreen.storageNote), findsNothing);
+    final help = find.byKey(const ValueKey('help-storage.gif'));
+    await tester.ensureVisible(help);
+    await tester.tap(help);
+    await settle(tester);
+    expect(
+      find.bySemanticsLabel(
+        RegExp(RegExp.escape(DiarySettingsScreen.storageNote)),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel(RegExp('Cloudflare Workers AI 무료 플랜')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byTooltip('닫기'));
+    await settle(tester);
 
     // 확인 창에서 취소하면 아무것도 지우지 않는다.
     await press(tester, DiarySettingsScreen.deleteAllLabel);

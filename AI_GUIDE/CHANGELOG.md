@@ -1066,3 +1066,11 @@ This log begins on 2026-12-03. It does not reconstruct earlier repository work; 
 - Changed: the notice shown once with the first message of a new chat is now ‘일기 작성준비중’ (was ‘처음 연결할 때 AI 서버를 깨우는 데 최대 1분 정도 걸릴 수 있어요. 잠시 기다려 주세요.’). When it shows and that it stays out of AI requests and saved drafts are unchanged. The settings screen's Render wake-up explanation is not changed.
 - Reason: user request.
 - Validation: `dart analyze lib test` clean; `flutter test` 225 passed. Not checked in a browser. No commit, push or deploy.
+
+## 2026-12-15 17:10 KST — Claude Code
+
+- Files: `lib/features/books/settings_help.dart` (new), `lib/features/books/diary_settings_screen.dart`, `assets/help/*.gif` (new, 9 files), `pubspec.yaml`, `test/settings_help_test.dart` (new), `test/app_flow_test.dart`, `test/books_test.dart`, `test/volume_test.dart`, `AI_GUIDE/CHANGELOG.md`.
+- Changed: settings screen explanations are no longer shown as text. Each card has a ? button in its title row that opens a dialog with a GIF recorded from the real app (local preview on the mock server, no real AI or picture API calls). Covered: 효과음, 음성 입력, 설정할 다이어리 (with the name note), 오프닝 정원 장식, 다이어리에 보여 줄 글 (radio subtitles removed), 다이어리 시작일과 완성 기준 (chapter on/off, first period, start date, next period notes), 오늘의 페이지 그림, 모양 바꾸기 (look and photo notes), 삭제 (storage and sending notice). The original text is kept as the GIF's screen-reader label and is shown as text if the GIF cannot load.
+- Changed: 효과음 and 음성 입력 share one card; card spacing is 14 everywhere. State messages stay visible (다이어리가 하나뿐이라…, deleted opening diary warning, next chapter hint, chapter rows). The 음성 입력 GIF highlights the mic button on the chat screen, because the preview browser has no on-device speech recognition. Mock-only text (‘무료 임시 응답 모드’, ‘임시 페이지예요’) was covered in the GIF frames.
+- Reason: user request (clean settings UI; GIF instead of text; ? button; all explanations including privacy/sending).
+- Validation: `flutter analyze` clean; `flutter test` 227 passed (new test checks every GIF exists, notes are not shown, each card has a ? button, and the dialog shows the GIF with the note as its label). Checked the settings screen and one help dialog in the local preview. No commit, push or deploy.

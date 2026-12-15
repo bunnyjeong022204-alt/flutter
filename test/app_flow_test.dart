@@ -293,8 +293,16 @@ void main() {
     await tester.tap(find.bySemanticsLabel(GateScreen.settingsLabel));
     await settle(tester);
     expect(find.byType(DiarySettingsScreen), findsOneWidget);
-    // 음성 입력 안내가 있다.
-    expect(find.text(DiarySettingsScreen.voiceNote), findsOneWidget);
+    // 음성 입력 안내는 글 대신 ? 버튼의 GIF 로 본다(2026-12-15 사용자 요청).
+    expect(find.text(DiarySettingsScreen.voiceNote), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('help-voice.gif')));
+    await settle(tester);
+    expect(
+      find.bySemanticsLabel(DiarySettingsScreen.voiceNote),
+      findsOneWidget,
+    );
+    await tester.tap(find.byTooltip('닫기'));
+    await settle(tester);
     final soundSwitch = find.widgetWithText(
       SwitchListTile,
       DiarySettingsScreen.soundLabel,

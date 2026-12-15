@@ -7,8 +7,10 @@ import '../../services/sound_service.dart';
 import '../../widgets/paper_page.dart';
 import '../../services/analytics.dart';
 import 'look_editor.dart';
+import 'settings_help.dart';
 
 export 'look_editor.dart' show LookPhotoPicker, lookPhotoPicker, pickLookPhoto;
+export 'settings_help.dart' show SettingsHelp, SettingsHelpButton;
 
 /// 첫 권의 시작일을 사용자에게 묻는다(오늘 이후는 고를 수 없다). 설정의 챕터 카드가 쓴다.
 /// 고르지 않으면 아무것도 정하지 않는다. [diaryId] 를 주지 않으면 오프닝 다이어리의 챕터다.
@@ -139,6 +141,47 @@ class DiarySettingsScreen extends StatefulWidget {
       'Render 무료 서버가 잠들면 다시 깨어나는 첫 요청에 약 1분 걸릴 수 있어요. '
       '음성 입력은 브라우저 안에서 글로 바꿔요. 인식된 글을 보내면 위 대화 경로로 전송돼요. '
       '기기 안 음성 답변을 사용할 수 없는 기기에서는 답을 글로 확인해 주세요.';
+
+  static const diaryNameNote = '이름만 바뀌고, 이 다이어리의 기록은 그대로예요. ‘설정 저장’을 눌러야 저장돼요.';
+  static const textViewNote =
+      '두 글은 모두 그대로 보관돼요. 보기만 바뀌어요. 내 원문은 대화에서 직접 쓰거나 말한 그대로(고친 글까지), '
+      'AI 정리글은 오늘의 페이지에서 저장한 제목과 본문이에요.';
+
+  // ── 카드 설명: 화면에는 ? 버튼의 GIF 로 보여 준다(2026-12-15 사용자 요청). ──
+  static const soundHelp = SettingsHelp(soundLabel, 'sound.gif', soundNote);
+  static const voiceHelp = SettingsHelp(voiceTitle, 'voice.gif', voiceNote);
+  static const diaryHelp = SettingsHelp(
+    diaryPickLabel,
+    'diary.gif',
+    '$diaryPickNote $diaryNameNote',
+  );
+  static const gateHelp = SettingsHelp(gateTitle, 'gate.gif', gateNote);
+  static const textViewHelp = SettingsHelp(
+    textViewTitle,
+    'text_view.gif',
+    textViewNote,
+  );
+  static const chapterHelp = SettingsHelp(
+    volumeCardTitle,
+    'chapter.gif',
+    '$chaptersOffNote $firstPeriodNote $noVolumeNote $periodNote',
+  );
+  static const todayPictureHelp = SettingsHelp(
+    todayPictureTitle,
+    'today_picture.gif',
+    todayPictureNote,
+  );
+  static const lookHelp = SettingsHelp(
+    lookTitle,
+    'look.gif',
+    '$lookNote $photoNote',
+  );
+  static const storageHelp = SettingsHelp(
+    deleteTitle,
+    'storage.gif',
+    '$storageNote $sendingNote',
+  );
+  static const textViewTitle = '다이어리에 보여 줄 글';
 
   final Library library;
 
@@ -320,10 +363,10 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
+          SettingsCardTitle(
             '${DiarySettingsScreen.volumeCardTitle} · '
             '${Library.labelOf(library.diaryById(_diaryId)!)}',
-            style: NCBookText.title,
+            help: DiarySettingsScreen.chapterHelp,
           ),
           const SizedBox(height: 4),
           const Text(
@@ -339,10 +382,6 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
               title: const Text(
                 DiarySettingsScreen.chaptersLabel,
                 style: NCBookText.body,
-              ),
-              subtitle: const Text(
-                DiarySettingsScreen.chaptersOffNote,
-                style: NCBookText.small,
               ),
               value: on,
               onChanged: (value) async {
@@ -360,20 +399,10 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
                 DiarySettingsScreen.firstPeriodLabel,
                 style: NCBookText.body,
               ),
-              const SizedBox(height: 2),
-              const Text(
-                DiarySettingsScreen.firstPeriodNote,
-                style: NCBookText.small,
-              ),
               const SizedBox(height: 8),
               _periodChips(chosen),
               const SizedBox(height: 12),
               row(DiarySettingsScreen.startDateLabel, '아직 정하지 않았어요'),
-              const SizedBox(height: 4),
-              const Text(
-                DiarySettingsScreen.noVolumeNote,
-                style: NCBookText.small,
-              ),
               const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerLeft,
@@ -416,11 +445,6 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
                 DiarySettingsScreen.periodLabel,
                 style: NCBookText.body,
               ),
-              const SizedBox(height: 2),
-              const Text(
-                DiarySettingsScreen.periodNote,
-                style: NCBookText.small,
-              ),
               const SizedBox(height: 8),
               _periodChips(next),
               const SizedBox(height: 6),
@@ -458,16 +482,11 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
+          const SettingsCardTitle(
             DiarySettingsScreen.diaryPickLabel,
-            style: NCBookText.title,
+            help: DiarySettingsScreen.diaryHelp,
           ),
           const SizedBox(height: 4),
-          const Text(
-            DiarySettingsScreen.diaryPickNote,
-            style: NCBookText.small,
-          ),
-          const SizedBox(height: 8),
           Wrap(
             spacing: 8,
             runSpacing: 6,
@@ -482,13 +501,6 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
             ],
           ),
           const SizedBox(height: 14),
-          const Text(DiarySettingsScreen.nameTitle, style: NCBookText.body),
-          const SizedBox(height: 4),
-          const Text(
-            '이름만 바뀌고, 이 다이어리의 기록은 그대로예요. ‘설정 저장’을 눌러야 저장돼요.',
-            style: NCBookText.small,
-          ),
-          const SizedBox(height: 8),
           _nameField(_name, DiarySettingsScreen.nameTitle),
           Align(
             alignment: Alignment.centerRight,
@@ -525,9 +537,10 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(DiarySettingsScreen.gateTitle, style: NCBookText.title),
-          const SizedBox(height: 4),
-          const Text(DiarySettingsScreen.gateNote, style: NCBookText.small),
+          const SettingsCardTitle(
+            DiarySettingsScreen.gateTitle,
+            help: DiarySettingsScreen.gateHelp,
+          ),
           if (library.gateDiaryMissing) ...[
             const SizedBox(height: 6),
             Text(
@@ -589,13 +602,9 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
       type: MaterialType.transparency,
       child: SwitchListTile(
         contentPadding: EdgeInsets.zero,
-        title: const Text(
+        title: const SettingsCardTitle(
           DiarySettingsScreen.todayPictureTitle,
-          style: NCBookText.title,
-        ),
-        subtitle: const Text(
-          DiarySettingsScreen.todayPictureNote,
-          style: NCBookText.small,
+          help: DiarySettingsScreen.todayPictureHelp,
         ),
         value: widget.library.todayPictureOn,
         onChanged: (on) async {
@@ -612,11 +621,10 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(DiarySettingsScreen.lookTitle, style: NCBookText.title),
-        const SizedBox(height: 4),
-        const Text(DiarySettingsScreen.lookNote, style: NCBookText.small),
-        const SizedBox(height: 4),
-        const Text(DiarySettingsScreen.photoNote, style: NCBookText.small),
+        const SettingsCardTitle(
+          DiarySettingsScreen.lookTitle,
+          help: DiarySettingsScreen.lookHelp,
+        ),
         LookEditor(library: widget.library),
       ],
     ),
@@ -647,42 +655,37 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (widget.sound case final sound?) ...[
-              PaperPage(
-                child: ListenableBuilder(
-                  listenable: sound,
-                  // 종이 위에서 스위치 물결이 보이도록 투명한 Material 을 깐다.
-                  builder: (context, _) => Material(
-                    type: MaterialType.transparency,
-                    child: SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text(
-                        DiarySettingsScreen.soundLabel,
-                        style: NCBookText.title,
-                      ),
-                      subtitle: const Text(
-                        DiarySettingsScreen.soundNote,
-                        style: NCBookText.small,
-                      ),
-                      value: sound.enabled,
-                      onChanged: (on) {
-                        sound.setEnabled(on);
-                        widget.library.setSoundEnabled(on);
-                      },
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-            ],
-            const PaperPage(
-              key: ValueKey('voice-note'),
+            PaperPage(
+              key: const ValueKey('voice-note'),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(DiarySettingsScreen.voiceTitle, style: NCBookText.title),
-                  SizedBox(height: 4),
-                  Text(DiarySettingsScreen.voiceNote, style: NCBookText.small),
+                  if (widget.sound case final sound?)
+                    ListenableBuilder(
+                      listenable: sound,
+                      // 종이 위에서 스위치 물결이 보이도록 투명한 Material 을 깐다.
+                      builder: (context, _) => Material(
+                        type: MaterialType.transparency,
+                        child: SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const SettingsCardTitle(
+                            DiarySettingsScreen.soundLabel,
+                            help: DiarySettingsScreen.soundHelp,
+                            style: NCBookText.body,
+                          ),
+                          value: sound.enabled,
+                          onChanged: (on) {
+                            sound.setEnabled(on);
+                            widget.library.setSoundEnabled(on);
+                          },
+                        ),
+                      ),
+                    ),
+                  const SettingsCardTitle(
+                    DiarySettingsScreen.voiceTitle,
+                    help: DiarySettingsScreen.voiceHelp,
+                    style: NCBookText.body,
+                  ),
                 ],
               ),
             ),
@@ -701,11 +704,9 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('다이어리에 보여 줄 글', style: NCBookText.title),
-                  const SizedBox(height: 4),
-                  const Text(
-                    '두 글은 모두 그대로 보관돼요. 보기만 바뀌어요.',
-                    style: NCBookText.small,
+                  const SettingsCardTitle(
+                    DiarySettingsScreen.textViewTitle,
+                    help: DiarySettingsScreen.textViewHelp,
                   ),
                   RadioGroup<bool>(
                     groupValue: _original,
@@ -722,20 +723,12 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
                               DiarySettingsScreen.originalLabel,
                               style: NCBookText.body,
                             ),
-                            subtitle: Text(
-                              '대화에서 직접 쓰거나 말한 그대로, 고친 글까지',
-                              style: NCBookText.small,
-                            ),
                           ),
                           RadioListTile<bool>(
                             value: false,
                             title: Text(
                               DiarySettingsScreen.aiLabel,
                               style: NCBookText.body,
-                            ),
-                            subtitle: Text(
-                              '오늘의 페이지에서 저장한 제목과 본문',
-                              style: NCBookText.small,
                             ),
                           ),
                         ],
@@ -745,48 +738,38 @@ class _DiarySettingsScreenState extends State<DiarySettingsScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 14),
             ListenableBuilder(
               listenable: widget.library,
               builder: (context, _) => _volumeCard(),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 14),
             ListenableBuilder(
               listenable: widget.library,
               builder: (context, _) => _todayPictureCard(),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 14),
             // 모양과 사진은 한 카드에서 바꾼다(2026-12-07 사용자 요청). 고르면 바로 저장된다.
             ListenableBuilder(
               listenable: widget.library,
               builder: (context, _) => _lookCard(),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 14),
             // '설정 저장'은 삭제 카드 바로 위에 둔다(2026-12-07 사용자 요청).
             FilledButton(
               onPressed: _saving ? null : _save,
               child: Text(_saving ? '저장 중…' : DiarySettingsScreen.saveLabel),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 14),
             PaperPage(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
+                  const SettingsCardTitle(
                     DiarySettingsScreen.deleteTitle,
-                    style: NCBookText.title,
+                    help: DiarySettingsScreen.storageHelp,
                   ),
                   const SizedBox(height: 6),
-                  const Text(
-                    DiarySettingsScreen.storageNote,
-                    style: NCBookText.body,
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    DiarySettingsScreen.sendingNote,
-                    style: NCBookText.small,
-                  ),
-                  const SizedBox(height: 10),
                   Align(
                     alignment: Alignment.centerLeft,
                     child: OutlinedButton.icon(

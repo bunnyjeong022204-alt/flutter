@@ -331,7 +331,9 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('다이어리를 채워 문을 꾸며보세요'), findsOneWidget);
-      expect(find.text(DiarySettingsScreen.chaptersOffNote), findsOneWidget);
+      // 설명 글은 화면에 없고 ? 버튼(GIF)으로 본다.
+      expect(find.text(DiarySettingsScreen.chaptersOffNote), findsNothing);
+      expect(find.byKey(const ValueKey('help-chapter.gif')), findsOneWidget);
       expect(find.text('2026년 12월 1일 (챕터 1)'), findsOneWidget);
       expect(find.text('2026년 12월 31일 (2026년 12월 30일까지 기록)'), findsOneWidget);
       expect(
@@ -356,14 +358,15 @@ void main() {
         MaterialApp(home: DiarySettingsScreen(library: library)),
       );
       // 시작일이 없으면 처음에는 꺼져 있다.
-      expect(find.text(DiarySettingsScreen.noVolumeNote), findsNothing);
+      expect(find.byKey(const ValueKey('pick-first-start')), findsNothing);
       expect(find.text('다이어리를 채워 문을 꾸며보세요'), findsOneWidget);
       final toggle = find.byKey(const ValueKey('chapters-switch'));
       await tester.ensureVisible(toggle);
       await tester.tap(toggle);
       await tester.pumpAndSettle();
       expect(library.chaptersOn, isTrue);
-      expect(find.text(DiarySettingsScreen.noVolumeNote), findsOneWidget);
+      expect(find.byKey(const ValueKey('pick-first-start')), findsOneWidget);
+      expect(find.text(DiarySettingsScreen.noVolumeNote), findsNothing);
 
       // 완성 기준을 고르기 전에는 아무 기준도 골라져 있지 않고 시작일 단추가 꺼져 있다.
       for (final key in ['15d', '30d', '2m', '6m', '1y', '2y']) {

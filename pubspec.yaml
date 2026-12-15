@@ -33,6 +33,7 @@ flutter:
     - assets/garden/
     - assets/books/
     - assets/characters/
+    - assets/help/
 
   fonts:
     # 에이투지체: 앱 전체
